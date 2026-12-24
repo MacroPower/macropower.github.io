@@ -6,7 +6,9 @@
     "lefthook@latest",
     "gh@latest",
     "jq@latest",
-    "yq-go@latest"
+    "yq-go@latest",
+    "go@1.27",
+    "poppler-utils@latest"
   ],
   "shell": {
     "init_hook": [

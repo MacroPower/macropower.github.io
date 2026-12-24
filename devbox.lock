@@ -51,6 +51,44 @@
       "last_modified": "2026-10-08T19:21:32Z",
       "resolved": "github:NixOS/nixpkgs/8edc0c72e3a38faf5434e40d1f19431125fe4b30?lastModified=1791487292&narHash=sha256-tqM7xDEsaeK1p6VvRygeZ9LkQRpUUkbRT02BHv6hnTM%3D"
     },
+    "go@1.27": {
+      "last_modified": "2026-12-17T07:46:21Z",
+      "resolved": "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575#go",
+      "source": "devbox-search",
+      "version": "1.27.4",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/kv03fz2kv2wg3g3829mqrihds313qysg-go-1.27.4",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/kv03fz2kv2wg3g3829mqrihds313qysg-go-1.27.4"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/cq4aapfqc2accv4q3s3y0cpx9bkn09as-go-1.27.4",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/cq4aapfqc2accv4q3s3y0cpx9bkn09as-go-1.27.4"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/92zssd8lndv5r3p3yils8iyl19wy51vy-go-1.27.4",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/92zssd8lndv5r3p3yils8iyl19wy51vy-go-1.27.4"
+        }
+      }
+    },
     "hugo@0.166.0": {
       "last_modified": "2026-10-08T19:21:32Z",
       "resolved": "github:NixOS/nixpkgs/8edc0c72e3a38faf5434e40d1f19431125fe4b30#hugo",
@@ -218,7 +256,7 @@
     },
     "nodejs@22": {
       "last_modified": "2026-10-08T19:21:32Z",
-      "plugin_version": "0.0.5",
+      "plugin_version": "0.0.6",
       "resolved": "github:NixOS/nixpkgs/8edc0c72e3a38faf5434e40d1f19431125fe4b30#nodejs_22",
       "source": "devbox-search",
       "version": "22.23.3",
@@ -252,6 +290,56 @@
             }
           ],
           "store_path": "/nix/store/qshvhyv92g772jjsm2zrgzxc4ai4iqfx-nodejs-22.23.3"
+        }
+      }
+    },
+    "poppler-utils@latest": {
+      "last_modified": "2026-12-17T07:46:21Z",
+      "resolved": "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575#poppler-utils",
+      "source": "devbox-search",
+      "version": "26.11.0",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/cq7p6vp4zj3q9np1fc6122nvx5pg1flm-poppler-utils-26.11.0",
+              "default": true
+            },
+            {
+              "name": "dev",
+              "path": "/nix/store/ak7d97w042bm441h7awnqsxkl7zzchz8-poppler-utils-26.11.0-dev"
+            }
+          ],
+          "store_path": "/nix/store/cq7p6vp4zj3q9np1fc6122nvx5pg1flm-poppler-utils-26.11.0"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/9ybx9g3440bmla15vcyg8czh1c6gsjry-poppler-utils-26.11.0",
+              "default": true
+            },
+            {
+              "name": "dev",
+              "path": "/nix/store/bqr8wq6lrj7s8z0q1rrfjsibx3mzcgaa-poppler-utils-26.11.0-dev"
+            }
+          ],
+          "store_path": "/nix/store/9ybx9g3440bmla15vcyg8czh1c6gsjry-poppler-utils-26.11.0"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/lq21941h8gvci4y9bldss4khnnrrhk2r-poppler-utils-26.11.0",
+              "default": true
+            },
+            {
+              "name": "dev",
+              "path": "/nix/store/6aal0d4yd7wlk0371gk0vl6x8n1s3mn4-poppler-utils-26.11.0-dev"
+            }
+          ],
+          "store_path": "/nix/store/lq21941h8gvci4y9bldss4khnnrrhk2r-poppler-utils-26.11.0"
         }
       }
     },

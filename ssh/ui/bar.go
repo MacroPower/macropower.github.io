@@ -1,0 +1,237 @@
+package ui
+
+import (
+	"slices"
+	"strings"
+	"unicode"
+
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// maxInput is the longest text that a bar takes.
+const maxInput = 80
+
+// command is a name that the command bar accepts.
+type command struct {
+	names []string // the others are aliases of the first
+	key   string
+	what  string
+}
+
+var commands = [...]command{
+	{[]string{"home"}, "0", "The dashboard"},
+	{[]string{"posts", "po", "post", "blog"}, "1", "Blog posts"},
+	{[]string{"projects", "proj", "pj", "project", "repos"}, "2", "GitHub projects"},
+	{[]string{"cv", "roles", "ro", "role", "resume", "about"}, "3", "Roles and education"},
+	{[]string{"links", "li", "link", "socials", "email"}, "4", "Email and profiles"},
+	{[]string{"sponsors", "sp", "sponsor"}, "5", "GitHub sponsors"},
+	{[]string{"aliases", "alias"}, "ctrl-a", "This list of commands"},
+	{[]string{"help", "h"}, "?", "The keys"},
+	{[]string{"quit", "q", "q!", "exit"}, "q", "End the session"},
+}
+
+// complete returns the first name that starts with s. When s is itself a name,
+// the result names the same command. Otherwise the aliases count after the
+// names of the commands.
+func complete(s string) string {
+	s = strings.ToLower(s)
+	if s == "" {
+		return ""
+	}
+
+	for _, c := range commands {
+		if slices.Contains(c.names, s) {
+			i := slices.IndexFunc(c.names, func(n string) bool { return strings.HasPrefix(n, s) })
+
+			return c.names[i]
+		}
+	}
+
+	for _, c := range commands {
+		if strings.HasPrefix(c.names[0], s) {
+			return c.names[0]
+		}
+	}
+
+	for _, c := range commands {
+		for _, n := range c.names {
+			if strings.HasPrefix(n, s) {
+				return n
+			}
+		}
+	}
+
+	return ""
+}
+
+// resolve returns the command that s names or starts, or "".
+func resolve(s string) string {
+	full := complete(s)
+	for _, c := range commands {
+		if slices.Contains(c.names, full) {
+			return c.names[0]
+		}
+	}
+
+	return ""
+}
+
+// bar is the row that you type a command or a filter in.
+type bar struct {
+	input  string
+	target searcher // what a filter applies to
+}
+
+func (m *model) openBar(sign byte) {
+	b := &bar{}
+
+	if sign == '/' {
+		s, ok := m.top().(searcher)
+		if !ok {
+			return
+		}
+
+		s.begin()
+		b.target, b.input = s, s.query()
+	}
+
+	m.bar, m.flash = b, ""
+}
+
+// joiner holds the parts of some emoji together.
+const joiner = '\u200d'
+
+// printable drops the characters that can change the terminal or the order of
+// the text.
+func printable(r rune) rune {
+	if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) && r != joiner {
+		return -1
+	}
+
+	return r
+}
+
+// set changes the text. A filter applies as you type it.
+func (b *bar) set(v string) {
+	if r := []rune(v); len(r) > maxInput {
+		v = string(r[:maxInput])
+	}
+
+	b.input = v
+	if b.target != nil {
+		b.target.search(v)
+	}
+}
+
+func (m *model) barKey(k, typed string) tea.Cmd {
+	b := m.bar
+
+	switch k {
+	case "enter":
+		m.bar = nil
+		if b.target == nil {
+			return m.run(b.input)
+		}
+
+	case "esc":
+		b.set("")
+		m.bar = nil
+
+	case "ctrl+a":
+		m.bar = nil
+
+		return m.key(k)
+
+	case "up", "down":
+		if t, ok := b.target.(*table); ok {
+			t.key(m, k)
+		}
+
+	case "tab", "right":
+		if c := complete(b.input); b.target == nil && c != "" {
+			b.input = c
+		}
+
+	case "backspace":
+		if b.input == "" {
+			m.bar = nil
+
+			return nil
+		}
+
+		r := []rune(b.input)
+		b.set(string(r[:len(r)-1]))
+
+	case "ctrl+u":
+		b.set("")
+
+	case "ctrl+w":
+		b.set(b.input[:strings.LastIndex(" "+strings.TrimRight(b.input, " "), " ")])
+
+	default:
+		// No command starts with a digit, so the number keys still work.
+		if v := viewOf(k); v != "" && b.target == nil && b.input == "" {
+			m.bar = nil
+
+			return m.open(v)
+		}
+
+		if t := strings.Map(printable, typed); t != "" {
+			b.set(b.input + t)
+		}
+	}
+
+	return nil
+}
+
+// run executes a command. Text after the name of a table filters it, as in
+// "posts nix".
+func (m *model) run(input string) tea.Cmd {
+	name, filter, _ := strings.Cut(strings.TrimSpace(input), " ")
+	if name == "" {
+		return nil
+	}
+
+	switch c := resolve(name); c {
+	case "":
+		return m.complain("%s is not a command. Press ctrl-a for the list.", cut(name, 12))
+	case "quit":
+		return tea.Quit
+	case "help":
+		m.reach(openHelp)
+	case "aliases":
+		m.reach(openAliases)
+	default:
+		return m.openFiltered(c, strings.TrimPrefix(strings.TrimSpace(filter), "/"))
+	}
+
+	return nil
+}
+
+// draw returns the framed row and the cursor, for a bar that starts at row y.
+func (b *bar) draw(w, y int) ([]string, *tea.Cursor) {
+	sign, ghost := "/", ""
+	if b.target == nil {
+		sign = ">"
+		if c := complete(b.input); c != "" {
+			ghost = c[len(strings.ToLower(b.input)):]
+		}
+	}
+
+	// A long text shows its end.
+	room := w - 7
+	in := ansi.TruncateLeft(b.input, width(b.input)-room, "")
+
+	r := &row{}
+	r.put(1, sPrompt, sign)
+	r.put(3, sStrong, in)
+	r.put(3+width(in), sGhost, ghost)
+
+	cursor := tea.NewCursor(4+width(in), y+1)
+	cursor.Color = lipgloss.Color(text)
+
+	return frame{w: w, h: 3, focused: true}.draw([]string{r.render(w-2, false)}), cursor
+}

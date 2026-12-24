@@ -30,6 +30,21 @@ tasks:
     cmds:
       - npm test
 
+  ssh:
+    desc: Serve the site over SSH on 127.0.0.1:2222 (flags after --, such as -- -addr :2223)
+    dir: ssh
+    cmds:
+      - go run . {{.CLI_ARGS}}
+
+  test-ssh:
+    desc: Check and test the SSH site (matches CI)
+    dir: ssh
+    cmds:
+      # gofmt lists the files to format but exits 0, so test its output.
+      - test -z "$(gofmt -l . | tee /dev/stderr)"
+      - go vet ./...
+      - go test -race ./...
+
   pre-commit:
     desc: Run all pre-commit checks
     deps: [typecheck]
@@ -92,6 +107,23 @@ tasks:
       - jq -e 'length > 0' data/projects.json.tmp > /dev/null
       - yq -p json -o yaml '.' data/projects.json.tmp > data/projects.yaml.tmp
       - mv data/projects.yaml.tmp data/projects.yaml
+
+  populate-cv:
+    desc: Read the CV from its PDF and rewrite data/cv.yaml
+    vars:
+      CV_PDF: '{{.CV_PDF | default "static/files/ColvinJacobCV.pdf"}}'
+    preconditions:
+      - sh: command -v pdftotext >/dev/null
+        msg: 'pdftotext not found on PATH (run inside `devbox shell`).'
+      - sh: command -v go >/dev/null
+        msg: 'go not found on PATH (run inside `devbox shell`).'
+    cmds:
+      - defer: rm -f data/cv.yaml.tmp
+      - >-
+        pdftotext -layout {{.CV_PDF | shellQuote}} -
+        | go run -C ssh ./scripts/cvyaml
+        > data/cv.yaml.tmp
+      - mv data/cv.yaml.tmp data/cv.yaml
 
   populate-sponsors:
     desc: Fetch GitHub Sponsors for the authenticated maintainer and rewrite data/sponsors.yaml

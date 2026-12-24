@@ -1,0 +1,303 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"runtime/debug"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/ssh"
+	bm "charm.land/wish/v2/bubbletea"
+	"github.com/charmbracelet/colorprofile"
+	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
+)
+
+// A client can claim any window size and change it at any rate, and the app
+// draws every cell each time.
+const (
+	maxWidth  = 300
+	maxHeight = 100
+
+	// resizeDelay is the least time between two sizes that the app gets.
+	resizeDelay = 100 * time.Millisecond
+)
+
+// What a visitor reads when the server refuses or ends a session.
+const (
+	msgRate     = "You started too many sessions. Try again in a minute."
+	msgCommand  = "This server does not run commands. Connect without one to read the site."
+	msgTerminal = "This site needs a terminal. Connect again with ssh -t."
+	msgFull     = "The site has too many visitors right now. Try again in a few minutes."
+	msgStopping = "The server is restarting. Connect again in a minute."
+	msgIdle     = "The session ended because it was idle. Connect again to continue."
+	msgTimeout  = "The session reached its time limit. Connect again to continue."
+	msgBroken   = "The site had a problem. Connect again to continue."
+)
+
+// The reasons that the server ends a running session.
+var (
+	errIdle    = errors.New("idle")
+	errTimeout = errors.New("time limit")
+	errClosed  = errors.New("disconnected")
+)
+
+// handle runs one session from start to exit.
+func (s *Server) handle(sess ssh.Session) {
+	state := stateOf(sess.Context())
+	state.begin()
+	defer state.end()
+
+	pty, windows, hasTerminal := sess.Pty()
+
+	// The ssh package blocks on a new window size until something reads it,
+	// so read all of them until the session closes.
+	resize := make(chan *tea.Program, 1)
+	go forwardSizes(windows, resize)
+
+	defer func() {
+		if r := recover(); r != nil {
+			s.log.Error("session panicked", "panic", r, "stack", string(debug.Stack()))
+			refuse(sess, msgBroken)
+		}
+	}()
+
+	if !s.rate.allow(state.client) {
+		s.log.Info("session refused", "reason", "rate limit")
+		refuse(sess, msgRate)
+		return
+	}
+	if sess.RawCommand() != "" {
+		s.log.Info("session refused", "reason", "command")
+		refuse(sess, msgCommand)
+		return
+	}
+	if !hasTerminal {
+		s.log.Info("session refused", "reason", "no terminal")
+		refuse(sess, msgTerminal)
+		return
+	}
+	active, err := s.acquire()
+	if err != nil {
+		s.log.Info("session refused", "reason", err, "active", active)
+		if errors.Is(err, errFull) {
+			refuse(sess, msgFull)
+		} else {
+			refuse(sess, msgStopping)
+		}
+		return
+	}
+	defer s.release()
+
+	log := s.log.With("session", s.lastID.Add(1))
+	log.Info("session started", "active", active, "width", pty.Window.Width, "height", pty.Window.Height)
+	start := time.Now()
+	err = s.run(sess, resize)
+	log = log.With("duration", time.Since(start).Round(time.Millisecond))
+
+	// The terminal is back to normal here, so the message remains on it.
+	switch {
+	case err == nil:
+		log.Info("session ended", "reason", "quit")
+	case errors.Is(err, errStopped):
+		log.Info("session ended", "reason", err)
+		fmt.Fprintln(sess, msgStopping)
+	case errors.Is(err, errIdle):
+		log.Info("session ended", "reason", err)
+		fmt.Fprintln(sess, msgIdle)
+	case errors.Is(err, errTimeout):
+		log.Info("session ended", "reason", err)
+		fmt.Fprintln(sess, msgTimeout)
+	case errors.Is(err, errClosed), errors.Is(err, context.Canceled):
+		log.Info("session ended", "reason", errClosed)
+	default:
+		log.Error("session ended", "reason", err)
+		refuse(sess, msgBroken)
+	}
+	_ = sess.Exit(0)
+}
+
+// run runs the app until the visitor quits, which returns nil, or until
+// something else ends the session.
+func (s *Server) run(sess ssh.Session, resize chan<- *tea.Program) error {
+	ctx, end := context.WithCancelCause(sess.Context())
+	defer end(nil)
+	defer context.AfterFunc(s.stopping, func() { end(errStopped) })()
+	left := time.Until(stateOf(sess.Context()).opened.Add(s.sessionTimeout))
+	defer time.AfterFunc(left, func() { end(errTimeout) }).Stop()
+	idle := time.AfterFunc(s.idleTimeout, func() { end(errIdle) })
+	defer idle.Stop()
+
+	pty, _, _ := sess.Pty()
+	size := clamp(pty.Window)
+	begin := time.Now()
+	var p *tea.Program
+	p = tea.NewProgram(s.newModel(), append(bm.MakeOptions(sess),
+		tea.WithContext(ctx),
+		tea.WithoutSignalHandler(),
+		tea.WithWindowSize(size.Width, size.Height),
+		tea.WithInput(blockingReader{ctx}),
+		tea.WithFilter(func(_ tea.Model, msg tea.Msg) tea.Msg {
+			switch msg := msg.(type) {
+			case tea.SuspendMsg:
+				// A session has no shell to return to.
+				return tea.ResumeMsg{}
+			case tea.ColorProfileMsg:
+				// Bubble Tea draws only the cells that change, so the cells
+				// on the screen keep their old colors until a clear.
+				if msg.Profile == colorprofile.TrueColor {
+					go p.Send(tea.ClearScreen())
+				}
+			}
+			return msg
+		}),
+	)...)
+	resize <- p
+	answered := make(chan struct{}, 1)
+	go func() {
+		forwardInput(&activityReader{r: sess, active: func() { idle.Reset(s.idleTimeout) }}, pty.Term, p, answered)
+		end(errClosed)
+	}()
+	go askTrueColor(p)
+	_, err := p.Run()
+	if ctx.Err() == nil && time.Since(begin) < replyWindow {
+		discardReplies(ctx, sess, answered)
+	}
+	if err == nil || errors.Is(err, tea.ErrInterrupted) {
+		return nil
+	}
+	if errors.Is(err, tea.ErrProgramPanic) {
+		return err
+	}
+	if cause := context.Cause(ctx); cause != nil {
+		return cause
+	}
+	return err
+}
+
+// blockingReader is the input of a program that gets its events from
+// [forwardInput]. Bubble Tea asks the terminal about its features only when the
+// program has an input.
+type blockingReader struct{ ctx context.Context }
+
+// Read implements [io.Reader].
+func (r blockingReader) Read([]byte) (int, error) {
+	<-r.ctx.Done()
+	return 0, io.EOF
+}
+
+// forwardInput sends the input of a session to p until the client closes it.
+// The reader of Bubble Tea blocks forever on input that arrives as the program
+// ends, but this one discards it. An answer to [discardReplies] sends to
+// answered.
+func forwardInput(in io.Reader, term string, p *tea.Program, answered chan<- struct{}) {
+	events := make(chan uv.Event)
+	go func() {
+		defer close(events)
+		_ = uv.NewTerminalReader(in, term).StreamEvents(context.Background(), events)
+	}()
+	for ev := range events {
+		switch ev.(type) {
+		case uv.WindowSizeEvent:
+			// A report in the input would avoid the limits on the size.
+		case uv.PrimaryDeviceAttributesEvent:
+			select {
+			case answered <- struct{}{}:
+			default:
+			}
+		default:
+			p.Send(ev)
+		}
+	}
+}
+
+// A terminal answers the questions that the program asks at its start. After
+// replyWindow the answers have arrived, and drainTimeout is how long to wait
+// for them when the program ends earlier.
+const (
+	replyWindow  = time.Second
+	drainTimeout = 500 * time.Millisecond
+)
+
+// discardReplies waits for the answers that are still on their way, because the
+// terminal types them into the shell of the visitor when they arrive after the
+// session. It asks one more question. Terminals answer in order, so that answer
+// is the last one.
+func discardReplies(ctx context.Context, sess io.Writer, answered <-chan struct{}) {
+	if _, err := io.WriteString(sess, ansi.RequestPrimaryDeviceAttributes); err != nil {
+		return
+	}
+	select {
+	case <-answered:
+	case <-ctx.Done():
+	case <-time.After(drainTimeout):
+	}
+}
+
+// askTrueColor asks the terminal whether it shows 24-bit color. SSH clients do
+// not send the COLORTERM variable that says so, and without it Bubble Tea
+// reduces the colors of the app to 256.
+func askTrueColor(p *tea.Program) {
+	for _, name := range []string{"RGB", "Tc"} {
+		p.Send(tea.RequestCapability(name)())
+	}
+}
+
+// forwardSizes sends the window size to the program that it receives. When the
+// size changes faster than resizeDelay, the program gets only the last one.
+func forwardSizes(windows <-chan ssh.Window, programs <-chan *tea.Program) {
+	if windows == nil {
+		return
+	}
+	var (
+		p       *tea.Program
+		last    ssh.Window
+		changed bool
+		sent    time.Time
+		due     <-chan time.Time // not nil while a size waits
+	)
+	for {
+		select {
+		case p = <-programs:
+		case <-due:
+			due, changed, sent = nil, false, time.Now()
+			p.Send(clamp(last))
+		case w, ok := <-windows:
+			if !ok {
+				return
+			}
+			last, changed = w, true
+		}
+		if p != nil && changed && due == nil {
+			due = time.After(time.Until(sent.Add(resizeDelay)))
+		}
+	}
+}
+
+func clamp(w ssh.Window) tea.WindowSizeMsg {
+	return tea.WindowSizeMsg{Width: min(w.Width, maxWidth), Height: min(w.Height, maxHeight)}
+}
+
+// refuse prints one line and ends the session with a nonzero exit status.
+func refuse(sess ssh.Session, msg string) {
+	fmt.Fprintln(sess.Stderr(), msg)
+	_ = sess.Exit(1)
+}
+
+// activityReader calls active after each read that returns input.
+type activityReader struct {
+	r      io.Reader
+	active func()
+}
+
+// Read implements [io.Reader].
+func (a *activityReader) Read(p []byte) (int, error) {
+	n, err := a.r.Read(p)
+	if n > 0 {
+		a.active()
+	}
+	return n, err
+}

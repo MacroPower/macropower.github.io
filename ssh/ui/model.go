@@ -1,0 +1,443 @@
+package ui
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
+
+	"github.com/MacroPower/macropower.github.io/ssh/content"
+)
+
+// The smallest window that the app draws in.
+const (
+	minWidth  = 60
+	minHeight = 20
+)
+
+// screen is one entry of the navigation stack. See [dashboard], [table], and
+// [reader] for implementations.
+type screen interface {
+	crumb() string // the breadcrumb
+	view() string  // the entry of [views] that the screen belongs to, or ""
+	resource() *resource
+	hints() []hint
+
+	// layout sets the size of the body. An open bar takes bar rows from it.
+	layout(w, h, bar int)
+	// draw returns the lines of the body, which starts at row y.
+	draw(m *model, y int) []string
+
+	// key handles a key press, and reports false for a key that the screen
+	// does not use.
+	key(m *model, k string) (tea.Cmd, bool)
+	// wheel scrolls. The pointer is at column x and row y of the body.
+	wheel(m *model, x, y, by int)
+}
+
+// searcher is a [screen] that the filter bar works on. See [table] and
+// [reader] for implementations.
+type searcher interface {
+	screen
+	query() string
+	begin() // starts a search at the current place
+	search(q string)
+}
+
+// model is one session.
+type model struct {
+	site  *content.Site
+	now   time.Time
+	home  *dashboard
+	stack []screen
+	bar   *bar // nil when closed
+
+	flash    string
+	flashBad bool
+	flashID  int
+
+	areas  []area              // what the pointer can click, from the last draw
+	reduce func(string) string // see [reducer]
+	w, h   int
+}
+
+// area is a rectangle that runs do on a click.
+type area struct {
+	x, y, w, h int
+	do         func() tea.Cmd
+}
+
+type flashDone int
+
+// New creates the [tea.Model] of one session. Sessions can share one site,
+// because the model does not change it.
+func New(site *content.Site) tea.Model { return newModel(site, time.Now()) }
+
+func newModel(site *content.Site, now time.Time) *model {
+	home := newDashboard(site, now)
+
+	return &model{
+		site: site, now: now, home: home, stack: []screen{home}, reduce: reducer(colorprofile.TrueColor),
+	}
+}
+
+// Init implements [tea.Model].
+func (m *model) Init() tea.Cmd { return nil }
+
+// Update implements [tea.Model].
+func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	cmd := m.handle(msg)
+	m.layout()
+
+	return m, cmd
+}
+
+func (m *model) handle(msg tea.Msg) tea.Cmd {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.w, m.h = msg.Width, msg.Height
+
+	case tea.ColorProfileMsg:
+		m.reduce = reducer(msg.Profile)
+
+	case flashDone:
+		if int(msg) == m.flashID {
+			m.flash = ""
+		}
+
+	case tea.MouseWheelMsg:
+		if m.small() {
+			return nil
+		}
+
+		switch msg.Button {
+		case tea.MouseWheelUp:
+			m.top().wheel(m, msg.X, msg.Y-m.bodyY(), -1)
+		case tea.MouseWheelDown:
+			m.top().wheel(m, msg.X, msg.Y-m.bodyY(), 1)
+		}
+
+	case tea.MouseClickMsg:
+		if msg.Button == tea.MouseLeft {
+			return m.clicked(msg.X, msg.Y)
+		}
+
+	case tea.PasteMsg:
+		if m.bar != nil {
+			m.bar.set(m.bar.input + strings.Map(printable, msg.Content))
+		}
+
+	case tea.KeyPressMsg:
+		k := keyName(msg)
+
+		switch {
+		case k == "ctrl+c", m.small() && k == "q":
+			return tea.Quit
+		case m.small():
+		case m.bar != nil:
+			return m.barKey(k, msg.Text)
+		default:
+			return m.key(k)
+		}
+	}
+
+	return nil
+}
+
+// keyName gives "N" for both forms in which terminals send shift and n.
+func keyName(k tea.KeyPressMsg) string {
+	s := k.String()
+	if l, ok := strings.CutPrefix(s, "shift+"); ok && len(l) == 1 {
+		return strings.ToUpper(l)
+	}
+
+	return s
+}
+
+func (m *model) top() screen { return m.stack[len(m.stack)-1] }
+
+func (m *model) push(s screen) {
+	m.stack, m.flash = append(m.stack, s), ""
+	m.layout()
+}
+
+func (m *model) pop() { m.stack, m.flash = m.stack[:len(m.stack)-1], "" }
+
+// layout sizes every screen, so that a reader below the top one also keeps its
+// place when the window changes.
+func (m *model) layout() {
+	if m.small() {
+		return
+	}
+
+	for _, s := range m.stack {
+		s.layout(m.w, m.bodyH(), m.barH())
+	}
+}
+
+func (m *model) small() bool { return m.w < minWidth || m.h < minHeight }
+
+// wide reports whether the header shows in full. A text to read gets those
+// rows instead, and so does each screen that opens from it.
+func (m *model) wide() bool {
+	for _, s := range m.stack {
+		if r, ok := s.(*reader); ok && r.kind == readKind {
+			return false
+		}
+	}
+
+	return m.w >= headerMinWidth && m.h >= 28
+}
+
+func (m *model) headerH() int {
+	if m.wide() {
+		return headerRows + 1
+	}
+
+	return 1
+}
+
+func (m *model) barH() int {
+	if m.bar == nil {
+		return 0
+	}
+
+	return 3
+}
+
+func (m *model) bodyY() int { return m.headerH() + m.barH() }
+
+// footerH counts the breadcrumbs, the row of keys that a one-row header needs,
+// and the row for messages that a tall window has.
+func (m *model) footerH() int {
+	n := 1
+	if !m.wide() {
+		n++
+	}
+
+	if m.tall() {
+		n++
+	}
+
+	return n
+}
+
+func (m *model) tall() bool { return m.h > 30 }
+
+func (m *model) bodyH() int { return m.h - m.bodyY() - m.footerH() }
+
+// click registers an area of the screen that is being drawn. The first area
+// that holds the pointer gets the click.
+func (m *model) click(x, y, w, h int, do func() tea.Cmd) {
+	m.areas = append(m.areas, area{x, y, w, h, do})
+}
+
+func (m *model) clicked(x, y int) tea.Cmd {
+	for _, a := range m.areas {
+		if x >= a.x && x < a.x+a.w && y >= a.y && y < a.y+a.h {
+			m.bar = nil
+
+			return a.do()
+		}
+	}
+
+	return nil
+}
+
+func (m *model) say(format string, a ...any) tea.Cmd {
+	m.flashID++
+	m.flash, m.flashBad = fmt.Sprintf(format, a...), false
+	id := m.flashID
+
+	return tea.Tick(3*time.Second, func(time.Time) tea.Msg { return flashDone(id) })
+}
+
+func (m *model) complain(format string, a ...any) tea.Cmd {
+	cmd := m.say(format, a...)
+	m.flashBad = true
+
+	return cmd
+}
+
+func (m *model) copyURL(u string) tea.Cmd {
+	u = strings.TrimPrefix(u, mailto)
+
+	return tea.Batch(tea.SetClipboard(u), m.say("Copied %s", content.DisplayURL(u)))
+}
+
+// open shows one of the [views], with only home behind it.
+func (m *model) open(view string) tea.Cmd { return m.openFiltered(view, "") }
+
+func (m *model) openFiltered(view, filter string) tea.Cmd {
+	m.stack = m.stack[:1]
+	if view == views[0] {
+		return nil
+	}
+
+	t := newTable(view, m.site, m.now)
+	t.search(filter)
+	m.push(t)
+
+	n, noun := len(t.visible()), t.noun[1]
+	if n == 1 {
+		noun = t.noun[0]
+	}
+
+	return m.say("Viewing %d %s", n, noun)
+}
+
+// show opens a resource in the way that suits it.
+func (m *model) show(r *resource) tea.Cmd {
+	switch {
+	case r.post != nil:
+		m.push(postReader(r))
+	case r.project != nil:
+		m.push(describeReader(r))
+	case r.view() == "cv":
+		cv := cvReader(m.site, m.now)
+		m.push(cv)
+
+		for i, h := range cv.page.heads {
+			if h.Text == r.section {
+				cv.goTo(i)
+			}
+		}
+	default:
+		return m.copyURL(r.url)
+	}
+
+	return nil
+}
+
+func (m *model) back() tea.Cmd {
+	if s, ok := m.top().(searcher); ok && s.query() != "" {
+		s.begin()
+		s.search("")
+
+		return nil
+	}
+
+	if len(m.stack) == 1 {
+		return m.say("Press q to quit")
+	}
+
+	m.pop()
+
+	return nil
+}
+
+func (m *model) key(k string) tea.Cmd {
+	if v := viewOf(k); v != "" {
+		return m.open(v)
+	}
+
+	if cmd, ok := m.top().key(m, k); ok {
+		return cmd
+	}
+
+	switch k {
+	case "q":
+		return tea.Quit
+	case "esc", "left", "h", "backspace":
+		return m.back()
+	case "?":
+		return m.toggle(openHelp)
+	case "ctrl+a":
+		return m.toggle(openAliases)
+	case ":":
+		m.openBar(':')
+	case "/":
+		m.openBar('/')
+	case "c":
+		return m.copy()
+	case "d":
+		m.inspect(describeKind, describeReader)
+	case "y":
+		m.inspect(yamlKind, yamlReader)
+	}
+
+	return nil
+}
+
+// viewOf is the view behind a number key.
+func viewOf(k string) string {
+	if len(k) == 1 && k[0] >= '0' && int(k[0]-'0') < len(views) {
+		return views[k[0]-'0']
+	}
+
+	return ""
+}
+
+// The screens that open on top of any other screen.
+func openHelp() screen    { return helpReader() }
+func openAliases() screen { return aliasesTable() }
+
+// reach opens a screen, or returns to it when it is on the stack. So the stack
+// cannot grow without limit.
+func (m *model) reach(open func() screen) {
+	s := open()
+	for i, x := range m.stack {
+		if x.resource() == nil && x.crumb() == s.crumb() {
+			m.stack, m.flash = m.stack[:i+1], ""
+
+			return
+		}
+	}
+
+	m.push(s)
+}
+
+// toggle reaches a screen, or leaves it when it is this one.
+func (m *model) toggle(open func() screen) tea.Cmd {
+	here := m.top()
+	if m.reach(open); m.top() == here {
+		m.pop()
+	}
+
+	return nil
+}
+
+// copy puts the YAML on the clipboard when the screen shows YAML, and the URL
+// of the resource everywhere else.
+func (m *model) copy() tea.Cmd {
+	r, ok := m.top().(*reader)
+	if ok && r.kind == yamlKind {
+		styled := r.res.yaml(1000)
+		lines := make([]string, len(styled))
+
+		for i, l := range styled {
+			lines[i] = plainText(l)
+		}
+
+		return tea.Batch(tea.SetClipboard(strings.Join(lines, "\n")+"\n"), m.say("Copied the YAML of %s", r.res.path()))
+	}
+
+	if res := m.top().resource(); res != nil {
+		return m.copyURL(res.url)
+	}
+
+	return nil
+}
+
+// inspect describes the resource of the current screen or shows its YAML. The
+// two replace each other.
+func (m *model) inspect(kind readerKind, open func(*resource) *reader) {
+	res := m.top().resource()
+	if res == nil {
+		return
+	}
+
+	if r, ok := m.top().(*reader); ok {
+		if r.kind == kind {
+			return
+		}
+
+		if r.kind != readKind {
+			m.pop()
+		}
+	}
+
+	m.push(open(res))
+}

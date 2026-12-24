@@ -1,0 +1,61 @@
+# jacobcolvin.com over SSH
+
+This Go program serves the posts, projects, sponsors, and CV of jacobcolvin.com as a terminal app over SSH. It is built with [Bubble Tea](https://github.com/charmbracelet/bubbletea) and [Wish](https://github.com/charmbracelet/wish).
+
+## Usage
+
+Start the server in this directory. `devbox shell` puts Go on PATH.
+
+```sh
+go run .
+```
+
+Then connect from another terminal. Any user name works, and the server asks for no key or password.
+
+```sh
+ssh -p 2222 127.0.0.1
+```
+
+Press `?` in the app for its keys, and `q` to quit.
+
+`task ssh` and `task test-ssh` run the server and its checks from the root of the repository.
+
+## Flags
+
+| Flag               | Default             | Meaning                                                                                   |
+| ------------------ | ------------------- | ----------------------------------------------------------------------------------------- |
+| `-addr`            | `127.0.0.1:2222`    | Address to listen on                                                                      |
+| `-site`            | `..`                | Directory that holds `hugo.toml`                                                          |
+| `-key`             | `.ssh/host_ed25519` | Host key file, created when absent                                                        |
+| `-idle-timeout`    | `30m`               | Time without input that ends a session                                                    |
+| `-session-timeout` | `4h`                | Time that ends a connection                                                               |
+| `-max-sessions`    | `100`               | Limit of open sessions                                                                    |
+| `-rate`            | `30`                | Limit of new sessions per minute from one address. `0` turns off every limit per address. |
+
+The server also limits the open connections of one address. All IPv6 addresses with the same first 64 bits count as one address. Behind a proxy that hides the addresses of visitors, every visitor counts as one address, so set `-rate 0` there.
+
+A session in a window of 120 by 36 takes about 2 MB of memory. The largest window that the app fills, 300 by 100, takes about 10 MB. The server tries to use less than 512 MB. To change that limit, set the environment variable `GOMEMLIMIT`, for example to `1GiB`.
+
+Keep the host key file. Visitors get a warning from their SSH client when the key changes.
+
+## Access
+
+Every session runs the app. The server refuses commands, SFTP, and the forwarding of ports, agents, and X11. It closes a connection that has no session for 30 seconds. Its logs hold neither the addresses nor the user names of visitors.
+
+## Content
+
+The server reads the files of the Hugo site once, when it starts. Restart it to show new content.
+
+| Content                | Source                                              |
+| ---------------------- | --------------------------------------------------- |
+| Name, email, and links | `hugo.toml`                                         |
+| Posts                  | `content/posts/`                                    |
+| Projects               | `data/projects.yaml`, from `task populate-projects` |
+| Sponsors               | `data/sponsors.yaml`, from `task populate-sponsors` |
+| CV                     | `data/cv.yaml`, from `task populate-cv`             |
+
+The app shows the posts that a production Hugo build publishes, so it leaves out drafts and posts whose date has not come. After that date, the website needs a build and this server needs a restart to show the post.
+
+Hugo shortcodes in a post need a conversion in [content/clean.go](content/clean.go). The server does not start, and its tests fail, when a published post uses one without a conversion.
+
+The website shows the CV as a PDF. `task populate-cv` reads the text of that PDF with `pdftotext` and writes `data/cv.yaml`. It stops with an error, and does not change the file, when it finds a line in the PDF that it does not recognize. To support a new layout, change [scripts/cvyaml](scripts/cvyaml/main.go).
