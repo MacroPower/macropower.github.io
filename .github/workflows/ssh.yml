@@ -1,0 +1,56 @@
+name: ssh site
+
+# The SSH site loads its text from the files that Hugo builds the website
+# from, and its tests load them too. A change to those files can break the
+# SSH site, so it also runs this workflow.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ssh/**
+      - content/**
+      - data/**
+      - hugo.toml
+      - .github/workflows/ssh.yml
+  pull_request:
+    paths:
+      - ssh/**
+      - content/**
+      - data/**
+      - hugo.toml
+      - .github/workflows/ssh.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ssh-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ssh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Keep go-version in sync with devbox.json.
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+          cache-dependency-path: ssh/go.sum
+
+      # gofmt lists the files to format but exits 0, so test its output.
+      - name: Format
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -race ./...

@@ -12,12 +12,13 @@ Hugo site for jacobcolvin.com, deployed to GitHub Pages from `main`. The only th
 - `npm run test:browser` loads every page of the theme's example site in Chromium. It fails on any uncaught exception or console error that a page raises while it loads and starts the desktop. It also fails on each inline script or style that the theme's Content Security Policy blocks. Run `npx playwright install chromium` once to download the browser. CI runs it in its own job, and the deploy waits for it.
 - `task populate-projects` regenerates `data/projects.yaml` from GitHub.
 - `task populate-cv` regenerates `data/cv.yaml` from `static/files/ColvinJacobCV.pdf`. Run it after each change to the PDF.
-- `task ssh` serves the site as a terminal app on 127.0.0.1:2222. `task test-ssh` checks and tests `ssh/`.
+- `task ssh` serves the site as a terminal app on 127.0.0.1:2222. `task test-ssh` runs the same checks on `ssh/` as `.github/workflows/ssh.yml`.
 
 ## Rules
 
 - Load the `prose` skill before writing any prose, including docs, comments, and commit messages.
 - `ssh/` is a Go module that reads `hugo.toml`, `content/posts/`, and `data/`. Hugo reads none of `ssh/` and does not use `data/cv.yaml`. A published post with a shortcode that `ssh/content/clean.go` does not convert fails the tests of `ssh/`, so add its conversion there.
+- `devbox.json` and `.github/workflows/ssh.yml` both pin the Go version. The `go` line in `ssh/go.mod` must not be newer than that version.
 - `devbox.json` and `.github/workflows/gh-pages.yml` both pin the Hugo and Node versions, so bump a version in both files together. The workflow's `theme-floor` job pins the theme's minimum Hugo instead, so it moves only with the theme's floor.
 - Post URLs follow `/posts/:year/:month/:title/`, so changing a post's title or date breaks its URL. The `slug` front matter names only the post's file in the home terminal, not its URL.
 - PRs build but do not deploy, and the site has no preview environment. Validate changes with `hugo server`.
