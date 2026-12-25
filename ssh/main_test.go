@@ -97,6 +97,7 @@ func TestRunErrors(t *testing.T) {
 		"rate":            {args: []string{"-rate", "-1"}, err: "-rate"},
 		"site":            {args: []string{"-site", dir}, err: "set -site"},
 		"key":             {args: []string{"-key", file}, err: "set -key"},
+		"key variable":    {args: []string{"-key-env", "TUI_TEST_UNSET"}, err: "TUI_TEST_UNSET is not set"},
 		"address":         {args: []string{"-key", filepath.Join(dir, "host"), "-addr", "nowhere"}, err: "set -addr"},
 	}
 	for name, tc := range tcs {
@@ -110,4 +111,36 @@ func TestRunErrors(t *testing.T) {
 	var usage strings.Builder
 	require.ErrorIs(t, run(t.Context(), []string{"-h"}, &usage), flag.ErrHelp)
 	assert.Contains(t, usage.String(), "-max-sessions")
+}
+
+func TestHostKeyFromEnv(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "host")
+	want, err := hostKey(path, "")
+	require.NoError(t, err)
+	pem, err := os.ReadFile(path)
+	require.NoError(t, err)
+
+	tcs := map[string]struct {
+		value string
+		err   string
+	}{
+		"key":                     {value: string(pem)},
+		"key without a final eol": {value: strings.TrimSpace(string(pem))},
+		"empty":                   {err: "TUI_TEST_HOST_KEY is not set"},
+		"not a key":               {value: "secret", err: "TUI_TEST_HOST_KEY"},
+	}
+	for name, tc := range tcs {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("TUI_TEST_HOST_KEY", tc.value)
+
+			got, err := hostKey(filepath.Join(t.TempDir(), "unused"), "TUI_TEST_HOST_KEY")
+			if tc.err != "" {
+				require.ErrorContains(t, err, tc.err)
+				assert.NotContains(t, err.Error(), "secret")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, want.PublicKey().Marshal(), got.PublicKey().Marshal())
+		})
+	}
 }

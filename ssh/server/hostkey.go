@@ -30,6 +30,21 @@ func HostKey(path string) (gossh.Signer, error) {
 	return signer, nil
 }
 
+// HostKeyFromEnv returns the private key in the environment variable name. It
+// never creates a key, so that a server without its key does not start with
+// another one.
+func HostKeyFromEnv(name string) (gossh.Signer, error) {
+	key := os.Getenv(name)
+	if key == "" {
+		return nil, fmt.Errorf("host key: environment variable %s is not set", name)
+	}
+	signer, err := gossh.ParsePrivateKey([]byte(key))
+	if err != nil {
+		return nil, fmt.Errorf("host key in environment variable %s: %w", name, err)
+	}
+	return signer, nil
+}
+
 func createHostKey(path string) ([]byte, error) {
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {

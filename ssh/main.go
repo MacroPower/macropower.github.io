@@ -17,6 +17,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	gossh "golang.org/x/crypto/ssh"
 
 	"github.com/MacroPower/macropower.github.io/ssh/content"
 	"github.com/MacroPower/macropower.github.io/ssh/server"
@@ -48,6 +49,7 @@ func run(ctx context.Context, args []string, w io.Writer) error {
 	addr := flags.String("addr", "127.0.0.1:2222", "`address` to listen on")
 	site := flags.String("site", "..", "`directory` that holds hugo.toml")
 	key := flags.String("key", ".ssh/host_ed25519", "host key `file`, created when absent")
+	keyEnv := flags.String("key-env", "", "environment `variable` that holds the host key, instead of -key")
 	idle := flags.Duration("idle-timeout", 30*time.Minute, "end a session after this long without input")
 	limit := flags.Duration("session-timeout", 4*time.Hour, "end a connection after this long")
 	sessions := flags.Int("max-sessions", 100, "how many sessions can be open at the same time")
@@ -76,9 +78,9 @@ func run(ctx context.Context, args []string, w io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("load the site in %s: %w", *site, err)
 	}
-	signer, err := server.HostKey(*key)
+	signer, err := hostKey(*key, *keyEnv)
 	if err != nil {
-		return fmt.Errorf("%w: set -key to a private key without a passphrase, or to a new file in a directory that you can write to", err)
+		return err
 	}
 	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", *addr)
 	if err != nil {
@@ -92,6 +94,23 @@ func run(ctx context.Context, args []string, w io.Writer) error {
 		server.WithMaxSessions(*sessions),
 		server.WithRateLimit(*rate),
 	).Serve(ctx, ln)
+}
+
+// hostKey returns the key in the environment variable env, or the key in the
+// file at path when env is empty.
+func hostKey(path, env string) (gossh.Signer, error) {
+	if env != "" {
+		signer, err := server.HostKeyFromEnv(env)
+		if err != nil {
+			return nil, fmt.Errorf("%w: set it to a private key without a passphrase", err)
+		}
+		return signer, nil
+	}
+	signer, err := server.HostKey(path)
+	if err != nil {
+		return nil, fmt.Errorf("%w: set -key to a private key without a passphrase, or to a new file in a directory that you can write to", err)
+	}
+	return signer, nil
 }
 
 // dropAddresses removes the attribute that the ssh package adds to its own

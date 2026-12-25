@@ -27,6 +27,7 @@ Press `?` in the app for its keys, and `q` to quit.
 | `-addr`            | `127.0.0.1:2222`    | Address to listen on                                                                      |
 | `-site`            | `..`                | Directory that holds `hugo.toml`                                                          |
 | `-key`             | `.ssh/host_ed25519` | Host key file, created when absent                                                        |
+| `-key-env`         | none                | Environment variable that holds the host key, instead of `-key`                           |
 | `-idle-timeout`    | `30m`               | Time without input that ends a session                                                    |
 | `-session-timeout` | `4h`                | Time that ends a connection                                                               |
 | `-max-sessions`    | `100`               | Limit of open sessions                                                                    |
@@ -36,7 +37,7 @@ The server also limits the open connections of one address. All IPv6 addresses w
 
 A session in a window of 120 by 36 takes about 2 MB of memory. The largest window that the app fills, 300 by 100, takes about 10 MB. The server tries to use less than 512 MB. To change that limit, set the environment variable `GOMEMLIMIT`, for example to `1GiB`.
 
-Keep the host key file. Visitors get a warning from their SSH client when the key changes.
+Keep the host key file. Visitors get a warning from their SSH client when the key changes. With `-key-env`, the server never creates a key, and it does not start when the variable is empty.
 
 ## Access
 
