@@ -135,7 +135,7 @@ func (s *Server) run(sess ssh.Session, resize chan<- *tea.Program) error {
 	size := clamp(pty.Window)
 	begin := time.Now()
 	var p *tea.Program
-	p = tea.NewProgram(s.newModel(), append(bm.MakeOptions(sess),
+	p = tea.NewProgram(newPacedModel(s.newModel()), append(bm.MakeOptions(sess),
 		tea.WithContext(ctx),
 		tea.WithoutSignalHandler(),
 		tea.WithWindowSize(size.Width, size.Height),
