@@ -12,6 +12,7 @@ on:
       - content/**
       - data/**
       - hugo.toml
+      - .dockerignore
       - .github/workflows/ssh.yml
   pull_request:
     paths:
@@ -19,6 +20,7 @@ on:
       - content/**
       - data/**
       - hugo.toml
+      - .dockerignore
       - .github/workflows/ssh.yml
 
 permissions:
@@ -54,3 +56,28 @@ jobs:
 
       - name: Test
         run: go test -race ./...
+
+  worker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ssh/worker
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Keep node-version in sync with devbox.json (nodejs@22).
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ssh/worker/package-lock.json
+      - run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      # Builds the image too, but uploads nothing.
+      - name: Build
+        run: npx wrangler deploy --dry-run
