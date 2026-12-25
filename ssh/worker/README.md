@@ -11,7 +11,11 @@ The homelab repository owns the Spectrum application and the DNS record. That ap
 
 ## Deploying
 
-You need a Docker engine and access to the Cloudflare account of the domain. Run the commands in this directory.
+Each push to `main` that changes the server, the Worker, or the content of the site deploys the Worker. The `deploy` job in [ssh.yml](../../.github/workflows/ssh.yml) runs after the checks pass.
+
+### Setup
+
+Do these steps one time, before the first push. Run the commands in this directory.
 
 1. Install the pinned Wrangler, and sign in:
 
@@ -20,7 +24,7 @@ You need a Docker engine and access to the Cloudflare account of the domain. Run
    npx wrangler login
    ```
 
-2. For the first deploy, create the host key and store it as a secret. Wrangler offers to create the Worker:
+2. Create the host key and store it as a secret of the Worker. This step also creates the Worker:
 
    ```sh
    dir=$(mktemp -d)
@@ -30,17 +34,31 @@ You need a Docker engine and access to the Cloudflare account of the domain. Run
 
    Save `$dir/key` in a password manager, then delete the directory. Cloudflare does not show the value of a secret again, and visitors get a warning from their SSH client when the key changes.
 
-3. Deploy the Worker and the image:
+3. Open the [account API tokens](https://dash.cloudflare.com/?to=/:account/settings/api-tokens) in the Cloudflare dashboard. Create a token with two policies:
+
+   | Scope                    | Permission                |
+   | ------------------------ | ------------------------- |
+   | Specified Workers, `tui` | Individual Workers Editor |
+   | Entire Account           | Containers Edit           |
+
+4. Store the token and the account ID as secrets of the GitHub repository. Each command asks for the value:
 
    ```sh
-   npm run deploy
+   gh secret set CLOUDFLARE_API_TOKEN
+   gh secret set CLOUDFLARE_ACCOUNT_ID
    ```
 
-The image holds the posts and the data of the site, so new content needs a deploy too.
+### Manual deploys
+
+With a Docker engine and `npx wrangler login`, you can also deploy from this directory:
+
+```sh
+npm run deploy
+```
 
 ## Updates
 
-A deploy does not end open sessions. The Durable Object keeps its old code, and the container keeps its old image, for as long as connections are open. The object takes the new code after a pause without connections, which lasts about 10 seconds to a few minutes. The next visitor then starts a container from the new image.
+Deploys do not end open sessions. The Durable Object keeps its old code, and the container keeps its old image, for as long as connections are open. The object takes the new code after a pause without connections, which lasts about 10 seconds to a few minutes. The next visitor then starts a container from the new image.
 
 The object waits at most 24 hours, which is the limit of `code_update_strategy`. Cloudflare can also restart the object earlier, such as for an update of its own runtime, and a restart ends the open sessions.
 

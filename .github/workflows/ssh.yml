@@ -2,7 +2,8 @@ name: ssh site
 
 # The SSH site loads its text from the files that Hugo builds the website
 # from, and its tests load them too. A change to those files can break the
-# SSH site, so it also runs this workflow.
+# SSH site, so it also runs this workflow. A push to main deploys the site,
+# because the image holds the text.
 on:
   push:
     branches:
@@ -28,7 +29,9 @@ permissions:
 
 concurrency:
   group: ssh-${{ github.ref }}
-  cancel-in-progress: true
+  # A stopped deploy can leave the Worker and its container settings on
+  # different versions, so runs on main wait for the one before.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -81,3 +84,31 @@ jobs:
       # Builds the image too, but uploads nothing.
       - name: Build
         run: npx wrangler deploy --dry-run
+
+  # ssh/worker/README.md covers the two secrets. The host key is not one of
+  # them. It is a secret of the Worker, and a deploy keeps it.
+  deploy:
+    needs: [test, worker]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ssh/worker
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Keep node-version in sync with the worker job.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ssh/worker/package-lock.json
+      - run: npm ci
+
+      - name: Deploy
+        run: npm run deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
