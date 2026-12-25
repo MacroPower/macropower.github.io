@@ -134,11 +134,12 @@ export class TuiContainer extends DurableObject<Env> {
     if (container.running) return;
     container.start({
       image,
-      instance: "lite",
+      // Redraws are bursts of CPU work, and "lite" has only 1/16 of a vCPU.
+      instance: { vcpu: 1, memoryMib: 256, diskMb: 2000 },
       enableInternet: false,
       env: {
         SSH_HOST_KEY: this.env.SSH_HOST_KEY,
-        GOMEMLIMIT: "180MiB", // a lite instance has 256 MiB
+        GOMEMLIMIT: "180MiB", // the instance has 256 MiB
       },
     });
     console.log({ event: "container started", image });
