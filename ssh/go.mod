@@ -2,6 +2,8 @@ module github.com/MacroPower/macropower.github.io/ssh
 
 go 1.27.0
 
+ignore ./worker/node_modules
+
 require (
 	charm.land/bubbletea/v2 v2.4.1
 	charm.land/glamour/v2 v2.1.0

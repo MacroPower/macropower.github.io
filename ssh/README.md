@@ -43,6 +43,14 @@ Keep the host key file. Visitors get a warning from their SSH client when the ke
 
 Every session runs the app. The server refuses commands, SFTP, and the forwarding of ports, agents, and X11. It closes a connection that has no session for 30 seconds. Its logs hold neither the addresses nor the user names of visitors.
 
+## Deployment
+
+[worker/README.md](worker/README.md) covers the Cloudflare Worker that runs the server in a container. [Dockerfile](Dockerfile) builds the image, which holds only the server and the files that it reads. Build it from the root of the repository:
+
+```sh
+docker build -f ssh/Dockerfile .
+```
+
 ## Content
 
 The server reads the files of the Hugo site once, when it starts. Restart it to show new content.

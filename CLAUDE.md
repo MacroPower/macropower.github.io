@@ -13,13 +13,15 @@ Hugo site for jacobcolvin.com, deployed to GitHub Pages from `main`. The only th
 - `task populate-projects` regenerates `data/projects.yaml` from GitHub.
 - `task populate-cv` regenerates `data/cv.yaml` from `static/files/ColvinJacobCV.pdf`. Run it after each change to the PDF.
 - `task ssh` serves the site as a terminal app on 127.0.0.1:2222. `task test-ssh` runs the same checks on `ssh/` as `.github/workflows/ssh.yml`.
+- `npm run typecheck` in `ssh/worker/` checks the Cloudflare Worker that serves the SSH site. `ssh/worker/README.md` covers its deploy. It has its own `package-lock.json` and is not part of the npm workspace.
 
 ## Rules
 
 - Load the `prose` skill before writing any prose, including docs, comments, and commit messages.
 - `ssh/` is a Go module that reads `hugo.toml`, `content/posts/`, and `data/`. Hugo reads none of `ssh/` and does not use `data/cv.yaml`. A published post with a shortcode that `ssh/content/clean.go` does not convert fails the tests of `ssh/`, so add its conversion there.
-- `devbox.json` and `.github/workflows/ssh.yml` both pin the Go version. The `go` line in `ssh/go.mod` must not be newer than that version.
-- `devbox.json` and `.github/workflows/gh-pages.yml` both pin the Hugo and Node versions, so bump a version in both files together. The workflow's `theme-floor` job pins the theme's minimum Hugo instead, so it moves only with the theme's floor.
+- `ssh/Dockerfile` copies only what `.dockerignore` allows, so a new file that the server reads needs an entry in both.
+- `devbox.json`, `ssh/Dockerfile`, and `.github/workflows/ssh.yml` all pin the Go version. The `go` line in `ssh/go.mod` must not be newer than that version.
+- `devbox.json` and `.github/workflows/gh-pages.yml` both pin the Hugo and Node versions, so bump a version in both files together. The `worker` job in `.github/workflows/ssh.yml` pins the same Node version. The `theme-floor` job in `gh-pages.yml` pins the theme's minimum Hugo instead, so it moves only with the theme's floor.
 - Post URLs follow `/posts/:year/:month/:title/`, so changing a post's title or date breaks its URL. The `slug` front matter names only the post's file in the home terminal, not its URL.
 - PRs build but do not deploy, and the site has no preview environment. Validate changes with `hugo server`.
 - To customize a theme template or asset, copy it to the same path at the repo root. The theme's README lists the hooks that avoid copying, such as `assets/css/custom.css` and the `extend-head.html`, `extend-footer.html`, and `extend-post.html` partials under `layouts/_partials/`.

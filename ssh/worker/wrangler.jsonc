@@ -1,0 +1,51 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // The Spectrum application in the homelab repository depends on this name.
+  "name": "tui",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-17",
+
+  // Spectrum is the only way in, so the Worker has no HTTP address.
+  "workers_dev": false,
+  "preview_urls": false,
+
+  "containers": [
+    {
+      "name": "tui",
+      "class_name": "TuiContainer",
+      "scheduling_policy": "durable_object",
+      "images": {
+        // The build context is the root of the repository, because the image
+        // holds the content of the site.
+        "app": { "dockerfile": "../Dockerfile", "build_context": "../.." }
+      },
+      // Turns off `wrangler containers ssh`, which opens a shell.
+      "ssh": { "enabled": false },
+      "observability": { "enabled": true }
+    }
+  ],
+  "exports": {
+    "TuiContainer": { "type": "durable-object", "storage": "sqlite" }
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "TUI", "class_name": "TuiContainer" }],
+    // After a deploy, the object runs its old code until its sessions end. The
+    // default resets it after 5 minutes, which ends them. This is the maximum.
+    "code_update_strategy": { "mode": "deferred", "max_delay": 86400 }
+  },
+
+  // How many connections one client can open in a minute. Each Cloudflare
+  // location counts on its own.
+  "ratelimits": [
+    { "name": "CONNECTIONS", "namespace_id": "2222", "simple": { "limit": 20, "period": 60 } }
+  ],
+  // The SSH host key, in the OpenSSH private key format.
+  "secrets": { "required": ["SSH_HOST_KEY"] },
+
+  // A long session uses more CPU time than the default of 30 seconds allows.
+  "limits": { "cpu_ms": 300000 },
+  "observability": { "enabled": true },
+
+  // The TCP listener of `wrangler dev`. A deploy does not use it.
+  "connect": [{ "protocol": "tcp", "port": 2223 }]
+}

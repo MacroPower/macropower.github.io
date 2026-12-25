@@ -1,0 +1,10 @@
+# Only the files that ssh/Dockerfile copies.
+*
+!hugo.toml
+!content/posts
+!data
+!ssh
+ssh/.ssh
+ssh/worker
+**/*_test.go
+**/.DS_Store
