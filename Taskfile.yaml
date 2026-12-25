@@ -45,6 +45,72 @@ tasks:
       - go vet ./...
       - go test -race ./...
 
+  ssh-deploy-secrets:
+    desc: Create the Cloudflare token that deploys the SSH site and store it in GitHub (--force replaces it)
+    vars:
+      WORKER: tui
+      TOKEN_NAME: GitHub Actions tui
+    preconditions:
+      - sh: command -v cf >/dev/null
+        msg: 'cf not found on PATH (https://developers.cloudflare.com/cf/get-started/).'
+      - sh: command -v gh >/dev/null
+        msg: 'gh CLI not found on PATH (run inside `devbox shell`).'
+      - sh: command -v jq >/dev/null
+        msg: 'jq not found on PATH (run inside `devbox shell`).'
+      - sh: gh auth status >/dev/null 2>&1
+        msg: 'gh is not logged in (run `gh auth login`).'
+      - sh: cf auth whoami 2>/dev/null | jq -e '.authenticated and .tokenValid' >/dev/null
+        msg: 'cf is not logged in (run `cf auth login`).'
+      # An API token in the environment reports no scopes, so it passes here.
+      - sh: cf auth whoami 2>/dev/null | jq -e '.scopes == null or (.scopes | tostring | contains("account_api_tokens:create"))' >/dev/null
+        msg: 'The cf login cannot create API tokens (run `cf auth login --force`).'
+    status:
+      - gh secret list --json name | jq -e 'map(.name) | contains(["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"])' >/dev/null
+    cmds:
+      - silent: true
+        cmd: |
+          set -eu
+          fail() { echo "$1" >&2; exit 1; }
+
+          if [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            CLOUDFLARE_ACCOUNT_ID=$(cf accounts list | jq -er 'if length == 1 then .[0].id else empty end') ||
+              fail 'Could not choose the Cloudflare account. If the login has more than one, set CLOUDFLARE_ACCOUNT_ID.'
+          fi
+          export CLOUDFLARE_ACCOUNT_ID
+
+          # The policy takes the ID of the Worker, not its name.
+          worker=$(cf workers get {{.WORKER}} | jq -er .id) ||
+            fail 'Could not read the Worker {{.WORKER}}. ssh/worker/README.md covers how to create it.'
+
+          policies=$(cf accounts tokens permission-groups list | jq -ce --arg worker "$worker" '
+            def group($name): map(select(.name == $name) | {id})
+              | if length == 1 then . else error("permission group \($name) not found") end;
+            "com.cloudflare.api.account.\(env.CLOUDFLARE_ACCOUNT_ID)" as $account
+            | [
+                {
+                  effect: "allow",
+                  permission_groups: group("Individual Workers Editor"),
+                  resources: {($account): {"com.cloudflare.edge.worker.script.\($worker)": "*"}}
+                },
+                {
+                  effect: "allow",
+                  permission_groups: group("Workers Containers Write"),
+                  resources: {($account): "*"}
+                }
+              ]
+          ') || fail 'Could not read the permission groups of the account.'
+
+          # This secret comes first, so that a gh login without write access
+          # fails before the token exists.
+          printf %s "$CLOUDFLARE_ACCOUNT_ID" | gh secret set CLOUDFLARE_ACCOUNT_ID
+
+          token=$(cf accounts tokens create --name '{{.TOKEN_NAME}}' --policies "$policies" | jq -er .value) ||
+            fail 'Could not create the token.'
+          printf %s "$token" | gh secret set CLOUDFLARE_API_TOKEN ||
+            fail 'Could not store the token. Delete "{{.TOKEN_NAME}}" in the Cloudflare dashboard, then run this task again.'
+
+          echo 'Stored the token. If it replaces an older one, delete the older "{{.TOKEN_NAME}}" in the Cloudflare dashboard.'
+
   pre-commit:
     desc: Run all pre-commit checks
     deps: [typecheck]

@@ -34,19 +34,13 @@ Do these steps one time, before the first push. Run the commands in this directo
 
    Save `$dir/key` in a password manager, then delete the directory. Cloudflare does not show the value of a secret again, and visitors get a warning from their SSH client when the key changes.
 
-3. Open the [account API tokens](https://dash.cloudflare.com/?to=/:account/settings/api-tokens) in the Cloudflare dashboard. Create a token with two policies:
-
-   | Scope                    | Permission                |
-   | ------------------------ | ------------------------- |
-   | Specified Workers, `tui` | Individual Workers Editor |
-   | Entire Account           | Containers Edit           |
-
-4. Store the token and the account ID as secrets of the GitHub repository. Each command asks for the value:
+3. Create the API token that the job deploys with, and store it and the account ID as secrets of the GitHub repository:
 
    ```sh
-   gh secret set CLOUDFLARE_API_TOKEN
-   gh secret set CLOUDFLARE_ACCOUNT_ID
+   task ssh-deploy-secrets
    ```
+
+   The task needs a login of `cf` and of `gh`, and it checks both. The token can edit the Worker `tui` and the containers of the account. To replace the token, add `--force`, then delete the old one in the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/settings/api-tokens).
 
 ### Manual deploys
 
