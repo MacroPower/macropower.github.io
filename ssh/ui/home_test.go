@@ -40,6 +40,7 @@ func TestHomePanels(t *testing.T) {
 		"standard":       {120, 36, all, "timeline"},
 		"large":          {200, 60, all, "timeline"},
 	}
+
 	for name, tc := range tcs {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -64,6 +65,7 @@ func TestFocus(t *testing.T) {
 
 		for range n {
 			press(m, key)
+
 			out = append(out, m.home.focused().view)
 		}
 
@@ -188,6 +190,7 @@ func TestHeights(t *testing.T) {
 		"the tallest shrinks first": {25, []int{9, 8, 8}},
 		"every band keeps one row":  {12, []int{4, 4, 4}},
 	}
+
 	for name, tc := range tcs {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -213,7 +216,11 @@ func TestTimeline(t *testing.T) {
 
 	// 48 months on 48 columns.
 	head, line := timelineColumns(now)(rows, 2+43+48)
-	assert.Equal(t, " ROLE                          STATUS                  2024        2025        2026", head.plain.String())
+	assert.Equal(
+		t,
+		" ROLE                          STATUS                  2024        2025        2026",
+		head.plain.String(),
+	)
 
 	chart := func(r *resource) string { return string([]rune(line(r).plain.String())[43:]) }
 	assert.Equal(t, strings.Repeat(" ", 12)+dot+strings.Repeat(" ", 11)+strings.Repeat(block, 24), chart(rows[0]))
@@ -249,6 +256,7 @@ func TestStarBars(t *testing.T) {
 	t.Parallel()
 
 	var rows []*resource
+
 	for _, stars := range []int{100, 50, 1, 0} {
 		rows = append(rows, &resource{name: "p", project: &content.Project{Stars: stars}})
 	}
@@ -256,6 +264,7 @@ func TestStarBars(t *testing.T) {
 	_, line := starColumns(rows, 38)
 
 	var got []int
+
 	for _, r := range rows {
 		got = append(got, strings.Count(line(r).plain.String(), block))
 	}

@@ -84,7 +84,11 @@ func TestRender(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			assert.Equal(t, tc.want, plain(markdown.Render(tc.src, markdown.Options{Width: tc.width, Room: 20, WideDiagram: tc.wide})))
+			assert.Equal(
+				t,
+				tc.want,
+				plain(markdown.Render(tc.src, markdown.Options{Width: tc.width, Room: 20, WideDiagram: tc.wide})),
+			)
 		})
 	}
 }
@@ -121,6 +125,7 @@ func TestHeadings(t *testing.T) {
 // that two widths compare equal.
 func words(d markdown.Doc) string {
 	var b strings.Builder
+
 	for _, l := range plain(d) {
 		b.WriteString(strings.TrimPrefix(strings.TrimSpace(l), "│ "))
 	}

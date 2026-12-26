@@ -3,8 +3,9 @@ package ui
 import (
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/require"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 // BenchmarkKey measures one step of a held arrow key: the update and the draw.
@@ -31,6 +32,7 @@ func BenchmarkKey(b *testing.B) {
 					if i%20 >= 10 {
 						k = "up"
 					}
+
 					press(m, k)
 					m.View()
 				}

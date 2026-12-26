@@ -95,6 +95,7 @@ func (m *model) openBar(sign byte) {
 		}
 
 		s.begin()
+
 		b.target, b.input = s, s.query()
 	}
 
@@ -138,6 +139,7 @@ func (m *model) barKey(k, typed string) tea.Cmd {
 
 	case "esc":
 		b.set("")
+
 		m.bar = nil
 
 	case "ctrl+a":

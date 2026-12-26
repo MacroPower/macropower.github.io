@@ -11,10 +11,11 @@ import (
 	"testing"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/MacroPower/macropower.github.io/ssh/content"
 )
@@ -128,7 +129,8 @@ func fits(t *testing.T, m *model, at string) {
 
 	header := plainText(strings.Join(ls[:m.headerH()], "\n"))
 	for i, name := range views {
-		if !strings.Contains(header, strconv.Itoa(i)+" "+name) && !strings.Contains(header, fmt.Sprintf("<%d> %s", i, name)) {
+		if !strings.Contains(header, strconv.Itoa(i)+" "+name) &&
+			!strings.Contains(header, fmt.Sprintf("<%d> %s", i, name)) {
 			t.Errorf("%s: no key for %s", at, name)
 		}
 	}
@@ -145,9 +147,20 @@ func TestEveryScreenFits(t *testing.T) {
 	// posts and the others only some.
 	posts := [][2]int{{60, 20}, {80, 24}, {120, 36}}
 	sizes := [][2]int{
-		{60, 20}, {67, 50}, {76, 28}, {80, 24}, {82, 31}, {93, 30}, {99, 60}, {100, 20}, {111, 31}, {120, 36},
-		{160, 50}, {300, 90},
+		{60, 20},
+		{67, 50},
+		{76, 28},
+		{80, 24},
+		{82, 31},
+		{93, 30},
+		{99, 60},
+		{100, 20},
+		{111, 31},
+		{120, 36},
+		{160, 50},
+		{300, 90},
 	}
+
 	for _, s := range sizes {
 		t.Run(fmt.Sprintf("%dx%d", s[0], s[1]), func(t *testing.T) {
 			t.Parallel()
@@ -222,7 +235,7 @@ func walk(m *model, posts bool, see func(at string)) {
 			press(m, "down")
 		}
 
-		for _, k := range strings.Split("NSAWLFUTD", "") {
+		for k := range strings.SplitSeq("NSAWLFUTD", "") {
 			press(m, k)
 			see(view + " sorted by " + k)
 		}
@@ -429,11 +442,14 @@ func TestCopy(t *testing.T) {
 		"home role":    {[]string{"tab", "tab", "c"}, "https://jacobcolvin.com/cv/"},
 		"home link":    {[]string{"tab", "tab", "tab", "enter"}, "me@jacobcolvin.com"},
 		"home sponsor": {[]string{"shift+tab", "enter"}, "https://github.com/andrew-werdna"},
-		"table":        {[]string{"1", "down", "c"}, "https://jacobcolvin.com/posts/2025/07/introducing-kat-a-tui-and-rule-based-rendering-engine-for-kubernetes-manifests/"},
-		"link":         {[]string{"4", "down", "enter"}, "https://github.com/MacroPower"},
-		"reading":      {[]string{"1", "enter", "c"}, "https://jacobcolvin.com/posts/2026/11/nix-everything/"},
-		"cv":           {[]string{"3", "enter", "c"}, "https://jacobcolvin.com/cv/"},
-		"describe":     {[]string{"5", "d", "c"}, "https://github.com/andrew-werdna"},
+		"table": {
+			[]string{"1", "down", "c"},
+			"https://jacobcolvin.com/posts/2025/07/introducing-kat-a-tui-and-rule-based-rendering-engine-for-kubernetes-manifests/",
+		},
+		"link":     {[]string{"4", "down", "enter"}, "https://github.com/MacroPower"},
+		"reading":  {[]string{"1", "enter", "c"}, "https://jacobcolvin.com/posts/2026/11/nix-everything/"},
+		"cv":       {[]string{"3", "enter", "c"}, "https://jacobcolvin.com/cv/"},
+		"describe": {[]string{"5", "d", "c"}, "https://github.com/andrew-werdna"},
 	}
 	for name, tc := range tcs {
 		t.Run(name, func(t *testing.T) {
@@ -623,6 +639,7 @@ func TestSessionsShareASite(t *testing.T) {
 		wg.Go(func() {
 			for _, k := range keys {
 				press(m, k)
+
 				got[i] = append(got[i], m.View().Content)
 			}
 		})

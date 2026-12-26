@@ -76,6 +76,7 @@ func TestRun(t *testing.T) {
 	t.Parallel()
 
 	var out strings.Builder
+
 	require.NoError(t, run(strings.NewReader(text), &out))
 	assert.Equal(t, want, out.String())
 }
@@ -87,18 +88,34 @@ func TestRunErrors(t *testing.T) {
 		before, after string
 		err           string
 	}{
-		"empty text":             {before: text, err: "missing section ABOUT"},
-		"section at the top":     {before: "ABOUT", after: "CERTIFICATIONS\n• CKA\n\nABOUT", err: "line 6: unexpected line"},
-		"text at the top":        {before: "ABOUT", after: "Available now.\n\nABOUT", err: "line 6: unexpected line"},
-		"no contact details":     {before: " Location: Cincinnati, Ohio        Email: me@example.com\n", after: "• CKA\n", err: "line 3: unexpected line"},
-		"renamed section":        {before: "EDUCATION", after: "SCHOOLS", err: "want section"},
-		"new section":            {before: "PROJECTS", after: "SKILLS\nGo\n\nPROJECTS", err: "want section"},
-		"section out of order":   {before: "EXPERIENCE", after: "PROJECTS", err: "want section"},
-		"no last section":        {before: text[strings.Index(text, "PROJECTS"):], err: "missing section PROJECTS"},
-		"no about text":          {before: "I build platforms, and\nI operate them.\n", err: "missing text in ABOUT"},
-		"columns in about":       {before: "I operate", after: "I      operate", err: "line 8: unexpected line"},
-		"second company":         {before: "Co-op, 84.51 / Kroger", after: "Co-op, Acme", err: "the CV has one company"},
-		"second company line":    {before: "PROJECTS", after: "Acme    Location: X    Employed: Y\n\nPROJECTS", err: "unexpected line"},
+		"empty text": {before: text, err: "missing section ABOUT"},
+		"section at the top": {
+			before: "ABOUT",
+			after:  "CERTIFICATIONS\n• CKA\n\nABOUT",
+			err:    "line 6: unexpected line",
+		},
+		"text at the top": {before: "ABOUT", after: "Available now.\n\nABOUT", err: "line 6: unexpected line"},
+		"no contact details": {
+			before: " Location: Cincinnati, Ohio        Email: me@example.com\n",
+			after:  "• CKA\n",
+			err:    "line 3: unexpected line",
+		},
+		"renamed section":      {before: "EDUCATION", after: "SCHOOLS", err: "want section"},
+		"new section":          {before: "PROJECTS", after: "SKILLS\nGo\n\nPROJECTS", err: "want section"},
+		"section out of order": {before: "EXPERIENCE", after: "PROJECTS", err: "want section"},
+		"no last section":      {before: text[strings.Index(text, "PROJECTS"):], err: "missing section PROJECTS"},
+		"no about text":        {before: "I build platforms, and\nI operate them.\n", err: "missing text in ABOUT"},
+		"columns in about":     {before: "I operate", after: "I      operate", err: "line 8: unexpected line"},
+		"second company": {
+			before: "Co-op, 84.51 / Kroger",
+			after:  "Co-op, Acme",
+			err:    "the CV has one company",
+		},
+		"second company line": {
+			before: "PROJECTS",
+			after:  "Acme    Location: X    Employed: Y\n\nPROJECTS",
+			err:    "unexpected line",
+		},
 		"role without a date":    {before: "Date: March 2025 – Current", err: "unexpected line"},
 		"role with an odd date":  {before: "March 2025", after: "Mar 2025", err: "Lead Engineer (Platform): start"},
 		"role without bullets":   {before: "• Automated it.\n", err: "missing bullets of Co-op"},
@@ -114,7 +131,9 @@ func TestRunErrors(t *testing.T) {
 
 			changed := strings.Replace(text, tc.before, tc.after, 1)
 			require.NotEqual(t, text, changed)
+
 			var out strings.Builder
+
 			require.ErrorContains(t, run(strings.NewReader(changed), &out), tc.err)
 			assert.Empty(t, out.String())
 		})

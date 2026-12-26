@@ -108,19 +108,24 @@ func (c CV) Validate() error {
 		if _, err := time.Parse(monthLayout, start); err != nil {
 			return fmt.Errorf("%s: start: %w", name, err)
 		}
+
 		if end == CurrentRole {
 			return nil
 		}
+
 		if _, err := time.Parse(monthLayout, end); err != nil {
 			return fmt.Errorf("%s: end: %w", name, err)
 		}
+
 		return nil
 	}
 	for _, r := range c.Roles {
-		if err := check(r.Title, r.Start, r.End); err != nil {
+		err := check(r.Title, r.Start, r.End)
+		if err != nil {
 			return err
 		}
 	}
+
 	return check(c.Education.Degree, c.Education.Start, c.Education.End)
 }
 
@@ -170,6 +175,7 @@ func parsed(layout, value string) time.Time {
 	if err != nil {
 		return time.Time{}
 	}
+
 	return t
 }
 
@@ -191,25 +197,35 @@ func Load(root fs.FS) (*Site, error) { return load(root, time.Now()) }
 
 func load(root fs.FS, now time.Time) (*Site, error) {
 	var cfg config
+
 	b, err := fs.ReadFile(root, "hugo.toml")
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("%w: %w", ErrNoSite, err)
 	}
+
 	if err != nil {
 		return nil, err
 	}
+
 	if err := toml.Unmarshal(b, &cfg); err != nil {
 		return nil, fmt.Errorf("hugo.toml: %w", err)
 	}
+
 	base, err := url.Parse(cfg.BaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("hugo.toml: baseURL: %w", err)
 	}
+
 	if base.Host == "" {
 		return nil, fmt.Errorf("hugo.toml: baseURL %q has no host", cfg.BaseURL)
 	}
+
 	if got := cfg.Permalinks["posts"]; got != postPermalink {
-		return nil, fmt.Errorf("hugo.toml: permalinks.posts is %v, but the app builds post URLs as %q", got, postPermalink)
+		return nil, fmt.Errorf(
+			"hugo.toml: permalinks.posts is %v, but the app builds post URLs as %q",
+			got,
+			postPermalink,
+		)
 	}
 
 	author := cfg.Params.Author
@@ -224,24 +240,31 @@ func load(root fs.FS, now time.Time) (*Site, error) {
 	if err := readYAML(root, "data/projects.yaml", &s.Projects); err != nil {
 		return nil, err
 	}
+
 	for _, p := range s.Projects {
 		if _, err := time.Parse(dayLayout, p.Updated); err != nil {
 			return nil, fmt.Errorf("data/projects.yaml: %s: updated: %w", p.Name, err)
 		}
 	}
+
 	slices.SortStableFunc(s.Projects, func(a, b Project) int { return b.Stars - a.Stars })
+
 	if err := readYAML(root, "data/sponsors.yaml", &s.Sponsors); err != nil {
 		return nil, err
 	}
+
 	if err := readYAML(root, "data/cv.yaml", &s.CV); err != nil {
 		return nil, err
 	}
+
 	if err := s.CV.Validate(); err != nil {
 		return nil, fmt.Errorf("data/cv.yaml: %w", err)
 	}
+
 	if s.Posts, err = loadPosts(root, base, now); err != nil {
 		return nil, err
 	}
+
 	return s, nil
 }
 
@@ -250,9 +273,11 @@ func readYAML(root fs.FS, name string, into any) error {
 	if err != nil {
 		return err
 	}
+
 	if err := yaml.Unmarshal(b, into); err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}
+
 	return nil
 }
 
@@ -262,21 +287,27 @@ func loadPosts(root fs.FS, base *url.URL, now time.Time) ([]Post, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	var posts []Post
+
 	for _, f := range files {
 		raw, err := fs.ReadFile(root, f)
 		if err != nil {
 			return nil, err
 		}
+
 		p, published, err := parsePost(f, raw, base, now)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", f, err)
 		}
+
 		if published {
 			posts = append(posts, p)
 		}
 	}
+
 	slices.SortStableFunc(posts, func(a, b Post) int { return b.Date.Compare(a.Date) })
+
 	return posts, nil
 }
 
@@ -285,22 +316,28 @@ func loadPosts(root fs.FS, base *url.URL, now time.Time) ([]Post, error) {
 // the post and not posts.
 func postFiles(root fs.FS) ([]string, error) {
 	var files []string
+
 	err := fs.WalkDir(root, "content/posts", func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
+
 		if d.IsDir() {
 			index := path.Join(name, "index.md")
 			if _, err := fs.Stat(root, index); err == nil {
 				files = append(files, index)
 				return fs.SkipDir
 			}
+
 			return nil
 		}
+
 		if path.Ext(name) == ".md" && d.Name() != "_index.md" {
 			files = append(files, name)
 		}
+
 		return nil
 	})
+
 	return files, err
 }

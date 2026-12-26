@@ -59,6 +59,7 @@ func preview(r *resource, w, h int) []string {
 	switch {
 	case r.post != nil:
 		head = "SECTIONS"
+
 		for _, x := range markdown.Outline(r.post.Body) {
 			items = append(items, []string{sText.Render(indented(x))})
 		}
@@ -100,6 +101,7 @@ func firstOf(items [][]string, h int) []string {
 
 	if total <= h {
 		var out []string
+
 		for _, it := range items {
 			out = append(out, it...)
 		}

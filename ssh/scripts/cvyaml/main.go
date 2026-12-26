@@ -46,7 +46,8 @@ var (
 )
 
 func main() {
-	if err := run(os.Stdin, os.Stdout); err != nil {
+	err := run(os.Stdin, os.Stdout)
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "cvyaml: %v\n", err)
 		os.Exit(1)
 	}
@@ -57,15 +58,19 @@ func run(in io.Reader, out io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("read text: %w", err)
 	}
+
 	cv, err := parse(string(b))
 	if err != nil {
 		return err
 	}
+
 	enc := yaml.NewEncoder(out)
 	enc.SetIndent(2)
+
 	if err := enc.Encode(cv); err != nil {
 		return fmt.Errorf("write YAML: %w", err)
 	}
+
 	return enc.Close()
 }
 
@@ -81,18 +86,24 @@ type parser struct {
 // parse returns the CV in the text that pdftotext -layout prints.
 func parse(text string) (content.CV, error) {
 	var p parser
+
 	for i, line := range strings.Split(text, "\n") {
 		line = strings.TrimRight(strings.ReplaceAll(line, "\f", ""), " \r")
 		if line == "" {
 			continue
 		}
-		if err := p.line(line); err != nil {
+
+		err := p.line(line)
+		if err != nil {
 			return content.CV{}, fmt.Errorf("line %d: %w: %q", i+1, err, line)
 		}
 	}
-	if err := p.check(); err != nil {
+
+	err := p.check()
+	if err != nil {
 		return content.CV{}, err
 	}
+
 	return p.cv, nil
 }
 
@@ -100,31 +111,42 @@ func (p *parser) line(line string) error {
 	if p.section == "" && line != about {
 		return p.headerLine(line)
 	}
+
 	if sectionLine.MatchString(line) {
 		return p.startSection(line)
 	}
+
 	switch p.section {
 	case about:
 		if strings.HasPrefix(line, " ") || columns.MatchString(line) {
 			return errLine
 		}
+
 		p.cv.About = strings.TrimSpace(p.cv.About + " " + line)
+
 		return nil
 	}
+
 	if text, ok := strings.CutPrefix(line, bulletMark); ok {
 		if p.bullets == nil || columns.MatchString(text) {
 			return errLine
 		}
+
 		*p.bullets = append(*p.bullets, strings.TrimSpace(text))
+
 		return nil
 	}
+
 	if strings.HasPrefix(line, " ") {
 		if p.bullets == nil || len(*p.bullets) == 0 || columns.MatchString(line) {
 			return errLine
 		}
+
 		(*p.bullets)[len(*p.bullets)-1] += " " + strings.TrimSpace(line)
+
 		return nil
 	}
+
 	return p.entry(line)
 }
 
@@ -139,6 +161,7 @@ func (p *parser) headerLine(line string) error {
 	default:
 		return errLine
 	}
+
 	return nil
 }
 
@@ -146,7 +169,9 @@ func (p *parser) startSection(name string) error {
 	if next := p.nextSection(); name != next {
 		return fmt.Errorf("%w: want section %q", errLine, next)
 	}
+
 	p.section, p.bullets = name, nil
+
 	return nil
 }
 
@@ -165,37 +190,47 @@ func (p *parser) entry(line string) error {
 			p.cv.Company = content.Company{Name: m[1], Location: m[2], Dates: strings.ReplaceAll(m[3], "–", "to")}
 			return nil
 		}
+
 		m := roleLine.FindStringSubmatch(line)
 		if m == nil || p.cv.Company.Name == "" {
 			return errLine
 		}
+
 		if p.employer == "" {
 			p.employer = m[2]
 		}
+
 		if m[2] != p.employer {
 			return fmt.Errorf("%w: the CV has one company, and its first role names %q", errLine, p.employer)
 		}
+
 		p.cv.Roles = append(p.cv.Roles, content.Role{Title: m[1], Start: m[3], End: m[4]})
 		p.bullets = &p.cv.Roles[len(p.cv.Roles)-1].Bullets
+
 	case education:
 		m := educationLine.FindStringSubmatch(line)
 		if m == nil || p.cv.Education.Degree != "" {
 			return errLine
 		}
+
 		p.cv.Education = content.Education{Degree: m[1], School: m[2], Start: m[3], End: m[4]}
 		p.bullets = &p.cv.Education.Bullets
+
 	case projects:
 		m := projectLine.FindStringSubmatch(line)
 		if m == nil {
 			return errLine
 		}
+
 		stars, err := strconv.Atoi(m[2])
 		if err != nil {
 			return fmt.Errorf("%w: %w", errLine, err)
 		}
+
 		p.cv.Projects = append(p.cv.Projects, content.CVProject{Name: m[1], Stars: stars, Repo: m[3]})
 		p.bullets = &p.cv.Projects[len(p.cv.Projects)-1].Bullets
 	}
+
 	return nil
 }
 
@@ -203,6 +238,7 @@ func (p *parser) entry(line string) error {
 func (p *parser) check() error {
 	missing := func(what string) error { return fmt.Errorf("%w %s", errMissing, what) }
 	next := p.nextSection()
+
 	switch {
 	case next != "":
 		return missing("section " + next)
@@ -217,15 +253,18 @@ func (p *parser) check() error {
 	case len(p.cv.Projects) == 0:
 		return missing("projects in " + projects)
 	}
+
 	for _, r := range p.cv.Roles {
 		if len(r.Bullets) == 0 {
 			return missing("bullets of " + r.Title)
 		}
 	}
+
 	for _, r := range p.cv.Projects {
 		if len(r.Bullets) == 0 {
 			return missing("bullets of " + r.Name)
 		}
 	}
+
 	return p.cv.Validate()
 }

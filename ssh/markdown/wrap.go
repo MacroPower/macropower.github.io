@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	// drawing holds the characters that mark a line of a diagram.
+	// Drawing holds the characters that mark a line of a diagram.
 	drawing = "│─┌└║╔╚"
 
 	quoteBar = "│ "
@@ -114,6 +114,7 @@ func prepare(src string, o Options) []string {
 			}
 
 			fence, state = !fence, block
+
 			out = append(out, l)
 
 			if n := diagramWidth(out[opened:]); !fence && n > o.Room && o.WideDiagram != nil {
@@ -139,6 +140,7 @@ func prepare(src string, o Options) []string {
 		case state == table && t != "":
 		case tableStarts(lines[i:]):
 			state = table
+
 			out = append(out, "") // a table has a block of its own
 
 		case t == "", quoted && q == "", strings.HasPrefix(t, "#"), strings.HasPrefix(t, "|"), linkDef.MatchString(l):

@@ -134,7 +134,7 @@ func timelineColumns(now time.Time) columns {
 
 		total := float64(months(first, now))
 		length := w - 2 - chartAt // one more than the columns after chartAt
-		// at is the column where the month of t begins.
+		// At is the column where the month of t begins.
 		at := func(t time.Time) int {
 			return chartAt + int(math.Round(float64(months(first, t)-1)/total*float64(length)))
 		}

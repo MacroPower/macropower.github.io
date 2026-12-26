@@ -21,6 +21,7 @@ func TestManifests(t *testing.T) {
 		for _, r := range newTable(view, site, today).rows {
 			path := view + "/" + r.res.path()
 			assert.False(t, seen[path], "%s has a name of its own", path)
+
 			seen[path] = true
 
 			t.Run(path, func(t *testing.T) {

@@ -20,13 +20,16 @@ func HostKey(path string) (gossh.Signer, error) {
 	if errors.Is(err, fs.ErrNotExist) {
 		b, err = createHostKey(path)
 	}
+
 	if err != nil {
 		return nil, fmt.Errorf("host key: %w", err)
 	}
+
 	signer, err := gossh.ParsePrivateKey(b)
 	if err != nil {
 		return nil, fmt.Errorf("host key %s: %w", path, err)
 	}
+
 	return signer, nil
 }
 
@@ -38,10 +41,12 @@ func HostKeyFromEnv(name string) (gossh.Signer, error) {
 	if key == "" {
 		return nil, fmt.Errorf("host key: environment variable %s is not set", name)
 	}
+
 	signer, err := gossh.ParsePrivateKey([]byte(key))
 	if err != nil {
 		return nil, fmt.Errorf("host key in environment variable %s: %w", name, err)
 	}
+
 	return signer, nil
 }
 
@@ -50,18 +55,23 @@ func createHostKey(path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	block, err := gossh.MarshalPrivateKey(key, "")
 	if err != nil {
 		return nil, err
 	}
+
 	b := pem.EncodeToMemory(block)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
+
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return nil, err
 	}
+
 	_, err = f.Write(b)
+
 	return b, errors.Join(err, f.Close())
 }

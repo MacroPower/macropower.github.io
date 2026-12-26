@@ -164,6 +164,7 @@ func slug(s string) string {
 			}
 
 			dash = false
+
 			b.WriteRune(r)
 
 		case r != '.':

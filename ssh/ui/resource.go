@@ -242,9 +242,16 @@ func roleResources(s *content.Site, now time.Time) []*resource {
 func roleResource(x *content.Role, label string, s *content.Site, now time.Time) *resource {
 	_, area := splitRole(x.Title)
 	r := &resource{
-		kind: "Role", name: slug(label), title: x.Title, notes: x.Bullets, url: cvURL(s), section: x.Title, label: label,
-		sub:   []string{s.CV.Company.Name, x.Start + " to " + x.End},
-		start: x.StartAt(), end: x.EndAt(),
+		kind:    "Role",
+		name:    slug(label),
+		title:   x.Title,
+		notes:   x.Bullets,
+		url:     cvURL(s),
+		section: x.Title,
+		label:   label,
+		sub:     []string{s.CV.Company.Name, x.Start + " to " + x.End},
+		start:   x.StartAt(),
+		end:     x.EndAt(),
 	}
 
 	r.fields = []field{

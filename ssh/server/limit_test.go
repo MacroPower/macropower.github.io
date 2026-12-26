@@ -13,9 +13,10 @@ import (
 	"testing/synctest"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	tea "charm.land/bubbletea/v2"
 	gossh "golang.org/x/crypto/ssh"
 )
 
@@ -58,10 +59,13 @@ func TestRateLimitForgetsClients(t *testing.T) {
 		for i := range 5000 {
 			assert.True(t, l.allow(fmt.Sprint(i)))
 		}
+
 		time.Sleep(time.Minute)
+
 		for i := range 5000 {
 			l.allow(fmt.Sprint("later", i))
 		}
+
 		assert.LessOrEqual(t, len(l.byClient), 8000)
 	})
 
@@ -76,6 +80,7 @@ func TestConnStateClosesUnusedConnections(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		var closed atomic.Bool
+
 		c := &connState{unused: time.AfterFunc(unusedTimeout, func() { closed.Store(true) })}
 		time.Sleep(unusedTimeout / 2)
 		c.begin()
@@ -101,6 +106,7 @@ func (q quitter) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if k, ok := msg.(tea.KeyPressMsg); ok && k.String() == "q" {
 		return q, tea.Quit
 	}
+
 	return q, nil
 }
 
@@ -109,31 +115,45 @@ func (q quitter) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func TestNoLeaks(t *testing.T) { //nolint:paralleltest // see above
 	key, err := HostKey(filepath.Join(t.TempDir(), "host"))
 	require.NoError(t, err)
+
 	ln, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
+
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
+
 	go func() { done <- New(key, func() tea.Model { return quitter{} }).Serve(ctx, ln) }()
 
 	visit := func() {
-		client, err := gossh.Dial("tcp", ln.Addr().String(), &gossh.ClientConfig{HostKeyCallback: gossh.InsecureIgnoreHostKey()})
+		client, err := gossh.Dial(
+			"tcp",
+			ln.Addr().String(),
+			&gossh.ClientConfig{HostKeyCallback: gossh.InsecureIgnoreHostKey()},
+		)
 		require.NoError(t, err)
+
 		defer client.Close()
+
 		sess, err := client.NewSession()
 		require.NoError(t, err)
 		require.NoError(t, sess.RequestPty("xterm", 24, 80, nil))
+
 		in, err := sess.StdinPipe()
 		require.NoError(t, err)
 		require.NoError(t, sess.Shell())
+
 		_, err = io.WriteString(in, "q"+strings.Repeat("j", 100)+"\x1b[?62c")
 		require.NoError(t, err)
 		require.NoError(t, sess.Wait())
 	}
 	visit()
+
 	before := runtime.NumGoroutine()
+
 	for range 20 {
 		visit()
 	}
+
 	assert.Eventually(t, func() bool { return runtime.NumGoroutine() <= before+3 }, 10*time.Second, 20*time.Millisecond,
 		"%d goroutines before", before)
 	cancel()

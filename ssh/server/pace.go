@@ -37,18 +37,23 @@ func (m *pacedModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.waiting = false
 		return m, nil
 	}
+
 	var cmd tea.Cmd
+
 	m.app, cmd = m.app.Update(msg)
 	m.stale = true
 	if _, ok := msg.(tea.WindowSizeMsg); ok {
 		m.resized = true
 		return m, cmd
 	}
+
 	left := frameInterval - time.Since(m.drawn)
 	if left <= 0 || m.waiting {
 		return m, cmd
 	}
+
 	m.waiting = true
+
 	return m, tea.Batch(cmd, tea.Tick(left, func(time.Time) tea.Msg { return frameMsg{} }))
 }
 
@@ -57,5 +62,6 @@ func (m *pacedModel) View() tea.View {
 	if m.resized || m.stale && !m.waiting {
 		m.view, m.stale, m.resized, m.drawn = m.app.View(), false, false, time.Now()
 	}
+
 	return m.view
 }

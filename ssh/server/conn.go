@@ -9,15 +9,16 @@ import (
 	"time"
 
 	"charm.land/ssh"
-	gossh "golang.org/x/crypto/ssh"
 	"golang.org/x/time/rate"
+
+	gossh "golang.org/x/crypto/ssh"
 )
 
 const (
-	// maxChannels is how many sessions one connection can have open.
+	// MaxChannels is how many sessions one connection can have open.
 	maxChannels = 2
 
-	// maxEnv and maxEnvSize limit the environment variables of a session,
+	// MaxEnv and maxEnvSize limit the environment variables of a session,
 	// which the ssh package keeps in memory.
 	maxEnv     = 32
 	maxEnvSize = 1024
@@ -36,20 +37,25 @@ type connLimit struct {
 func (l *connLimit) add(client string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+
 	if l.total > 0 && l.open >= l.total || l.perAddress > 0 && l.byClient[client] >= l.perAddress {
 		return false
 	}
+
 	if l.byClient == nil {
 		l.byClient = map[string]int{}
 	}
+
 	l.open++
 	l.byClient[client]++
+
 	return true
 }
 
 func (l *connLimit) remove(client string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+
 	l.open--
 	if l.byClient[client]--; l.byClient[client] == 0 {
 		delete(l.byClient, client)
@@ -70,23 +76,29 @@ func (l *rateLimit) allow(client string) bool {
 	if l.perMinute == 0 {
 		return true
 	}
+
 	l.mu.Lock()
 	defer l.mu.Unlock()
+
 	if len(l.byClient) >= l.full {
 		// A client that used nothing in the last minute is like a new one.
 		maps.DeleteFunc(l.byClient, func(_ string, r *rate.Limiter) bool {
 			return r.Tokens() >= float64(l.perMinute)
 		})
+
 		l.full = max(1024, 2*len(l.byClient))
 	}
+
 	if l.byClient == nil {
 		l.byClient = map[string]*rate.Limiter{}
 	}
+
 	r := l.byClient[client]
 	if r == nil {
 		r = rate.NewLimiter(rate.Every(time.Minute/time.Duration(l.perMinute)), l.perMinute)
 		l.byClient[client] = r
 	}
+
 	return r.Allow()
 }
 
@@ -98,6 +110,7 @@ type countedConn struct {
 
 func (c countedConn) Close() error {
 	c.closed()
+
 	return c.Conn.Close()
 }
 
@@ -116,6 +129,7 @@ type connState struct {
 func (c *connState) begin() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
 	c.sessions++
 	c.unused.Stop()
 }
@@ -124,6 +138,7 @@ func (c *connState) begin() {
 func (c *connState) end() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
 	if c.sessions--; c.sessions == 0 {
 		c.unused.Reset(unusedTimeout)
 	}
@@ -143,10 +158,12 @@ func clientOf(addr net.Addr) string {
 	if err != nil {
 		return addr.String()
 	}
+
 	ip := port.Addr().Unmap().WithZone("")
 	if ip.Is4() {
 		return ip.String()
 	}
+
 	return netip.PrefixFrom(ip, 64).Masked().String()
 }
 
@@ -155,14 +172,18 @@ func (s *Server) connect(ctx ssh.Context, conn net.Conn) net.Conn {
 	client := clientOf(conn.RemoteAddr())
 	if !s.conns.add(client) {
 		s.log.Info("connection refused", "reason", "too many connections")
+
 		return nil
 	}
+
 	// The handshake has a timeout of its own, so this one starts after it.
 	unused := time.AfterFunc(handshakeTimeout+unusedTimeout, func() {
 		s.log.Info("connection closed", "reason", "no session")
+
 		_ = conn.Close()
 	})
 	ctx.SetValue(connStateKey{}, &connState{client: client, opened: time.Now(), unused: unused})
+
 	return countedConn{Conn: conn, closed: sync.OnceFunc(func() {
 		unused.Stop()
 		s.conns.remove(client)
@@ -184,10 +205,12 @@ func config(ctx ssh.Context) *gossh.ServerConfig {
 func openSession(srv *ssh.Server, conn *gossh.ServerConn, ch gossh.NewChannel, ctx ssh.Context) {
 	state := stateOf(ctx)
 	defer state.channels.Add(-1)
+
 	if state.channels.Add(1) > maxChannels {
 		_ = ch.Reject(gossh.ResourceShortage, "too many sessions on this connection")
 		return
 	}
+
 	ssh.DefaultSessionHandler(srv, conn, filteredChannel{ch}, ctx)
 }
 
@@ -201,9 +224,12 @@ func (c filteredChannel) Accept() (gossh.Channel, <-chan *gossh.Request, error) 
 	if err != nil {
 		return nil, nil, err
 	}
+
 	out := make(chan *gossh.Request)
+
 	go func() {
 		defer close(out)
+
 		env, started := 0, false
 		for req := range in {
 			accept := true
@@ -213,6 +239,7 @@ func (c filteredChannel) Accept() (gossh.Channel, <-chan *gossh.Request, error) 
 			case "env":
 				env++
 				accept = env <= maxEnv && len(req.Payload) <= maxEnvSize
+
 			case "shell", "exec":
 				started = true
 			case "window-change":
@@ -220,12 +247,15 @@ func (c filteredChannel) Accept() (gossh.Channel, <-chan *gossh.Request, error) 
 				// reads it, and the handler runs only after the start.
 				accept = started
 			}
+
 			if !accept {
 				_ = req.Reply(false, nil)
 				continue
 			}
+
 			out <- req
 		}
 	}()
+
 	return ch, out, nil
 }

@@ -15,10 +15,10 @@ import (
 )
 
 const (
-	// measure is the widest line of text to read.
+	// Measure is the widest line of text to read.
 	measure = 76
 
-	// widest is the widest line of a diagram.
+	// Widest is the widest line of a diagram.
 	widest = 120
 )
 
@@ -46,10 +46,10 @@ type reader struct {
 	name  string    // the breadcrumb
 	res   *resource // nil for help
 
-	// labels are the short forms of headings, for the list beside the text.
+	// Labels are the short forms of headings, for the list beside the text.
 	labels map[string]string
 
-	// build renders the text at a width. A diagram can use up to room columns.
+	// Build renders the text at a width. A diagram can use up to room columns.
 	build func(width, room int) page
 	page  page
 
@@ -317,6 +317,7 @@ func (r *reader) hints() []hint {
 	scroll := hint{show: "↑↓", key: "down", what: "Scroll", rank: 8}
 
 	var next []hint
+
 	if n := len(r.found); n > 1 || n == 1 && !r.shows(r.found[0]) {
 		next = []hint{{show: "n", what: "Next match", rank: 2}}
 	}
@@ -346,6 +347,7 @@ func (r *reader) hints() []hint {
 	case yamlKind:
 		url.what = "Copy YAML"
 		hs = append(next, describe, url, search, back)
+
 	case helpKind:
 		hs = append(next, search, back)
 	}
@@ -392,6 +394,7 @@ func (r *reader) key(m *model, k string) (tea.Cmd, bool) {
 		if len(r.page.heads) > 0 {
 			m.push(r.sections())
 		}
+
 	default:
 		return nil, false
 	}
@@ -469,6 +472,7 @@ func (r *reader) draw(m *model, y int) []string {
 	}
 
 	var lines []string
+
 	if r.tall {
 		lines = append(lines, "")
 	}
@@ -523,6 +527,7 @@ func (r *reader) aside(m *model, y int) []string {
 		}
 
 		m.click(x-2, y+len(out), w+2, 1, func() tea.Cmd { r.goTo(i); return nil })
+
 		h := hs[i]
 		h.Text = cmp.Or(r.labels[h.Text], h.Text)
 		out = append(out, mark+st.Render(cut(indented(h), w)))

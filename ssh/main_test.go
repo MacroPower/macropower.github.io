@@ -15,6 +15,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	gossh "golang.org/x/crypto/ssh"
 )
 
@@ -29,12 +30,14 @@ type buffer struct {
 func (b *buffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+
 	return b.b.Write(p)
 }
 
 func (b *buffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+
 	return b.b.String()
 }
 
@@ -44,11 +47,14 @@ func TestRun(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
+
 	logs := &buffer{}
 	done := make(chan error, 1)
+
 	go func() {
 		done <- run(ctx, []string{"-addr", "127.0.0.1:0", "-key", filepath.Join(t.TempDir(), "host")}, logs)
 	}()
+
 	address := regexp.MustCompile(`address=(\S+)`)
 	require.Eventually(t, func() bool { return address.MatchString(logs.String()) }, wait, 5*time.Millisecond)
 
@@ -56,21 +62,32 @@ func TestRun(t *testing.T) {
 		HostKeyCallback: gossh.InsecureIgnoreHostKey(),
 	})
 	require.NoError(t, err)
+
 	defer client.Close()
+
 	sess, err := client.NewSession()
 	require.NoError(t, err)
 	require.NoError(t, sess.RequestPty("xterm-256color", 36, 120, nil))
+
 	in, err := sess.StdinPipe()
 	require.NoError(t, err)
+
 	out := &buffer{}
 	sess.Stdout = out
 	require.NoError(t, sess.Shell())
-	require.Eventually(t, func() bool { return strings.Contains(out.String(), "Nix Everything") }, wait, 5*time.Millisecond)
+	require.Eventually(
+		t,
+		func() bool { return strings.Contains(out.String(), "Nix Everything") },
+		wait,
+		5*time.Millisecond,
+	)
+
 	_, err = io.WriteString(in, "q")
 	require.NoError(t, err)
 	require.NoError(t, sess.Wait())
 
 	cancel()
+
 	select {
 	case err := <-done:
 		require.NoError(t, err)
@@ -85,6 +102,7 @@ func TestRunErrors(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "file")
 	require.NoError(t, os.WriteFile(file, []byte("not a key"), 0o600))
+
 	tcs := map[string]struct {
 		args []string
 		err  string
@@ -109,6 +127,7 @@ func TestRunErrors(t *testing.T) {
 	}
 
 	var usage strings.Builder
+
 	require.ErrorIs(t, run(t.Context(), []string{"-h"}, &usage), flag.ErrHelp)
 	assert.Contains(t, usage.String(), "-max-sessions")
 }
@@ -117,6 +136,7 @@ func TestHostKeyFromEnv(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "host")
 	want, err := hostKey(path, "")
 	require.NoError(t, err)
+
 	pem, err := os.ReadFile(path)
 	require.NoError(t, err)
 
@@ -137,8 +157,10 @@ func TestHostKeyFromEnv(t *testing.T) {
 			if tc.err != "" {
 				require.ErrorContains(t, err, tc.err)
 				assert.NotContains(t, err.Error(), "secret")
+
 				return
 			}
+
 			require.NoError(t, err)
 			assert.Equal(t, want.PublicKey().Marshal(), got.PublicKey().Marshal())
 		})

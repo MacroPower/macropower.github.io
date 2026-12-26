@@ -5,8 +5,9 @@ import (
 	"strings"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/MacroPower/macropower.github.io/ssh/content"
 )
@@ -25,15 +26,15 @@ type screen interface {
 	resource() *resource
 	hints() []hint
 
-	// layout sets the size of the body. An open bar takes bar rows from it.
+	// Layout sets the size of the body. An open bar takes bar rows from it.
 	layout(w, h, bar int)
-	// draw returns the lines of the body, which starts at row y.
+	// Draw returns the lines of the body, which starts at row y.
 	draw(m *model, y int) []string
 
-	// key handles a key press, and reports false for a key that the screen
+	// Key handles a key press, and reports false for a key that the screen
 	// does not use.
 	key(m *model, k string) (tea.Cmd, bool)
-	// wheel scrolls. The pointer is at column x and row y of the body.
+	// Wheel scrolls. The pointer is at column x and row y of the body.
 	wheel(m *model, x, y, by int)
 }
 
@@ -304,6 +305,7 @@ func (m *model) show(r *resource) tea.Cmd {
 				cv.goTo(i)
 			}
 		}
+
 	default:
 		return m.copyURL(r.url)
 	}

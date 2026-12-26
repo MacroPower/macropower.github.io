@@ -2,6 +2,7 @@ package content
 
 import (
 	"io/fs"
+	"maps"
 	"os"
 	"strconv"
 	"strings"
@@ -50,13 +51,13 @@ func site(extra map[string]string) fstest.MapFS {
 		"content/posts/first.md":   post(`title = "First"`, `date = "2023-01-05"`),
 		"content/posts/_notes.txt": "not a post",
 	}
-	for name, body := range extra {
-		files[name] = body
-	}
+	maps.Copy(files, extra)
+
 	out := fstest.MapFS{}
 	for name, body := range files {
 		out[name] = &fstest.MapFile{Data: []byte(body)}
 	}
+
 	return out
 }
 
@@ -85,6 +86,7 @@ func TestLoad(t *testing.T) {
 	assert.Equal(t, time.Date(2025, 2, 1, 0, 0, 0, 0, time.UTC), s.CV.Roles[1].EndAt())
 
 	require.Len(t, s.Posts, 1)
+
 	p := s.Posts[0]
 	assert.Equal(t, "first", p.Slug)
 	assert.Equal(t, "https://example.com/posts/2023/01/first/", p.URL)
@@ -144,7 +146,13 @@ func TestLoadPosts(t *testing.T) {
 				"content/posts/w.md": post(`title = "W"`, `date = "2024-01-05"`, "[build]", `render = "link"`),
 				"content/posts/x.md": post(`title = "X"`, `date = "2024-01-05"`, "[build]", `list = "never"`),
 				"content/posts/y.md": post(`title = "Y"`, `date = "2024-01-05"`, "[build]", "render = false"),
-				"content/posts/z.md": post(`title = "Z"`, `date = "2024-01-05"`, "[build]", `render = "always"`, "list = true"),
+				"content/posts/z.md": post(
+					`title = "Z"`,
+					`date = "2024-01-05"`,
+					"[build]",
+					`render = "always"`,
+					"list = true",
+				),
 			},
 			want: []string{"z", "first"},
 		},
@@ -161,20 +169,26 @@ func TestLoadPosts(t *testing.T) {
 			want:  []string{"x", "first"},
 		},
 		"slug front matter": {
-			files: map[string]string{"content/posts/x.md": post(`title = "X"`, `date = "2024-01-05"`, `slug = "short"`)},
-			want:  []string{"short", "first"},
+			files: map[string]string{
+				"content/posts/x.md": post(`title = "X"`, `date = "2024-01-05"`, `slug = "short"`),
+			},
+			want: []string{"short", "first"},
 		},
 	}
+
 	for name, tc := range tcs {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			s, err := load(site(tc.files), now)
 			require.NoError(t, err)
+
 			var got []string
+
 			for _, p := range s.Posts {
 				got = append(got, p.Slug)
 			}
+
 			assert.Equal(t, tc.want, got)
 		})
 	}
@@ -188,15 +202,22 @@ func TestLoadFrontMatter(t *testing.T) {
 		body string
 		want time.Time
 	}{
-		"string date":         {body: post(`title = "X"`, `date = "2024-01-05"`), want: day},
-		"TOML date":           {body: post(`title = "X"`, `date = 2024-01-05`), want: day},
-		"string time":         {body: post(`title = "X"`, `date = "2024-01-05T03:04:05"`), want: day.Add(3*time.Hour + 4*time.Minute + 5*time.Second)},
+		"string date": {body: post(`title = "X"`, `date = "2024-01-05"`), want: day},
+		"TOML date":   {body: post(`title = "X"`, `date = 2024-01-05`), want: day},
+		"string time": {
+			body: post(`title = "X"`, `date = "2024-01-05T03:04:05"`),
+			want: day.Add(3*time.Hour + 4*time.Minute + 5*time.Second),
+		},
 		"TOML local time":     {body: post(`title = "X"`, `date = 2024-01-05T03:00:00`), want: day.Add(3 * time.Hour)},
 		"TOML time with zone": {body: post(`title = "X"`, `date = 2024-01-05T03:00:00+03:00`), want: day},
 		"publish date only":   {body: post(`title = "X"`, `publishDate = "2024-01-05"`), want: day},
-		"CRLF":                {body: strings.ReplaceAll(post(`title = "X"`, `date = "2024-01-05"`), "\n", "\r\n"), want: day},
-		"fence in a value":    {body: post(`title = "X"`, `date = "2024-01-05"`, `description = "a +++"`), want: day},
+		"CRLF": {
+			body: strings.ReplaceAll(post(`title = "X"`, `date = "2024-01-05"`), "\n", "\r\n"),
+			want: day,
+		},
+		"fence in a value": {body: post(`title = "X"`, `date = "2024-01-05"`, `description = "a +++"`), want: day},
 	}
+
 	for name, tc := range tcs {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -246,25 +267,57 @@ func TestLoadErrors(t *testing.T) {
 		body string
 		err  string
 	}{
-		"invalid config":        {name: "hugo.toml", body: "=", err: "toml"},
-		"relative baseURL":      {name: "hugo.toml", body: `baseURL = "/"`, err: "has no host"},
-		"other permalink":       {name: "hugo.toml", body: strings.Replace(hugoTOML, ":title", ":slug", 1), err: "permalinks.posts"},
-		"no permalink":          {name: "hugo.toml", body: `baseURL = "https://example.com"`, err: "permalinks.posts"},
-		"invalid projects":      {name: "data/projects.yaml", body: "a: b", err: "unmarshal"},
-		"project without date":  {name: "data/projects.yaml", body: "- {name: kat}", err: "kat: updated"},
-		"invalid sponsors":      {name: "data/sponsors.yaml", body: "a: b", err: "unmarshal"},
-		"invalid CV":            {name: "data/cv.yaml", body: "[]", err: "unmarshal"},
-		"role start":            {name: "data/cv.yaml", body: strings.Replace(cvYAML, "March 2025", "2025", 1), err: "Lead: start"},
-		"role end":              {name: "data/cv.yaml", body: strings.Replace(cvYAML, "February 2025", "now", 1), err: "Senior: end"},
-		"education end":         {name: "data/cv.yaml", body: strings.Replace(cvYAML, "April 2020", "", 1), err: "B.S.: end"},
-		"post without fence":    {name: "content/posts/x.md", body: "Hello.", err: "no TOML front matter"},
-		"post without end":      {name: "content/posts/x.md", body: "+++\ntitle = \"X\"\n", err: "no TOML front matter"},
-		"invalid front matter":  {name: "content/posts/x.md", body: post("title"), err: "front matter"},
-		"post without title":    {name: "content/posts/x.md", body: post(`date = "2024-01-05"`), err: "no title"},
-		"post without date":     {name: "content/posts/x.md", body: post(`title = "X"`), err: "no date"},
-		"post with odd date":    {name: "content/posts/x.md", body: post(`title = "X"`, `date = "Jan 5"`), err: "Jan 5 is not a date"},
-		"draft with odd date":   {name: "content/posts/x.md", body: post(`title = "X"`, `draft = true`, `date = 5`), err: "5 is not a date"},
-		"unknown shortcode":     {name: "content/posts/x.md", body: post(`title = "X"`, `date = "2024-01-05"`) + "{{< gist a b >}}", err: `"gist"`},
+		"invalid config":   {name: "hugo.toml", body: "=", err: "toml"},
+		"relative baseURL": {name: "hugo.toml", body: `baseURL = "/"`, err: "has no host"},
+		"other permalink": {
+			name: "hugo.toml",
+			body: strings.Replace(hugoTOML, ":title", ":slug", 1),
+			err:  "permalinks.posts",
+		},
+		"no permalink":         {name: "hugo.toml", body: `baseURL = "https://example.com"`, err: "permalinks.posts"},
+		"invalid projects":     {name: "data/projects.yaml", body: "a: b", err: "unmarshal"},
+		"project without date": {name: "data/projects.yaml", body: "- {name: kat}", err: "kat: updated"},
+		"invalid sponsors":     {name: "data/sponsors.yaml", body: "a: b", err: "unmarshal"},
+		"invalid CV":           {name: "data/cv.yaml", body: "[]", err: "unmarshal"},
+		"role start": {
+			name: "data/cv.yaml",
+			body: strings.Replace(cvYAML, "March 2025", "2025", 1),
+			err:  "Lead: start",
+		},
+		"role end": {
+			name: "data/cv.yaml",
+			body: strings.Replace(cvYAML, "February 2025", "now", 1),
+			err:  "Senior: end",
+		},
+		"education end": {
+			name: "data/cv.yaml",
+			body: strings.Replace(cvYAML, "April 2020", "", 1),
+			err:  "B.S.: end",
+		},
+		"post without fence": {name: "content/posts/x.md", body: "Hello.", err: "no TOML front matter"},
+		"post without end": {
+			name: "content/posts/x.md",
+			body: "+++\ntitle = \"X\"\n",
+			err:  "no TOML front matter",
+		},
+		"invalid front matter": {name: "content/posts/x.md", body: post("title"), err: "front matter"},
+		"post without title":   {name: "content/posts/x.md", body: post(`date = "2024-01-05"`), err: "no title"},
+		"post without date":    {name: "content/posts/x.md", body: post(`title = "X"`), err: "no date"},
+		"post with odd date": {
+			name: "content/posts/x.md",
+			body: post(`title = "X"`, `date = "Jan 5"`),
+			err:  "Jan 5 is not a date",
+		},
+		"draft with odd date": {
+			name: "content/posts/x.md",
+			body: post(`title = "X"`, `draft = true`, `date = 5`),
+			err:  "5 is not a date",
+		},
+		"unknown shortcode": {
+			name: "content/posts/x.md",
+			body: post(`title = "X"`, `date = "2024-01-05"`) + "{{< gist a b >}}",
+			err:  `"gist"`,
+		},
 		"bundle without fences": {name: "content/posts/x/index.md", body: "Hello.", err: "no TOML front matter"},
 	}
 	for name, tc := range tcs {
@@ -287,6 +340,7 @@ func TestLoadMissingFiles(t *testing.T) {
 
 			root := site(nil)
 			delete(root, name)
+
 			_, err := Load(root)
 			require.ErrorIs(t, err, fs.ErrNotExist)
 			assert.ErrorContains(t, err, name)
@@ -354,6 +408,7 @@ func TestLoadRepository(t *testing.T) {
 	assert.NotEmpty(t, s.CV.Roles)
 	assert.NotEmpty(t, s.CV.Projects)
 	require.NotEmpty(t, s.Posts)
+
 	for _, p := range s.Posts {
 		assert.NotEmpty(t, p.Body, p.Slug)
 		assert.NotContains(t, p.Body, "{{<", p.Slug)

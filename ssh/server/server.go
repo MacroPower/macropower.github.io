@@ -10,26 +10,27 @@ import (
 	"sync/atomic"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/ssh"
+
+	tea "charm.land/bubbletea/v2"
 	gossh "golang.org/x/crypto/ssh"
 )
 
 const (
-	// handshakeTimeout includes the time in which a new visitor compares the
+	// HandshakeTimeout includes the time in which a new visitor compares the
 	// host key and accepts it.
 	handshakeTimeout = 2 * time.Minute
 
-	// unusedTimeout is how long a connection can remain open without a
+	// UnusedTimeout is how long a connection can remain open without a
 	// session.
 	unusedTimeout = 30 * time.Second
 
-	// connectionGrace is how much later the connection timeouts run than the
+	// ConnectionGrace is how much later the connection timeouts run than the
 	// session timeouts, because they do not restore the terminal. They end
 	// connections that stop reading.
 	connectionGrace = 30 * time.Second
 
-	// shutdownTimeout is how long a shutdown waits for the sessions to restore
+	// ShutdownTimeout is how long a shutdown waits for the sessions to restore
 	// their terminals, and hangupTimeout is how long it then waits for the
 	// clients to disconnect.
 	shutdownTimeout = 5 * time.Second
@@ -104,6 +105,7 @@ func New(key gossh.Signer, newModel func() tea.Model, opts ...Option) *Server {
 	for _, opt := range opts {
 		opt(s)
 	}
+
 	s.stopping, s.stop = context.WithCancel(context.Background())
 	// Allow more connections than sessions, so that a visitor can read why the
 	// server refuses the session.
@@ -111,6 +113,7 @@ func New(key gossh.Signer, newModel func() tea.Model, opts ...Option) *Server {
 	if s.rate.perMinute > 0 {
 		s.conns.perAddress = s.maxSessions/4 + 8
 	}
+
 	s.ssh = &ssh.Server{
 		HostSigners:      []ssh.Signer{key},
 		Handler:          s.handle,
@@ -126,6 +129,7 @@ func New(key gossh.Signer, newModel func() tea.Model, opts ...Option) *Server {
 		RequestHandlers:   map[string]ssh.RequestHandler{},
 		SubsystemHandlers: map[string]ssh.SubsystemHandler{},
 	}
+
 	return s
 }
 
@@ -134,6 +138,7 @@ func New(key gossh.Signer, newModel func() tea.Model, opts ...Option) *Server {
 func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	served := make(chan error, 1)
 	go func() { served <- s.ssh.Serve(ln) }()
+
 	select {
 	case err := <-served:
 		return fmt.Errorf("accept connections: %w", err)
@@ -141,10 +146,12 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	}
 
 	s.mu.Lock()
+
 	s.stopped = true
-	s.log.Info("server stopping", "active", s.active)
+	s.log.InfoContext(ctx, "server stopping", "active", s.active)
 	s.mu.Unlock()
 	s.stop()
+
 	_ = ln.Close()
 
 	ended := make(chan struct{})
@@ -152,17 +159,23 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		s.sessions.Wait()
 		close(ended)
 	}()
+
 	select {
 	case <-ended:
 	case <-time.After(shutdownTimeout):
-		s.log.Warn("sessions did not end in time")
+		s.log.WarnContext(ctx, "sessions did not end in time")
 	}
+
 	hangup, cancel := context.WithTimeout(context.Background(), hangupTimeout)
+
 	defer cancel()
+
 	if s.ssh.Shutdown(hangup) != nil {
 		_ = s.ssh.Close()
 	}
+
 	<-served
+
 	return nil
 }
 
@@ -176,20 +189,24 @@ var (
 func (s *Server) acquire() (active int, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	switch {
 	case s.stopped:
 		return s.active, errStopped
 	case s.active >= s.maxSessions:
 		return s.active, errFull
 	}
+
 	s.active++
 	s.sessions.Add(1)
+
 	return s.active, nil
 }
 
 func (s *Server) release() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	s.active--
 	s.sessions.Done()
 }

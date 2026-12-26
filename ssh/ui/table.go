@@ -20,7 +20,7 @@ type table struct {
 	cols  []column
 	rows  []record
 
-	// open runs on enter in place of [model.show].
+	// Open runs on enter in place of [model.show].
 	open func(*model, record) tea.Cmd
 
 	sortCol int // -1 keeps the original order
@@ -79,6 +79,7 @@ func month(t time.Time) cell {
 
 func (t *table) add(res *resource, cells ...cell) {
 	var hay []string
+
 	if res != nil {
 		hay = append(hay, res.title, res.about)
 		hay = append(hay, res.sub...)
@@ -238,7 +239,7 @@ func (t *table) places(w int) []place {
 
 		return n
 	}
-	// hide removes the shown column that has the highest drop number, when
+	// Hide removes the shown column that has the highest drop number, when
 	// that number is at least low.
 	hide := func(low int) bool {
 		worst := -1
@@ -536,7 +537,11 @@ func (t *table) draw(m *model, y int) []string {
 	}
 
 	if len(rows) == 0 {
-		lines = append(lines, " "+sText.Render("Nothing matches this filter."), " "+sText.Render("Press esc to clear it."))
+		lines = append(
+			lines,
+			" "+sText.Render("Nothing matches this filter."),
+			" "+sText.Render("Press esc to clear it."),
+		)
 
 		return f.draw(lines)
 	}

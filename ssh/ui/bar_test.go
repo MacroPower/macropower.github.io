@@ -3,9 +3,10 @@ package ui
 import (
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestComplete(t *testing.T) {

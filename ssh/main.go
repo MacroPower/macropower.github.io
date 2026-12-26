@@ -32,8 +32,11 @@ func main() {
 	if os.Getenv("GOMEMLIMIT") == "" {
 		debug.SetMemoryLimit(memoryLimit)
 	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+
 	defer stop()
+
 	switch err := run(ctx, os.Args[1:], os.Stderr); {
 	case errors.Is(err, flag.ErrHelp):
 	case err != nil:
@@ -46,6 +49,7 @@ func main() {
 func run(ctx context.Context, args []string, w io.Writer) error {
 	flags := flag.NewFlagSet("ssh", flag.ContinueOnError)
 	flags.SetOutput(w)
+
 	addr := flags.String("addr", "127.0.0.1:2222", "`address` to listen on")
 	site := flags.String("site", "..", "`directory` that holds hugo.toml")
 	key := flags.String("key", ".ssh/host_ed25519", "host key `file`, created when absent")
@@ -57,6 +61,7 @@ func run(ctx context.Context, args []string, w io.Writer) error {
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
+
 	switch {
 	case flags.NArg() > 0:
 		return fmt.Errorf("unexpected argument %q: run with -h to list the flags", flags.Arg(0))
@@ -75,19 +80,32 @@ func run(ctx context.Context, args []string, w io.Writer) error {
 	if errors.Is(err, content.ErrNoSite) {
 		return fmt.Errorf("no site in %s: set -site to the directory that holds hugo.toml: %w", *site, err)
 	}
+
 	if err != nil {
 		return fmt.Errorf("load the site in %s: %w", *site, err)
 	}
+
 	signer, err := hostKey(*key, *keyEnv)
 	if err != nil {
 		return err
 	}
+
 	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", *addr)
 	if err != nil {
 		return fmt.Errorf("%w: set -addr to a free address, such as 127.0.0.1:2223", err)
 	}
 
-	log.Info("server started", "address", ln.Addr().String(), "posts", len(pages.Posts), "projects", len(pages.Projects))
+	log.InfoContext(
+		ctx,
+		"server started",
+		"address",
+		ln.Addr().String(),
+		"posts",
+		len(pages.Posts),
+		"projects",
+		len(pages.Projects),
+	)
+
 	return server.New(signer, func() tea.Model { return ui.New(pages) },
 		server.WithIdleTimeout(*idle),
 		server.WithSessionTimeout(*limit),
@@ -104,12 +122,18 @@ func hostKey(path, env string) (gossh.Signer, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%w: set it to a private key without a passphrase", err)
 		}
+
 		return signer, nil
 	}
+
 	signer, err := server.HostKey(path)
 	if err != nil {
-		return nil, fmt.Errorf("%w: set -key to a private key without a passphrase, or to a new file in a directory that you can write to", err)
+		return nil, fmt.Errorf(
+			"%w: set -key to a private key without a passphrase, or to a new file in a directory that you can write to",
+			err,
+		)
 	}
+
 	return signer, nil
 }
 
@@ -119,5 +143,6 @@ func dropAddresses(_ []string, a slog.Attr) slog.Attr {
 	if a.Key == "remote" {
 		return slog.Attr{}
 	}
+
 	return a
 }

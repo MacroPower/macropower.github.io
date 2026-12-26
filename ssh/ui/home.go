@@ -10,14 +10,14 @@ import (
 )
 
 const (
-	// timelineMin is the least window width for the timeline. A smaller
+	// TimelineMin is the least window width for the timeline. A smaller
 	// window lists the roles beside the projects instead.
 	timelineMin = 100
 
-	// gridMin is the least panel width for two columns of links.
+	// GridMin is the least panel width for two columns of links.
 	gridMin = 72
 
-	// bandMin is the least height of a panel, which shows one row.
+	// BandMin is the least height of a panel, which shows one row.
 	bandMin = tableEdge + 1
 )
 
@@ -238,11 +238,13 @@ func (d *dashboard) key(m *model, k string) (tea.Cmd, bool) {
 		if r := d.resource(); r != nil {
 			return m.show(r), true
 		}
+
 	case "/":
 		cmd := m.open(p.view)
 		m.openBar('/')
 
 		return cmd, true
+
 	default:
 		return nil, false
 	}
@@ -265,6 +267,7 @@ func (d *dashboard) wheel(_ *model, x, y, by int) {
 	for i, p := range d.panels {
 		if x >= p.x && x < p.x+p.w && y >= p.y && y < p.y+p.h {
 			d.focus = i
+
 			p.move(by)
 		}
 	}

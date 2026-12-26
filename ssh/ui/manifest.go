@@ -118,6 +118,7 @@ func (r *resource) yaml(w int) []string {
 	y := &yamlWriter{w: w}
 	y.scalar(yamlKey(0, "apiVersion"), 1, "jacobcolvin.com/v1")
 	y.scalar(yamlKey(0, "kind"), 1, r.kind)
+
 	y.lines = append(y.lines, yamlKey(0, "metadata"))
 	y.scalar(yamlKey(1, "name"), 2, r.name)
 	y.section(1, "metadata.", r.fields)

@@ -54,6 +54,7 @@ func Render(src string, o Options) Doc {
 
 	width, room, p := o.Width, o.Room, o.Palette
 	blocks, defs := split(prepare(src, o))
+
 	for _, b := range blocks {
 		// Glamour cuts words that cross its right edge and does not indent a
 		// wrapped list item. So it gets one long line for each paragraph, and

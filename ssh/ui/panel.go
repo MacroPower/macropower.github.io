@@ -28,12 +28,14 @@ func (r *row) put(x int, st lipgloss.Style, s string) {
 	gap := blanks(x - r.x)
 	r.plain.WriteString(gap + s)
 	r.styled.WriteString(gap + st.Render(s))
+
 	r.x += len(gap) + width(s)
 }
 
 // gauge draws a gauge of n columns at column x.
 func (r *row) gauge(x int, st lipgloss.Style, n int) {
 	r.put(x, st, strings.Repeat(block, n))
+
 	r.gauges = append(r.gauges, gauge{r.x - n, n, st})
 }
 

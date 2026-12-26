@@ -14,17 +14,18 @@ import (
 	"testing"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	tea "charm.land/bubbletea/v2"
 	gossh "golang.org/x/crypto/ssh"
 
 	"github.com/MacroPower/macropower.github.io/ssh/server"
 )
 
 const (
-	// wait is how long a test waits for something that must happen.
+	// Wait is how long a test waits for something that must happen.
 	wait = 10 * time.Second
 
 	leaveAltScreen = "\x1b[?1049l"
@@ -46,12 +47,14 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			panic("broken app")
 		}
 	}
+
 	return a, nil
 }
 
 func (a app) View() tea.View {
 	v := tea.NewView("key=" + a.key + ".\n" + lipgloss.NewStyle().Foreground(lipgloss.Color("#61afef")).Render("blue"))
 	v.AltScreen = true
+
 	return v
 }
 
@@ -66,12 +69,14 @@ type buffer struct {
 func (b *buffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+
 	return b.b.Write(p)
 }
 
 func (b *buffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+
 	return b.b.String()
 }
 
@@ -87,16 +92,20 @@ func start(t *testing.T, newModel func() tea.Model, opts ...server.Option) runni
 
 	key, err := server.HostKey(filepath.Join(t.TempDir(), "host"))
 	require.NoError(t, err)
+
 	ln, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 
 	logs := &buffer{}
 	opts = append([]server.Option{server.WithLogger(slog.New(slog.NewTextHandler(logs, nil)))}, opts...)
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
+
 	go func() { done <- server.New(key, newModel, opts...).Serve(ctx, ln) }()
+
 	stop := sync.OnceFunc(func() {
 		cancel()
+
 		select {
 		case err := <-done:
 			assert.NoError(t, err)
@@ -105,6 +114,7 @@ func start(t *testing.T, newModel func() tea.Model, opts ...server.Option) runni
 		}
 	})
 	t.Cleanup(stop)
+
 	return running{addr: ln.Addr().String(), logs: logs, stop: stop}
 }
 
@@ -117,6 +127,7 @@ func dial(t *testing.T, addr string) *gossh.Client {
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = client.Close() })
+
 	return client
 }
 
@@ -134,11 +145,14 @@ func open(t *testing.T, client *gossh.Client) session {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sess.Close() })
 	require.NoError(t, sess.RequestPty("xterm-256color", 24, 80, nil))
+
 	in, err := sess.StdinPipe()
 	require.NoError(t, err)
+
 	out := &buffer{}
 	sess.Stdout, sess.Stderr = out, out
 	require.NoError(t, sess.Shell())
+
 	return session{Session: sess, in: in, out: out}
 }
 
@@ -162,16 +176,20 @@ func (s session) exit(t *testing.T) int {
 
 	done := make(chan error, 1)
 	go func() { done <- s.Wait() }()
+
 	select {
 	case err := <-done:
-		var exit *gossh.ExitError
-		if errors.As(err, &exit) {
+		if exit, ok := errors.AsType[*gossh.ExitError](err); ok {
 			return exit.ExitStatus()
 		}
+
 		require.NoError(t, err)
+
 		return 0
+
 	case <-time.After(wait):
 		t.Fatalf("the session did not end after %q", s.out)
+
 		return 0
 	}
 }
@@ -189,6 +207,7 @@ func TestSession(t *testing.T) {
 	assert.Contains(t, s.out.String(), leaveAltScreen)
 
 	srv.stop()
+
 	logs := srv.logs.String()
 	assert.Contains(t, logs, "session started")
 	assert.Contains(t, logs, "reason=quit")
@@ -204,6 +223,7 @@ func TestTrueColor(t *testing.T) {
 		reply     = "\x1bP1+r524742\x1b\\"
 		trueColor = "38;2;97;175;239"
 	)
+
 	srv := start(t, newApp)
 	s := open(t, dial(t, srv.addr))
 	s.shows(t, "blue")
@@ -221,36 +241,44 @@ func TestWindowSize(t *testing.T) {
 	client := dial(t, srv.addr)
 	sess, err := client.NewSession()
 	require.NoError(t, err)
+
 	in, err := sess.StdinPipe() // without it, the client closes the input
 	require.NoError(t, err)
 	require.NoError(t, sess.RequestPty("xterm", 1_000_000, 2_000_000, nil))
 	require.NoError(t, sess.Shell())
+
 	next := func() tea.WindowSizeMsg {
 		select {
 		case size := <-sizes:
 			return size
 		case <-time.After(wait):
 			t.Fatal("the app received no window size")
+
 			return tea.WindowSizeMsg{}
 		}
 	}
 	// The server caps the size that a client claims.
 	limit := tea.WindowSizeMsg{Width: 300, Height: 100}
 	assert.Equal(t, limit, next())
+
 	// A report in the input does not avoid the limit.
 	_, err = io.WriteString(in, "\x1b[8;5000;5000t")
 	require.NoError(t, err)
 
 	// The app gets the last of many sizes, and few of the others.
 	const changes = 200
+
 	for i := range changes {
 		require.NoError(t, sess.WindowChange(30, 90+changes-1-i))
 	}
+
 	n := 0
 	for size := next(); size != (tea.WindowSizeMsg{Width: 90, Height: 30}); size = next() {
 		assert.LessOrEqual(t, size.Width, limit.Width)
+
 		n++
 	}
+
 	assert.Less(t, n, changes/4)
 }
 
@@ -263,6 +291,7 @@ func (r sizeRecorder) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if size, ok := msg.(tea.WindowSizeMsg); ok {
 		r.sizes <- size
 	}
+
 	return r, nil
 }
 
@@ -291,19 +320,25 @@ func TestRefusedSession(t *testing.T) {
 			err: "needs a terminal",
 		},
 	}
+
 	for name, tc := range tcs {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			sess, err := dial(t, srv.addr).NewSession()
 			require.NoError(t, err)
+
 			var stdout, stderr buffer
+
 			sess.Stdout, sess.Stderr = &stdout, &stderr
 			if tc.pty {
 				require.NoError(t, sess.RequestPty("xterm", 24, 80, nil))
 			}
+
 			require.NoError(t, tc.run(sess))
+
 			var exit *gossh.ExitError
+
 			require.ErrorAs(t, sess.Wait(), &exit)
 			assert.Equal(t, 1, exit.ExitStatus())
 			assert.Contains(t, stderr.String(), tc.err)
@@ -321,7 +356,9 @@ func TestRefusedRequests(t *testing.T) {
 
 	t.Run("local forwarding", func(t *testing.T) {
 		_, err := client.Dial("tcp", srv.addr)
+
 		var refused *gossh.OpenChannelError
+
 		require.ErrorAs(t, err, &refused)
 		assert.Equal(t, gossh.UnknownChannelType, refused.Reason)
 	})
@@ -332,14 +369,18 @@ func TestRefusedRequests(t *testing.T) {
 	t.Run("socket forwarding", func(t *testing.T) {
 		_, err := client.ListenUnix(filepath.Join(t.TempDir(), "socket"))
 		require.Error(t, err)
+
 		_, err = client.Dial("unix", "/var/run/docker.sock")
 		require.Error(t, err)
 	})
 	t.Run("session requests", func(t *testing.T) {
 		sess, err := client.NewSession()
 		require.NoError(t, err)
+
 		defer sess.Close()
+
 		require.Error(t, sess.RequestSubsystem("sftp"))
+
 		for _, name := range []string{"auth-agent-req@openssh.com", "x11-req", "unknown"} {
 			ok, err := sess.SendRequest(name, true, nil)
 			require.NoError(t, err)
@@ -349,12 +390,16 @@ func TestRefusedRequests(t *testing.T) {
 	t.Run("environment", func(t *testing.T) {
 		sess, err := client.NewSession()
 		require.NoError(t, err)
+
 		defer sess.Close()
+
 		require.NoError(t, sess.Setenv("LANG", "C"))
 		require.Error(t, sess.Setenv("LONG", strings.Repeat("x", 2000)))
+
 		for range 30 {
 			require.NoError(t, sess.Setenv("LANG", "C"))
 		}
+
 		require.Error(t, sess.Setenv("LANG", "C"))
 	})
 	t.Run("sessions on one connection", func(t *testing.T) {
@@ -363,8 +408,11 @@ func TestRefusedRequests(t *testing.T) {
 			_, err := client.NewSession()
 			require.NoError(t, err)
 		}
+
 		_, err := client.NewSession()
+
 		var refused *gossh.OpenChannelError
+
 		require.ErrorAs(t, err, &refused)
 		assert.Equal(t, gossh.ResourceShortage, refused.Reason)
 	})
@@ -377,14 +425,18 @@ func TestResizeBeforeStart(t *testing.T) {
 	srv := start(t, newApp)
 	sess, err := dial(t, srv.addr).NewSession()
 	require.NoError(t, err)
+
 	var out buffer
+
 	sess.Stdout = &out
 	_, err = sess.StdinPipe()
 	require.NoError(t, err)
 	require.NoError(t, sess.RequestPty("xterm", 24, 80, nil))
+
 	for range 5 {
 		require.NoError(t, sess.WindowChange(30, 90))
 	}
+
 	require.NoError(t, sess.Shell())
 	require.Eventually(t, func() bool { return strings.Contains(out.String(), "key=.") }, wait, 5*time.Millisecond)
 }
@@ -406,6 +458,7 @@ func TestSessionLimit(t *testing.T) {
 	require.Eventually(t, func() bool {
 		return strings.Contains(srv.logs.String(), "session ended")
 	}, wait, 5*time.Millisecond)
+
 	third := open(t, dial(t, srv.addr))
 	third.shows(t, "key=.")
 }
@@ -418,6 +471,7 @@ func TestRateLimit(t *testing.T) {
 		s := open(t, dial(t, srv.addr))
 		s.shows(t, "key=.")
 	}
+
 	s := open(t, dial(t, srv.addr))
 	assert.Equal(t, 1, s.exit(t))
 	assert.Contains(t, s.out.String(), "too many sessions")
@@ -429,13 +483,16 @@ func TestConnectionLimit(t *testing.T) {
 	// One session gives room for 8 connections from one address.
 	srv := start(t, newApp, server.WithMaxSessions(1))
 	config := &gossh.ClientConfig{HostKeyCallback: gossh.InsecureIgnoreHostKey()}
+
 	var first *gossh.Client
+
 	for i := range 8 {
 		c := dial(t, srv.addr)
 		if i == 0 {
 			first = c
 		}
 	}
+
 	_, err := gossh.Dial("tcp", srv.addr, config)
 	require.Error(t, err)
 
@@ -445,6 +502,7 @@ func TestConnectionLimit(t *testing.T) {
 		if err != nil {
 			return false
 		}
+
 		return c.Close() == nil
 	}, wait, 20*time.Millisecond)
 }
@@ -466,6 +524,7 @@ func TestTimeouts(t *testing.T) {
 			srv := start(t, newApp, tc.opt)
 			s := open(t, dial(t, srv.addr))
 			assert.Equal(t, 0, s.exit(t))
+
 			_, after, ok := strings.Cut(s.out.String(), leaveAltScreen)
 			require.True(t, ok, "the terminal is not restored: %q", s.out)
 			assert.Contains(t, after, tc.want)
@@ -479,13 +538,17 @@ func TestIdleTimeoutResets(t *testing.T) {
 	srv := start(t, newApp, server.WithIdleTimeout(time.Second))
 	s := open(t, dial(t, srv.addr))
 	s.shows(t, "key=.")
+
 	begin := time.Now()
 	ticker := time.NewTicker(200 * time.Millisecond)
+
 	defer ticker.Stop()
+
 	for range 10 {
 		<-ticker.C
 		s.press(t, "x")
 	}
+
 	assert.Equal(t, 0, s.exit(t))
 	assert.Greater(t, time.Since(begin), 2500*time.Millisecond)
 }
@@ -512,9 +575,11 @@ func TestPanic(t *testing.T) {
 					s.shows(t, "key=.")
 					s.press(t, tc.key)
 				}
+
 				assert.Equal(t, 1, s.exit(t))
 				assert.Contains(t, s.out.String(), "had a problem")
 			}
+
 			srv.stop()
 			assert.Contains(t, srv.logs.String(), tc.log)
 		})
@@ -527,10 +592,13 @@ func TestShutdown(t *testing.T) {
 	srv := start(t, newApp)
 	s := open(t, dial(t, srv.addr))
 	s.shows(t, "key=.")
+
 	begin := time.Now()
+
 	srv.stop()
 	assert.Less(t, time.Since(begin), 4*time.Second)
 	assert.Equal(t, 0, s.exit(t))
+
 	_, after, ok := strings.Cut(s.out.String(), leaveAltScreen)
 	require.True(t, ok, "the terminal is not restored: %q", s.out)
 	assert.Contains(t, after, "The server is restarting")
@@ -567,6 +635,7 @@ func TestClosedSessionFreesItsSlot(t *testing.T) {
 
 			srv := start(t, newApp, server.WithMaxSessions(1))
 			client := dial(t, srv.addr)
+
 			for i := range 3 {
 				s := open(t, client)
 				s.shows(t, "key=.")
@@ -604,9 +673,11 @@ func TestHostKey(t *testing.T) {
 	path := filepath.Join(dir, "new", "host")
 	first, err := server.HostKey(path)
 	require.NoError(t, err)
+
 	info, err := os.Stat(path)
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+
 	info, err = os.Stat(filepath.Dir(path))
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o700), info.Mode().Perm())
@@ -617,6 +688,7 @@ func TestHostKey(t *testing.T) {
 
 	invalid := filepath.Join(dir, "invalid")
 	require.NoError(t, os.WriteFile(invalid, []byte("not a key"), 0o600))
+
 	_, err = server.HostKey(invalid)
 	require.ErrorContains(t, err, invalid)
 }

@@ -6,8 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 // The columns of the wide header, which shows facts, views, and keys. The
@@ -130,7 +131,8 @@ func (m *model) View() tea.View {
 
 func (m *model) sizeNotice() string {
 	s := fmt.Sprintf(
-		"This site needs a window of at least %d by %d. This one is %d by %d.", minWidth, minHeight, m.w, m.h)
+		"This site needs a window of at least %d by %d. This one is %d by %d.", minWidth, minHeight, m.w, m.h,
+	)
 
 	lines := wrap(s, m.w)
 	for i, l := range lines {
@@ -155,8 +157,11 @@ func (m *model) current() string {
 func (m *model) header() []string {
 	s := m.site
 	facts := [headerRows][2]string{
-		{"Context:", s.Host}, {"User:", "visitor"}, {"Owner:", s.Name},
-		{"Role:", s.JobTitle}, {"Email:", s.Email},
+		{"Context:", s.Host},
+		{"User:", "visitor"},
+		{"Owner:", s.Name},
+		{"Role:", s.JobTitle},
+		{"Email:", s.Email},
 	}
 
 	if len(s.Posts) > 0 {
@@ -243,6 +248,7 @@ func (m *model) nav() string {
 
 		w := len(key) + 1 + len(v)
 		m.click(x, 0, w, 1, func() tea.Cmd { return m.open(v) })
+
 		x += w + gap
 	}
 
@@ -271,6 +277,7 @@ func (m *model) keys(y int) string {
 		r.put(x, sKey, "<"+h.show+">")
 		r.put(x+width(h.show)+3, sText, h.what)
 		m.click(x, y, h.width(), 1, m.press(h))
+
 		x += h.width() + gap
 	}
 

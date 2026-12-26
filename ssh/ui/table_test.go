@@ -6,12 +6,14 @@ import (
 	"strings"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 func names(t *table) []string {
 	var out []string
+
 	for _, r := range t.visible() {
 		out = append(out, r.cells[0].text)
 	}
@@ -67,6 +69,7 @@ func TestSortByEveryHeader(t *testing.T) {
 				m.View()
 
 				desc := tb.sortCol == col && !tb.desc
+
 				m.Update(tea.MouseClickMsg{X: 2 + p.x, Y: m.bodyY() + 1, Button: tea.MouseLeft})
 				assert.Equal(t, tb.cols[col].title, tb.cols[tb.sortCol].title, "%s at %d", view, w)
 
@@ -91,6 +94,7 @@ func TestSortKeyVisitsEachColumn(t *testing.T) {
 
 		for range n {
 			press(m, key)
+
 			out = append(out, cv.cols[cv.sortCol].title+arrow(cv.desc))
 		}
 
@@ -171,7 +175,11 @@ func TestTableShowsItsCursor(t *testing.T) {
 		press(m, k)
 
 		r, _ := projects.selected()
-		assert.Contains(t, m.View().Content, sCursor.Render(pad(plainText(projects.line(r, projects.places(54)).plain.String()), 58)))
+		assert.Contains(
+			t,
+			m.View().Content,
+			sCursor.Render(pad(plainText(projects.line(r, projects.places(54)).plain.String()), 58)),
+		)
 	}
 }
 
@@ -190,7 +198,13 @@ func TestPreview(t *testing.T) {
 	for h := 2; h < 30; h++ {
 		ls := preview(r, 76, h)
 		assert.LessOrEqual(t, len(ls), h)
-		assert.Contains(t, plainText(strings.Join(ls, "\n")), "https://jacobcolvin.com/posts/", "the URL shows in %d lines", h)
+		assert.Contains(
+			t,
+			plainText(strings.Join(ls, "\n")),
+			"https://jacobcolvin.com/posts/",
+			"the URL shows in %d lines",
+			h,
+		)
 	}
 }
 
@@ -217,6 +231,7 @@ func TestHintsWork(t *testing.T) {
 				for _, h := range m.hints() {
 					m := start(t, s[0], s[1])
 					press(m, keys...)
+
 					m.flash = ""
 					before := m.View().Content
 					cmd := m.press(h)()

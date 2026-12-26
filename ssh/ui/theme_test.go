@@ -3,11 +3,12 @@ package ui
 import (
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 // A color that turns gray or takes the place of another one loses its meaning.
@@ -24,12 +25,14 @@ func TestFewColors(t *testing.T) {
 				if !ok {
 					c, isIndex := p.Convert(lipgloss.Color(hex)).(ansi.IndexedColor)
 					assert.True(t, isIndex)
+
 					n = int(c)
 				}
 
 				assert.Less(t, n, 232, "%s is gray", hex)
 				assert.NotContains(t, []int{0, 7, 8, 15}, n, "%s is gray", hex)
 				assert.Empty(t, seen[ansi.IndexedColor(n)], "%s looks like another color", hex)
+
 				seen[ansi.IndexedColor(n)] = hex
 			}
 		})

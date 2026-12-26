@@ -95,6 +95,7 @@ func TestSearch(t *testing.T) {
 	assert.Equal(t, 1, r.at)
 
 	at = r.top
+
 	press(m, "esc")
 	assert.Empty(t, r.filter)
 	assert.Equal(t, at, r.top, "esc ends the search in place")
@@ -110,11 +111,36 @@ func TestSearchFindsWrappedText(t *testing.T) {
 		want  []int
 		marks map[int][][2]int // columns, start and end
 	}{
-		"in a paragraph":   {[]string{"", "one two", "three"}, "two three", []int{1}, map[int][][2]int{1: {{4, 7}}, 2: {{0, 5}}}},
-		"in a list item":   {[]string{"• one", "  two"}, "one two", []int{0}, map[int][][2]int{0: {{2, 5}}, 1: {{2, 5}}}},
-		"in a quote":       {[]string{"│ one", "│ two"}, "one two", []int{0}, map[int][][2]int{0: {{2, 5}}, 1: {{2, 5}}}},
-		"in a hyphenated":  {[]string{"one-", "two -", "three"}, "one-two - three", []int{0}, map[int][][2]int{0: {{0, 4}}, 1: {{0, 5}}, 2: {{0, 5}}}},
-		"three lines":      {[]string{"a b", "c", "d e"}, "b c d", []int{0}, map[int][][2]int{0: {{2, 3}}, 1: {{0, 1}}, 2: {{0, 1}}}},
+		"in a paragraph": {
+			[]string{"", "one two", "three"},
+			"two three",
+			[]int{1},
+			map[int][][2]int{1: {{4, 7}}, 2: {{0, 5}}},
+		},
+		"in a list item": {
+			[]string{"• one", "  two"},
+			"one two",
+			[]int{0},
+			map[int][][2]int{0: {{2, 5}}, 1: {{2, 5}}},
+		},
+		"in a quote": {
+			[]string{"│ one", "│ two"},
+			"one two",
+			[]int{0},
+			map[int][][2]int{0: {{2, 5}}, 1: {{2, 5}}},
+		},
+		"in a hyphenated": {
+			[]string{"one-", "two -", "three"},
+			"one-two - three",
+			[]int{0},
+			map[int][][2]int{0: {{0, 4}}, 1: {{0, 5}}, 2: {{0, 5}}},
+		},
+		"three lines": {
+			[]string{"a b", "c", "d e"},
+			"b c d",
+			[]int{0},
+			map[int][][2]int{0: {{2, 3}}, 1: {{0, 1}}, 2: {{0, 1}}},
+		},
 		"twice in a line":  {[]string{"Aa b aA"}, "aa", []int{0}, map[int][][2]int{0: {{0, 2}, {5, 7}}}},
 		"wide characters":  {[]string{"日本 kat"}, "KAT", []int{0}, map[int][][2]int{0: {{5, 8}}}},
 		"not in the next":  {[]string{"one", "", "two"}, "one two", nil, map[int][][2]int{}},
@@ -131,6 +157,7 @@ func TestSearchFindsWrappedText(t *testing.T) {
 
 			for line, want := range tc.marks {
 				var got [][2]int
+
 				for _, r := range marks[line] {
 					got = append(got, [2]int{r.Start, r.End})
 				}
@@ -157,6 +184,7 @@ func TestNextMatchStartsAtTheScreen(t *testing.T) {
 
 	r.top = middle
 	r.at = 0
+
 	press(m, "shift+n")
 	assert.Less(t, r.found[r.at], middle)
 	assert.GreaterOrEqual(t, r.found[r.at+1], middle)
@@ -165,6 +193,7 @@ func TestNextMatchStartsAtTheScreen(t *testing.T) {
 
 	r.at = 0
 	r.found = r.found[:3]
+
 	press(m, "n")
 	assert.Zero(t, r.at, "the search starts again after the last match")
 }
@@ -195,6 +224,7 @@ func TestRolesDifferInTheListOfSections(t *testing.T) {
 		for _, l := range m.top().(*reader).aside(m, 0)[1:] {
 			l = plainText(l)
 			assert.False(t, seen[l], "%s shows twice at %d columns", l, w)
+
 			seen[l] = true
 		}
 	}
@@ -240,6 +270,7 @@ func TestProgress(t *testing.T) {
 	for r.top < r.limit() {
 		assert.Greater(t, r.seen(), last)
 		assert.True(t, strings.HasPrefix(edge(), "└"+strings.Repeat("━", min(90, int(r.seen()*118)))))
+
 		last = r.seen()
 
 		press(m, "space")

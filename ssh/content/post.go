@@ -58,7 +58,9 @@ func (d *date) UnmarshalTOML(v any) error {
 		case "datetime-local", "date-local":
 			d.Time = time.Date(v.Year(), v.Month(), v.Day(), v.Hour(), v.Minute(), v.Second(), v.Nanosecond(), time.UTC)
 		}
+
 		return nil
+
 	case string:
 		for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05", time.DateTime, "2006-01-02 15:04", time.DateOnly} {
 			if t, err := time.Parse(layout, v); err == nil {
@@ -67,6 +69,7 @@ func (d *date) UnmarshalTOML(v any) error {
 			}
 		}
 	}
+
 	return fmt.Errorf("%v is not a date such as 2006-01-02 or 2006-01-02T15:04:05Z", v)
 }
 
@@ -77,16 +80,21 @@ func parsePost(name string, raw []byte, base *url.URL, now time.Time) (Post, boo
 	if !ok {
 		return Post{}, false, errNoFrontMatter
 	}
+
 	var fm frontMatter
+
 	if err := toml.Unmarshal([]byte(head), &fm); err != nil {
 		return Post{}, false, fmt.Errorf("front matter: %w", err)
 	}
+
 	if fm.PublishDate.IsZero() {
 		fm.PublishDate = fm.Date
 	}
+
 	if fm.Date.IsZero() {
 		fm.Date = fm.PublishDate
 	}
+
 	switch {
 	case fm.Draft, !fm.listed(), fm.PublishDate.After(now), !fm.ExpiryDate.IsZero() && fm.ExpiryDate.Before(now):
 		return Post{}, false, nil
@@ -103,10 +111,12 @@ func parsePost(name string, raw []byte, base *url.URL, now time.Time) (Post, boo
 			link = link.JoinPath("/")
 		}
 	}
+
 	text, err := cleanBody(body, link)
 	if err != nil {
 		return Post{}, false, err
 	}
+
 	p := Post{
 		Slug:        fm.Slug,
 		Title:       fm.Title,
@@ -119,10 +129,12 @@ func parsePost(name string, raw []byte, base *url.URL, now time.Time) (Post, boo
 	if p.Slug == "" {
 		p.Slug = fileSlug(name)
 	}
+
 	p.Words = countWords([]byte(p.Body))
 	if len(fm.Series) > 0 {
 		p.Series = fm.Series[0]
 	}
+
 	return p, true, nil
 }
 
@@ -132,6 +144,7 @@ func fileSlug(name string) string {
 	if path.Base(name) == "index.md" {
 		return path.Base(path.Dir(name))
 	}
+
 	return strings.TrimSuffix(path.Base(name), ".md")
 }
 
@@ -143,13 +156,17 @@ func splitFrontMatter(s string) (head, body string, ok bool) {
 	if strings.TrimRight(first, " \t") != frontMatterFence {
 		return "", "", false
 	}
+
 	var b strings.Builder
+
 	for line := range strings.Lines(rest) {
 		if strings.TrimSpace(line) == frontMatterFence {
 			return b.String(), rest[b.Len()+len(line):], true
 		}
+
 		b.WriteString(line)
 	}
+
 	return "", "", false
 }
 
@@ -166,6 +183,7 @@ func urlize(title string) string {
 	if u, err := url.QueryUnescape(s); err == nil {
 		s = u
 	}
+
 	return strings.ToLower(sanitizePath(s))
 }
 
@@ -173,19 +191,25 @@ func urlize(title string) string {
 // puts one hyphen in the place of each run of spaces.
 func sanitizePath(s string) string {
 	var b strings.Builder
+
 	space, hyphen := false, false
+
 	for i, r := range s {
 		if !allowedInPath(s[i:], r) {
 			space = space || b.Len() > 0 && !hyphen && unicode.IsSpace(r)
 			continue
 		}
+
 		hyphen = r == '-'
 		if space && !hyphen {
 			b.WriteByte('-')
 		}
+
 		space = false
+
 		b.WriteRune(r)
 	}
+
 	return b.String()
 }
 
@@ -195,6 +219,7 @@ func allowedInPath(rest string, r rune) bool {
 	if r == '%' {
 		return len(rest) > 2 && isHex(rest[1]) && isHex(rest[2])
 	}
+
 	return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) || strings.ContainsRune("._+~-@", r)
 }
 
