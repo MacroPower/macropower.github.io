@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { assemble } from "./assembly.js";
+import { shapePiece } from "./geometry.js";
 import { MAX_PIECES, MAX_ROUND, MAX_STITCHES, MAX_TEXT, parsePattern } from "./notation.js";
 
 const prompt = readFileSync(new URL("prompt.md", import.meta.url), "utf8");
@@ -159,6 +160,218 @@ describe("the prompt", () => {
     expect(places.map((place) => sideOf(ball, `Ball ${place}`, true))).toEqual(["Right", "Left"]);
   });
 
+  describe("on the shift of stitch 1", () => {
+    /** The rows of the table of moves. The sign is 1 when
+     *  the row subtracts B from A, and -1 when it subtracts A from B. */
+    const MOVES = [...prompt.matchAll(/^\| Has one `(inc|dec)` \| `([^`]+)` \| \((A - B|B - A) ([+-]) 1\) \/ 2U \|$/gm)]
+      .map(([, stitch = "", example = "", sides = "", extra = ""]) =>
+        ({ stitch, example, sign: sides === "A - B" ? 1 : -1, extra: extra === "+" ? 1 : -1 }));
+
+    /** Reads the rounds of a piece and where the middle of stitch 1 of each
+     *  one lies, in turns. A seam names the middle of a stitch, too.
+     *  @param {string[]} lines */
+    const measure = (lines) => {
+      const { pieces: [piece], problems } = parsePattern(["piece A", ...lines].join("\n"));
+      expect(problems).toEqual([]);
+      if (!piece) throw new Error("The pattern has no piece.");
+      const { offsets } = shapePiece(piece);
+      return {
+        counts: piece.rounds.map(({ count }) => count),
+        middles: piece.rounds.map(({ count }, i) => (offsets[i + 1] ?? 0) + 0.5 / count),
+      };
+    };
+
+    /** How far the page moves stitch 1 in one round, in its own stitches.
+     *  @param {string} round @param {number} count The stitches of the round before. */
+    const drawnMove = (round, count) => {
+      const { counts, middles } = measure([`1: ${count} sc in mc`, `2: ${round}`]);
+      return ((middles[1] ?? 0) - (middles[0] ?? 0)) * (counts[1] ?? 0);
+    };
+
+    /** Counts the plain stitches before and after the one `inc` or `dec` of
+     *  each repeat, and the stitches that a repeat uses.
+     *  @param {string} round */
+    const partsOf = (round) => {
+      const items = round.replace(/^\((.*)\) x\d+$/, "$1").replace(/^(\w+) (?:x\d+|around)$/, "$1").split(", ");
+      const at = items.findIndex((item) => item === "inc" || item === "dec");
+      const plain = (/** @type {string[]} */ some) => some.reduce((sum, item) => {
+        expect(item).toMatch(/^(\d+ )?sc$/);
+        return sum + (Number.parseInt(item, 10) || 1);
+      }, 0);
+      const [stitch, before, after] = [items[at], plain(items.slice(0, at)), plain(items.slice(at + 1))];
+      return { stitch, before, after, uses: before + after + (stitch === "dec" ? 2 : 1) };
+    };
+
+    /** How far the table moves stitch 1 in one round, in its own stitches.
+     *  @param {string} round */
+    const tableMove = (round) => {
+      if (!/inc|dec/.test(round)) return 0;
+      const { stitch, before, after, uses } = partsOf(round);
+      const row = MOVES.find((move) => move.stitch === stitch);
+      if (!row) throw new Error(`The table has no row for ${round}.`);
+      return (row.sign * (before - after) + row.extra) / (2 * uses);
+    };
+
+    /** The moves of the table for each round after round 1.
+     *  @param {string[]} lines */
+    const tableMoves = (lines) => lines.flatMap((line, i) => {
+      const [, from = "", to = from, round = ""] = /^(\d+)(?:-(\d+))?: (.*)$/.exec(line) ?? [];
+      return Array.from({ length: Number(to) - Number(from) + 1 }, () => i ? tableMove(round) : 0);
+    });
+
+    /** What the rule adds to the result of a table of sides, in stitches.
+     *  Both rounds count from 0.
+     *  @param {number[]} moves @param {number[]} counts
+     *  @param {number} named @param {number} place */
+    const correction = (moves, counts, named, place) => {
+      let sum = 0;
+      for (let i = Math.min(named, place) + 1; i <= Math.max(named, place); i++) {
+        sum += ((moves[i] ?? 0) * (counts[place] ?? 0)) / (counts[i] ?? 1);
+      }
+      return place > named ? -sum : sum;
+    };
+
+    /** The rounds of a ball that closes to 12 stitches.
+     *  @param {number} widest @param {(plain: number, stitch: string) => string} group */
+    const closed = (widest, group) => {
+      const wide = widest / 6;
+      return ["1: 6 sc in mc", "2: inc x6",
+        ...Array.from({ length: wide - 2 }, (_, i) => `${i + 3}: ${group(i + 1, "inc")}`),
+        `${wide + 1}-${2 * wide}: sc around`,
+        ...Array.from({ length: wide - 2 }, (_, i) => `${2 * wide + 1 + i}: ${group(wide - 2 - i, "dec")}`)];
+    };
+    const atEnd = (/** @type {number} */ plain, /** @type {string} */ stitch) => `(${plain} sc, ${stitch}) x6`;
+    const atStart = (/** @type {number} */ plain, /** @type {string} */ stitch) => `(${stitch}, ${plain} sc) x6`;
+
+    it("tells how far each kind of round moves it", () => {
+      expect(MOVES).toHaveLength(2);
+      for (const { example, stitch } of MOVES) {
+        expect(tableMove(example)).toBeCloseTo(drawnMove(example, stitch === "dec" ? 42 : 36));
+      }
+    });
+
+    it.each([
+      ["(sc, inc) x6", 12], ["(9 sc, inc) x6", 60], ["9 sc, inc", 10], ["(inc, sc) x6", 12], ["inc, 9 sc", 10],
+      ["(sc, dec) x6", 18], ["(8 sc, dec) x6", 60], ["22 sc, dec", 24], ["(dec, sc) x6", 18], ["dec, 22 sc", 24],
+      ["inc around", 12], ["dec around", 12],
+      ["10 sc, inc, sc", 12], ["sc, inc, 10 sc", 12], ["(sc, inc, 8 sc) x4", 40], ["(sc, inc, sc) x6", 18],
+      ["(5 sc, dec, sc) x6", 48], ["(sc, dec, 5 sc) x6", 48], ["3 sc, dec, 15 sc", 20], ["(2 sc, dec, 2 sc) x6", 36],
+    ])("moves it in `%s` as the page does", (round, count) => {
+      expect(tableMove(round)).toBeCloseTo(drawnMove(round, count));
+    });
+
+    it("works out the moves of the examples", () => {
+      const moves = [...prompt.matchAll(
+        /^- `([^`]+)` has A = (\d), B = (\d), and U = (\d), so stitch 1 moves (back|forward) by (\d) \/ (\d+) of a stitch\.$/gm,
+      )];
+      expect(moves).toHaveLength(4);
+      for (const [, round = "", before, after, uses, way, top, bottom] of moves) {
+        expect(partsOf(round)).toMatchObject({ before: Number(before), after: Number(after), uses: Number(uses) });
+        expect(tableMove(round)).toBeCloseTo(((way === "back" ? -1 : 1) * Number(top)) / Number(bottom));
+      }
+    });
+
+    it("tells which rounds do not cause it", () => {
+      expect(prompt).toContain("It keeps its side through rounds without an `inc` or a `dec`, such as `sc around`.");
+      for (const round of ["sc around", "hdc around", "BLO sc around"]) expect(drawnMove(round, 24)).toBeCloseTo(0);
+    });
+
+    it("reads a staggered round as one repeated group", () => {
+      const [, ...rounds] = /Read `([^`]+)` as `([^`]+)`, and `([^`]+)` as `([^`]+)`\./.exec(prompt) ?? [];
+      const [first = "", same = "", second = "", equal = ""] = rounds;
+      expect(drawnMove(first, 18)).toBeCloseTo(tableMove(same));
+      expect(drawnMove(second, 30)).toBeCloseTo(tableMove(equal));
+    });
+
+    it("tells which round the table does not cover", () => {
+      const [, round = ""] = /by more than a whole stitch, as `([^`]+)` does\./.exec(prompt) ?? [];
+      expect(Math.abs(drawnMove(round, 18))).toBeGreaterThan(1);
+    });
+
+    const WIDE = ["1: 6 sc in mc", "2: inc x6", "3: (sc, inc) x6", "4: (2 sc, inc) x6", "5: (3 sc, inc) x6"];
+    const spot = (/** @type {(count: number) => string} */ round) =>
+      ["1: 6 sc in mc", ...Array.from({ length: 7 }, (_, i) => `${i + 2}: ${round(i + 5)}`)];
+
+    // The third value is a shift, in degrees, that the piece must exceed
+    // without the rule, so that the rule has something to correct.
+    it.each([
+      ["a narrow tube", ["1: 6 sc in mc", "2: inc x6", "3-40: sc around"], 10],
+      ["a wide tube", [...WIDE, "6-40: sc around"], 10],
+      ["a ball", closed(30, atEnd), 10],
+      ["a ball with each increase at the start", closed(30, atStart), 30],
+      ["a disc", [...WIDE, "6: (4 sc, inc) x6", "7: (5 sc, inc) x6", "8: (6 sc, inc) x6"], 10],
+      ["a cone with each increase at the end", spot((count) => `${count} sc, inc`), 90],
+      ["a cone with each increase at the start", spot((count) => `inc, ${count} sc`), 110],
+      ["a cone with each increase before the last stitch", spot((count) => `${count - 1} sc, inc, sc`), 50],
+      ["a cone with each increase after the first stitch", spot((count) => `sc, inc, ${count - 1} sc`), 50],
+      ["a cone that narrows after the first stitch",
+        ["1: 24 sc in mc", ...Array.from({ length: 7 }, (_, i) => `${i + 2}: sc, dec, ${21 - i} sc`)], 50],
+    ])("corrects it on %s", (_, lines, least) => {
+      const { counts, middles } = measure(lines);
+      const moves = tableMoves(lines);
+      let [shift, miss] = [0, 0];
+      for (const named of counts.keys()) {
+        for (const [place, count] of counts.entries()) {
+          const drawn = ((middles[place] ?? 0) - (middles[named] ?? 0)) * 360;
+          const rule = (-correction(moves, counts, named, place) / count) * 360;
+          shift = Math.max(shift, Math.abs(drawn));
+          miss = Math.max(miss, Math.abs(rule - drawn));
+        }
+      }
+      expect(shift).toBeGreaterThan(least);
+      expect(miss).toBeLessThan(1);
+    });
+
+    describe.each([["end", atEnd], ["start", atStart]])("with the decreases at the %s of each repeat", (_, group) => {
+      it.each([24, 30, 36, 48, 60])("finds the sides of the last round of a ball with %i stitches", (widest) => {
+        const lines = closed(widest, group);
+        const { counts, middles } = measure(lines);
+        const [named, place] = [widest / 6, counts.length - 1];
+        expect(counts[place]).toBe(12);
+        const change = correction(tableMoves(lines), counts, named, place);
+        const small = Number(/change the result by less than 1 \/ (\d) of a stitch, keep the result/.exec(prompt)?.[1]);
+        const toy = ["piece Ball", ...lines, "top Ball 1", `front Ball ${named + 1}:1`];
+        for (const [i, side] of ["Front", "Right", "Back", "Left"].entries()) {
+          const result = 1 + 3 * i;
+          const stitch = Math.round(result + (Math.abs(change) < 1 / small ? 0 : change));
+          const far = (/** @type {number} */ number) => {
+            const turn = (middles[place] ?? 0) + (number - 1) / 12 - (middles[named] ?? 0) - i / 4;
+            return Math.abs(turn - Math.round(turn));
+          };
+          // The rule never names a stitch that lies further away than the one
+          // from the table alone.
+          expect(far(stitch)).toBeLessThanOrEqual(far(result) + 1e-6);
+          expect(sideOf(toy, `Ball ${place + 1}:${((stitch + 11) % 12) + 1}`, true)).toBe(side);
+        }
+      });
+    });
+
+    it("corrects the place of the example", () => {
+      const [, front = "", from = "", rounds = "", makes = ""] =
+        /the line `(front Body \d+:1)`, and its rounds (\d+) to \d+ are (.+?), which make (.+?) stitches\./.exec(prompt) ?? [];
+      const last = [...rounds.matchAll(/`([^`]+)`/g)].map(([, round = ""], i) => `${Number(from) + i}: ${round}`);
+      const lines = ["1: 6 sc in mc", "2: 5 sc, inc", "3: 6 sc, inc", "4: 7 sc, inc", "5: 8 sc, inc", ...last];
+      const { counts } = measure(lines);
+      expect([...makes.matchAll(/\d+/g)].map(Number)).toEqual(counts.slice(-3));
+
+      const [, count = "", side = "", terms = "", result = "", place = ""] =
+        /at 1 \+ (\d+) \/ 4 = ([\d.]+)\. The corrected result is [\d.]+ - (.+?) = ([\d.]+), so the place is `(Body [\d:]+)`/.exec(prompt) ?? [];
+      expect(Number(count)).toBe(counts.at(-1));
+      expect(Number(side)).toBe(1 + Number(count) / 4);
+      const sum = terms.split(" - ").reduce((all, term) => {
+        const [a = 0, b = 1, n = 0, c = 1] = [...term.matchAll(/\d+/g)].map(Number);
+        return all + (a / b) * (n / c);
+      }, 0);
+      expect(-sum).toBeCloseTo(correction(tableMoves(lines), counts, Number(from) - 2, counts.length - 1));
+      expect(result).toBe((Number(side) - sum).toFixed(1));
+      expect(place).toBe(`Body ${counts.length}:${Math.round(Number(result))}`);
+
+      const toy = ["piece Body", ...lines, "top Body 1", front];
+      expect(sideOf(toy, place, true)).toBe("Right");
+      expect(sideOf(toy, `Body ${counts.length}:${Math.round(Number(side))}`, true)).not.toBe("Right");
+    });
+  });
+
   describe("on the long side of an end", () => {
     /** Measures a piece on the front of a body, with rounds 4 to 16 of 24
      *  stitches.
@@ -204,16 +417,42 @@ describe("the prompt", () => {
    *  @param {number} top */
   const body = (top) => ["piece Body", ...BALL.slice(0, 6), `top Body ${top}`, "front Body 7:1"];
 
+  /** The rows of the table for a sewn head, with a step for each column. */
+  const HEADS = [...prompt.matchAll(/^\| `(sew Head[^`]*)`((?: \| (?:`turn \d+`|None)){4}) \|$/gm)]
+    .map(([, seam = "", cells = ""]) =>
+      ({ seam, steps: cells.split(" | ").slice(1).map((cell) => cell === "None" ? "" : cell.replaceAll("`", "")) }));
+
   it("turns a sewn head to the front", () => {
-    const rows = [...prompt.matchAll(/^\| `(sew Head[^`]*)` \| (?:`(turn \d+)`|None) \|$/gm)];
-    expect(rows).toHaveLength(4);
-    for (const [, seam = "", step = ""] of rows) {
+    expect(HEADS).toHaveLength(4);
+    for (const { seam, steps: [step = ""] } of HEADS) {
       const toy = [...body(seam.endsWith("Body 1") ? 1 : 10), "piece Head", ...BALL.slice(0, 6), `${seam} ${step}`];
       for (const { side, first, last } of upright) {
         // The end of the head that is not sewn is its top.
         expect(sideOf(toy, `Head 7:${seam.includes("Head 1") ? last : first}`, true)).toBe(side);
       }
     }
+  });
+
+  describe.each([["(2 sc, inc) x6", 0], ["(inc, 2 sc) x6", 2]])("with increases such as `%s`", (example, column) => {
+    /** @param {number} widest */
+    const roundsOf = (widest) => {
+      const wide = widest / 6;
+      return ["1: 6 sc in mc", "2: inc x6",
+        ...Array.from({ length: wide - 2 }, (_, i) => `${i + 3}: ${example.replace("2", `${i + 1}`)}`),
+        `${wide + 1}-${2 * wide}: sc around`, `${2 * wide + 1}: (${wide - 2} sc, dec) x6`];
+    };
+
+    it.each([
+      [24, 24], [30, 30], [36, 36], [24, 36], [24, 60], [60, 24], [36, 48], [48, 36], [36, 72], [72, 36],
+      [42, 42], [48, 48], [60, 60], [72, 72], [42, 72], [72, 42],
+    ])("turns a head on a body of %i stitches to the front when the head has %i", (body, head) => {
+      expect(prompt).toContain(`| Seam | Small pair, \`(2 sc, inc) x6\` | Large pair, \`(2 sc, inc) x6\` | Small pair, \`(inc, 2 sc) x6\` | Large pair, \`(inc, 2 sc) x6\` |`);
+      for (const { seam, steps } of HEADS) {
+        const toy = ["piece Body", ...roundsOf(body), `top Body ${seam.endsWith("Body 1") ? 1 : body / 3 + 1}`,
+          `front Body ${body / 6 + 1}:1`, "piece Head", ...roundsOf(head), `${seam} ${steps[column + (Math.min(body, head) < 42 ? 0 : 1)]}`];
+        expect(sideOf(toy, `Head ${head / 6 + 1}:1`, true)).toBe("Front");
+      }
+    });
   });
 
   it("turns the snout of a sewn head to the front", () => {
