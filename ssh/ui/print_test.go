@@ -303,7 +303,9 @@ func TestRunTakesEachCommand(t *testing.T) {
 
 	a := newApp(t)
 	list, _ := a.Run(helpCommand, 0, colorprofile.NoTTY)
-	app := []string{"home", deleteCommand, editCommand, scaleCommand, "aliases", "quit", podsView, helmCommand}
+	app := []string{
+		"home", deleteCommand, editCommand, scaleCommand, "aliases", "quit", podsView, secretsView, helmCommand,
+	}
 
 	for _, c := range commands {
 		isApp := slices.Contains(app, c.names[0])

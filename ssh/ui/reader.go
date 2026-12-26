@@ -352,12 +352,23 @@ func (r *reader) hints() []hint {
 			hs = append(hs, url)
 		}
 
+		if r.res.other != nil {
+			hs = append(hs, decodeHint(r.res))
+		}
+
 		hs = append(hs, search, back)
 
 	case logsKind:
 		hs = slices.Concat(next, []hint{describe, yaml, search, back})
 	case yamlKind:
 		url.what = "Copy YAML"
+		if r.res.other != nil {
+			// A visitor needs the copy to decode the values with other tools.
+			url.rank = 3
+
+			next = append(next, decodeHint(r.res))
+		}
+
 		hs = slices.Concat(next, []hint{describe, url, search, back})
 
 	case helpKind:

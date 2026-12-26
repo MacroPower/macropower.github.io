@@ -458,6 +458,10 @@ func (t *table) hints() []hint {
 			hs = append(hs, hint{show: "c", what: copyVerb, rank: 8})
 		}
 
+		if r.res.other != nil {
+			hs = append(hs, decodeHint(r.res))
+		}
+
 		// A visitor can delete only pods.
 		if r.res.kind == podKind {
 			hs = append(hs, hint{show: "ctrl-k", key: "ctrl+k", what: "Delete", rank: 5})

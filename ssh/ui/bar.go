@@ -31,6 +31,7 @@ var commands = []command{
 	{names: []string{"sponsors", "sp", "sponsor"}, key: "5", what: "GitHub sponsors"},
 	{names: []string{"events", "ev", "event", "timeline"}, what: "Timeline of the site"},
 	{names: []string{podsView, "pod"}, what: "Pods of kube-system"},
+	{names: []string{secretsView, "secret", "sec"}, what: "kube-system Secrets"},
 	{names: []string{deleteCommand, "kill"}, key: "ctrl-k", what: "Delete the selection"},
 	{names: []string{editCommand}, what: "Edit the selection"},
 	{names: []string{scaleCommand}, what: "Scale the selection"},

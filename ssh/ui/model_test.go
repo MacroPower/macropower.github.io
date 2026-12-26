@@ -227,7 +227,7 @@ func walk(t *testing.T, m *model, posts bool, see func(at string)) {
 		press(m, "esc")
 	}
 
-	for _, view := range append(slices.Clone(views[1:]), "events", podsView) {
+	for _, view := range append(slices.Clone(views[1:]), "events", podsView, secretsView) {
 		press(m, ":", view, "enter")
 
 		for j := range topAs[*table](t, m).rows {
@@ -239,7 +239,7 @@ func walk(t *testing.T, m *model, posts bool, see func(at string)) {
 				continue
 			}
 
-			for _, k := range []string{"enter", "d", "y", "ctrl+k"} {
+			for _, k := range []string{"enter", "d", "y", "x", "ctrl+k"} {
 				depth := len(m.stack)
 				press(m, k)
 

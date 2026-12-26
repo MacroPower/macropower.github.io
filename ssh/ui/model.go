@@ -352,8 +352,11 @@ func (m *model) open(view string) tea.Cmd { return m.openFiltered(view, "") }
 
 // table returns a table with what this session added to it.
 func (m *model) table(view string) *table {
-	if view == podsView {
+	switch view {
+	case podsView:
 		return podsTable(m.kube, m.site)
+	case secretsView:
+		return secretsTable(m.kube)
 	}
 
 	t := newTable(view, m.site, m.now)
@@ -364,8 +367,8 @@ func (m *model) table(view string) *table {
 	return t
 }
 
-// openFiltered shows one of the [views], the events, or the pods, with only home
-// behind it. The filter applies to its rows.
+// openFiltered shows one of the [views], the events, the pods, or the Secrets,
+// with only home behind it. The filter applies to its rows.
 func (m *model) openFiltered(view, filter string) tea.Cmd {
 	m.stack = m.stack[:1]
 	if view == views[0] {
@@ -391,7 +394,7 @@ func (m *model) show(r *resource) tea.Cmd {
 		m.read[r.post] = true
 		m.push(postReader(m.books, r))
 
-	case r.project != nil:
+	case r.project != nil, r.kind == secretKind:
 		m.push(describeReader(r))
 	case r.logs != nil:
 		m.push(logsReader(r))
@@ -457,6 +460,8 @@ func (m *model) key(k string) tea.Cmd {
 		m.inspect(describeKind, describeReader)
 	case "y":
 		m.inspect(yamlKind, yamlReader)
+	case "x":
+		m.decode()
 	case "ctrl+k":
 		if m.top().resource() != nil {
 			return m.attempt(deleteCommand, "")

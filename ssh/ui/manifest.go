@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"strconv"
 	"strings"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 // describe renders the resource in the layout of kubectl describe.
@@ -61,6 +63,18 @@ func (r *resource) describe(w int) []string {
 				out = append(out, "  "+sText.Render(l))
 			}
 
+		case textField:
+			if !strings.Contains(f.str, "\n") {
+				put(f.label, styled(sText, broken(f.str, room)))
+
+				continue
+			}
+
+			out = append(out, sField.Render(f.label+":"))
+			for _, l := range broken(f.str, w-2) {
+				out = append(out, "  "+sText.Render(l))
+			}
+
 		case paragraphField:
 			out = append(out, sField.Render(f.label+":"))
 			for _, l := range bullets(f.list, w-2) {
@@ -73,6 +87,10 @@ func (r *resource) describe(w int) []string {
 
 	return out
 }
+
+// broken returns the lines of s. Lines that are wider than w break anywhere,
+// because base64 has no spaces.
+func broken(s string, w int) []string { return strings.Split(ansi.Hardwrap(s, w, true), "\n") }
 
 // bullets renders each item as a paragraph behind a dash.
 func bullets(items []string, w int) []string {
@@ -126,7 +144,13 @@ func (r *resource) yaml(w int) []string {
 	y.scalar(yamlKey(1, "name"), 2, r.name)
 	y.section(1, "metadata.", r.fields)
 
-	for _, s := range []string{"spec", "status"} {
+	for _, f := range r.fields {
+		if f.path != "" && !strings.Contains(f.path, ".") {
+			y.field(0, f.path, f)
+		}
+	}
+
+	for _, s := range []string{"data", "spec", "status"} {
 		y.nested(0, "", s, r.fields)
 	}
 
@@ -195,10 +219,28 @@ func (y *yamlWriter) field(indent int, k string, f field) {
 			y.lines[n] = blanks(2*indent) + sText.Render("- ") + first
 		}
 
+	case textField:
+		y.text(yamlKey(indent, k), indent+1, f.str)
 	case stringField, proseField, urlField:
 		if f.str != "" {
 			y.scalar(yamlKey(indent, k), indent+1, f.str)
 		}
+	}
+}
+
+// text writes s after head, or as a literal block with its own indent when it
+// has more than one line or does not fit on the line. Kubernetes ignores the
+// line breaks in a base64 value.
+func (y *yamlWriter) text(head string, indent int, s string) {
+	if q := yamlScalar(s); !strings.Contains(s, "\n") && width(head)+1+width(q) <= y.w {
+		y.lines = append(y.lines, head+" "+sBar.Render(q))
+
+		return
+	}
+
+	y.lines = append(y.lines, head+sText.Render(" |-"))
+	for _, l := range broken(s, max(20, y.w-2*indent)) {
+		y.lines = append(y.lines, blanks(2*indent)+sBar.Render(l))
 	}
 }
 

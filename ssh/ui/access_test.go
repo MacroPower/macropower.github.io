@@ -186,7 +186,7 @@ func TestRefusedCommands(t *testing.T) {
 func TestRefusedCommandsNeedARow(t *testing.T) {
 	t.Parallel()
 
-	for _, view := range []string{"posts", "projects", "cv", "links", "sponsors", "events", podsView} {
+	for _, view := range []string{"posts", "projects", "cv", "links", "sponsors", "events", podsView, secretsView} {
 		for _, command := range []string{"delete", "edit", "scale"} {
 			m := start(t, 80, 24)
 			press(m, ":"+view+" zzzz", "enter", ":"+command, "enter")

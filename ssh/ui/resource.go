@@ -17,16 +17,17 @@ const none = "<none>"
 const cvKind = "CV"
 
 // resource is one thing on the site: a post, a project, a CV entry, a link, or
-// a sponsor. A pod of the simulated [cluster] is one too. Tables, panels,
+// a sponsor. A pod or a Secret of the simulated [cluster] is one too. Tables, panels,
 // describe, and YAML all show resources.
 type resource struct {
 	start    time.Time
 	end      time.Time
 	sections func() []markdown.Heading
 	logs     func() []string // nil when r is not a pod
+	other    *resource       // see [secretResource], nil when r is not a Secret
 	project  *content.Project
 	post     *content.Post
-	url      string // empty for a pod
+	url      string // empty for a pod and a Secret
 	api      string // the API version, when it is not that of the site
 	kind     string
 	section  string
@@ -38,6 +39,7 @@ type resource struct {
 	sub      []string
 	fields   []field
 	bad      bool // whether r is in trouble
+	decoded  bool // whether r is a Secret that shows its values
 }
 
 // field is one entry of a resource. Describe and YAML both render from it.
@@ -60,6 +62,7 @@ const (
 	proseField     // one paragraph
 	paragraphField // several paragraphs
 	urlField
+	textField  // one line or more, which can break inside a word
 	itemsField // objects, only in YAML
 )
 
@@ -75,14 +78,17 @@ func (r *resource) notesLabel() string {
 	return r.fields[i].label
 }
 
+// simulated reports whether r is in the [cluster].
+func (r *resource) simulated() bool { return r.kind == podKind || r.kind == secretKind }
+
 // done reports whether r is a CV entry that has ended.
 func (r *resource) done() bool { return !r.end.IsZero() }
 
 // view names the entry of [views] that lists r, or "" when none does.
 func (r *resource) view() string {
 	switch {
-	case r.kind == podKind:
-		return "" // no number key opens the pods
+	case r.simulated():
+		return "" // no number key opens the pods or the Secrets
 	case r.post != nil:
 		return "posts"
 	case r.project != nil:

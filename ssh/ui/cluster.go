@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"slices"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -64,7 +65,10 @@ type pod struct {
 // runs, the node has enough coffee for the pod of jacob, which waits until then.
 type cluster struct {
 	clock    func() time.Time
-	beans    string // a value of the Helm release of the coffee-operator
+	release  func() secretValue // the Helm release of the coffee-operator
+	born     time.Time          // when the cluster started
+	released time.Time          // when Helm made the release
+	beans    string             // a value of the Helm release of the coffee-operator
 	pods     [apps]pod
 	revision int   // of that release
 	made     int   // how many pods the cluster made
@@ -85,16 +89,17 @@ func newCluster(now time.Time) *cluster {
 	began := time.Now()
 	c := &cluster{
 		clock: func() time.Time { return now.Add(time.Since(began)) },
-		beans: noBeans, revision: 1,
+		beans: noBeans, revision: 1, release: firstRelease,
+		born: now.Add(-412 * day), released: now.Add(-3 * day),
 	}
 
 	for a := range apps {
 		p := c.newPod(a)
-		p.status, p.created = running, now.Add(-412*day)
+		p.status, p.created = running, c.born
 
 		switch a {
 		case coffeeOperator:
-			p.status, p.created, p.restarts = crashLoop, now.Add(-3*day), 847
+			p.status, p.created, p.restarts = crashLoop, c.released, 847
 		case jacob:
 			p.status, p.created = pending, now.Add(-3*day)
 		case coredns:
@@ -249,6 +254,9 @@ func (c *cluster) step(due podDue) tea.Cmd {
 func (c *cluster) upgrade(beans string) tea.Cmd {
 	c.beans, c.changed = beans, true
 	c.revision++
+	revision := c.revision
+	c.released = c.clock()
+	c.release = sync.OnceValue(func() secretValue { return releaseValue(beans, revision) })
 
 	if c.fixed {
 		return nil

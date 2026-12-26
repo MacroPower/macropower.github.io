@@ -26,6 +26,8 @@ Visitors cannot change the site. `ctrl-k` and the commands `:delete`, `:edit`, a
 
 `:pods` lists the pods of a simulated `kube-system` namespace, where visitors can delete the pods. Each session has its own namespace, and its changes end with the session. No real cluster is behind it, and no pod stands for a visitor. One of the pods crashes, and the app holds the clues to repair it with `:helm`.
 
+`:secrets` lists the Secrets of the same namespace. Their values are jokes, not credentials. `y` shows a Secret as YAML with its values in base64, `c` copies that YAML, and `x` decodes the values in place. A second `x` hides them again.
+
 `task ssh` and `task test-ssh` run the server and its checks from the root of the repository.
 
 ## Flags

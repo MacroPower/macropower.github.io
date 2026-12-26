@@ -105,7 +105,7 @@ func target(args string) string {
 // role/lead-software-engineer or roles/lead-software-engineer. It returns nil
 // when none has it.
 func (m *model) find(name string) *resource {
-	for _, view := range append(views[1:], podsView) {
+	for _, view := range append(views[1:], podsView, secretsView) {
 		for _, r := range m.table(view).rows {
 			for _, s := range []string{r.res.name, r.res.path(), r.res.kinds() + "/" + r.res.name} {
 				if strings.EqualFold(s, name) {
@@ -146,7 +146,7 @@ func forbidden(user, command string, r *resource) string {
 
 	msg := fmt.Sprintf("Error from server (Forbidden): %s %q is forbidden: User %q cannot %s resource %q",
 		kinds, r.name, user, verb, object)
-	if r.kind == podKind {
+	if r.simulated() {
 		msg += fmt.Sprintf(" in the namespace %q", namespace)
 	}
 
