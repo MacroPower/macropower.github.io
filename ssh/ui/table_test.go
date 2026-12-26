@@ -242,6 +242,8 @@ func TestHintsWork(t *testing.T) {
 		"events": {":", "ev", "enter"},
 		"pods":   {":pods", "enter"}, "logs": {":pods", "enter", "enter"},
 		"pod": {":pods", "enter", "d"}, "pod yaml": {":pods", "enter", "y"},
+		"secrets": {":secrets", "enter"}, "secret": {":secrets", "enter", "d"}, "secret yaml": {":secrets", "enter", "y"},
+		"shell": etcdShell, "used shell": append(slices.Clone(etcdShell), "ls", "enter", "c"),
 		"reading": shortPost, "searched": append(slices.Clone(shortPost), "/", "itx", "enter"), "describe": {"3", "d"},
 		"yaml": {"3", "y"}, "help": {"?"}, "sections": append(slices.Clone(shortPost), "s"), "home": nil,
 		"no rows": {"1", "/", "zzz", "enter"}, "no aliases": {"ctrl+a", "/", "zzz", "enter"},

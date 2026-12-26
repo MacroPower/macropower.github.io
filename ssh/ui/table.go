@@ -462,9 +462,13 @@ func (t *table) hints() []hint {
 			hs = append(hs, decodeHint(r.res))
 		}
 
-		// A visitor can delete only pods.
+		// A visitor can delete only pods, and only pods can have a shell.
 		if r.res.kind == podKind {
-			hs = append(hs, hint{show: "ctrl-k", key: "ctrl+k", what: "Delete", rank: 5})
+			hs = append(
+				hs,
+				hint{show: "s", what: "Shell", rank: 5},
+				hint{show: "ctrl-k", key: "ctrl+k", what: "Delete", rank: 5},
+			)
 		}
 	}
 
@@ -512,6 +516,14 @@ func (t *table) key(m *model, k string) (tea.Cmd, bool) {
 		t.move(len(t.rows))
 	case "enter", "right", "l":
 		return t.enter(m), true
+	case "s":
+		r, ok := t.selected()
+		if !ok || t.kind != podsView {
+			return nil, false
+		}
+
+		m.openShell(r.res)
+
 	default:
 		return nil, t.sortKey(k)
 	}

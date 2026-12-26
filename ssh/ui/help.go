@@ -32,6 +32,7 @@ var helpGroups = [...]bindingGroup{
 		{"shift-n", "Sort by name"},
 		{"shift-a", "Sort by age"},
 		{"shift-letter", "Sort by other columns"},
+		{"s", "Shell, in the pods"},
 	}},
 	{"ROWS AND TEXTS", []binding{
 		{"d", "Describe it"},

@@ -123,6 +123,10 @@ func (m *model) View() tea.View {
 	}
 
 	lines = append(lines, m.top().draw(m, len(lines))...)
+	if s, ok := m.top().(*shell); ok {
+		v.Cursor = s.cursor()
+	}
+
 	if !m.wide() {
 		lines = append(lines, m.keys(len(lines)))
 	}
@@ -163,10 +167,12 @@ func (m *model) current() string {
 
 // header returns the rows of the wide header and the blank row below them.
 func (m *model) header() []string {
-	hs := m.hints()
-	if n := headerRows; m.w < moreMinWidth {
-		hs = best(hs, func(hint) bool { n--; return n >= 0 })
+	n := headerRows
+	if m.w >= moreMinWidth {
+		n *= 2
 	}
+
+	hs := best(m.hints(), func(hint) bool { n--; return n >= 0 })
 
 	// The labels of a column of keys line up after its longest key.
 	labels := [2]int{8, 10}

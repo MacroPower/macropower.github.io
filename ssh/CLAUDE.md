@@ -24,8 +24,10 @@ One play sends several megabytes, and Cloudflare Spectrum bills for traffic, so 
 
 `ui/cluster.go` holds the pods of `:pods`, `ui/pods.go` shows them, `ui/podtext.go` holds their jokes and logs, and `ui/helm.go` answers `:helm`. `ui/secrets.go` holds the Secrets of `:secrets`.
 
-- `coffee-operator` crashes until the visitor runs `:helm upgrade coffee-operator --set beans=1`. Then `jacob-1` gets its coffee and starts. The event names the release, the logs name the value, the Secret of the release holds `beans: 0`, and a wrong `:helm` command shows the syntax. When you change one of these texts, check that a visitor can still solve the puzzle.
+- `coffee-operator` crashes until the visitor runs `:helm upgrade coffee-operator --set beans=1`. Then `jacob-1` gets its coffee and starts. The event names the release, the logs name the value, the Secret of the release holds `beans: 0`, and a wrong `:helm` command shows the syntax. The shell of etcd holds the same Secret as a file, and its history shows how to decode it. When you change one of these texts, check that a visitor can still solve the puzzle.
 - The cluster holds one pod per app and at most one useful timer per pod, so deletions do not use more memory. Do not keep the deleted pods.
+- `ui/shell.go` is the shell of etcd, `ui/shellcommands.go` holds its commands, and `ui/shellfiles.go` holds its files. A command must never use the file system, the environment, or the network of the server. `TestAppImports` enforces this for all of `ui/`.
+- Visitors choose the input of the shell, so limit what each new command returns. The limits are at the top of `ui/shell.go`.
 - The Secret `bootstrap-token-nggyup` leads to the hidden clip. Keep its description and the docs for visitors as plain as those of a real bootstrap token.
 - Never give a Secret a value that looks like a real credential, because the repository is public and secret scanners report such values.
 - The app handles `podDue` before it checks for a clip. A timer that ends during the clip would otherwise leave its pod in that status until the visitor deletes it.

@@ -21,7 +21,7 @@ const (
 )
 
 // screen is one entry of the navigation stack. See [dashboard], [table],
-// [reader], and [dialog] for implementations.
+// [reader], [dialog], and [shell] for implementations.
 type screen interface {
 	crumb() string // the breadcrumb
 	view() string  // the entry of [views] that the screen belongs to, or ""
@@ -201,17 +201,22 @@ func (m *model) handle(msg tea.Msg) tea.Cmd {
 		}
 
 	case tea.PasteMsg:
-		if m.bar != nil {
+		if s, ok := m.top().(*shell); ok {
+			s.paste(msg.Content)
+		} else if m.bar != nil {
 			m.bar.set(m.bar.input + strings.Map(visitor.Printable, msg.Content))
 		}
 
 	case tea.KeyPressMsg:
 		k := keyName(msg)
+		s, inShell := m.top().(*shell)
 
 		switch {
-		case k == "ctrl+c", m.small() && k == "q":
+		case k == "ctrl+c" && !inShell, m.small() && (k == "q" || k == "ctrl+c"):
 			return tea.Quit
 		case m.small():
+		case inShell:
+			s.press(m, k, msg.Text)
 		case m.bar != nil:
 			return m.barKey(k, msg.Text)
 		default:

@@ -36,6 +36,15 @@ type secretValue struct {
 	text string // what a visitor reads after decoding, when it is not raw
 }
 
+// encoded is the value in the base64 of Kubernetes.
+func (v secretValue) encoded() string { return base64.StdEncoding.EncodeToString([]byte(v.raw)) }
+
+// releaseSecret is the name of the Secret that holds a revision of the
+// coffee-operator.
+func releaseSecret(revision int) string {
+	return fmt.Sprintf("sh.helm.release.v1.%s.v%d", coffeeOperator, revision)
+}
+
 // secrets are the Secrets of the cluster as they are now. Their values are jokes.
 // The bootstrap token leads to the hidden clip, because its token-secret is the
 // base64 of the command that plays it.
@@ -70,8 +79,7 @@ func (c *cluster) secrets() []secret {
 			},
 		},
 		{
-			name: fmt.Sprintf("sh.helm.release.v1.%s.v%d", coffeeOperator, c.revision),
-			typ:  "helm.sh/release.v1", created: c.released,
+			name: releaseSecret(c.revision), typ: "helm.sh/release.v1", created: c.released,
 			about: "The chart and the values of the " + coffeeOperator.String() + ", as Helm stores them.",
 			labels: [][2]string{
 				{"name", coffeeOperator.String()},
@@ -144,10 +152,9 @@ func secretResource(s *secret, now time.Time) *resource {
 
 	for _, v := range s.data {
 		path := "data." + v.key
-		b64 := base64.StdEncoding.EncodeToString([]byte(v.raw))
 		encoded.fields = append(encoded.fields,
 			field{label: v.key, str: fmt.Sprintf("%d bytes", len(v.raw))},
-			field{path: path, str: b64, kind: textField},
+			field{path: path, str: v.encoded(), kind: textField},
 		)
 		decoded.fields = append(decoded.fields,
 			field{label: v.key, path: path, str: cmp.Or(v.text, v.raw), kind: textField},
