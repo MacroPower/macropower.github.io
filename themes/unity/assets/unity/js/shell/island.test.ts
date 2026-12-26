@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { renderBanner } from "./banner";
+import { stripAnsi } from "./ansi";
+import { renderBanner, writeMotd } from "./banner";
 import { parseShellIsland, type ShellIsland } from "./island";
 import { makeShell, type TestShell } from "./testkit";
 
@@ -13,6 +14,7 @@ const BARE: ShellIsland = {
   title: "",
   focus: "",
   since: "",
+  motd: [],
   socials: [],
   posts: [],
   pages: [],
@@ -25,6 +27,7 @@ const FULL: ShellIsland = {
   ...BARE,
   name: "Jane Doe",
   since: "2024-01-01",
+  motd: ["Also over SSH:", "  ssh example.org"],
   socials: [{ label: "github", url: "https://github.com/jane", display: "github.com/jane" }],
   posts: [{
     slug: "welcome", title: "Welcome", date: "2024-03-05", categories: ["Homelab"],
@@ -67,7 +70,7 @@ describe("parseShellIsland", () => {
 
   it("reads a missing or wrong-typed field as empty or false, except the handle", () => {
     expect(parse({})).toEqual({
-      handle: "user", host: "", name: "", title: "", focus: "", since: "",
+      handle: "user", host: "", name: "", title: "", focus: "", since: "", motd: [],
       socials: [], posts: [], pages: [], cwdTitle: false, ascii: "", colors: "",
     });
     expect(parse({ ...BARE, handle: "", name: 7, socials: "github", posts: null, pages: {}, cwdTitle: "yes" }))
@@ -77,6 +80,7 @@ describe("parseShellIsland", () => {
   it("drops list entries and optional fields with wrong-typed values", () => {
     const island = parse({
       ...FULL,
+      motd: [1, null, ...FULL.motd],
       socials: [null, "github", { label: "x", url: 1, display: "x" }, ...FULL.socials],
       posts: [{ ...FULL.posts[0], title: null }, { ...FULL.posts[0], categories: ["a", 2, null] }],
       pages: [[], { slug: "cv", date: "2024-01-15", url: "/cv/" }, ...FULL.pages],
@@ -88,6 +92,7 @@ describe("parseShellIsland", () => {
       ...BARE,
       name: FULL.name,
       since: FULL.since,
+      motd: FULL.motd,
       socials: FULL.socials,
       posts: [{ ...FULL.posts[0], categories: ["a"] }],
       pages: FULL.pages,
@@ -110,5 +115,20 @@ describe("parseShellIsland", () => {
     expect(sh.run("ls ~/posts").stdout).toBe("welcome.md\n");
     expect(sh.run("cat ~/about.md").stdout).toBe("Hi.\n");
     expect(sh.run("cat ~/README.md").stdout).toBe("# Hi\n");
+    expect(sh.run("cat /etc/motd").stdout).toBe("Also over SSH:\n  ssh example.org\n");
+  });
+
+  it("prints the login message, wrapped at spaces, only when the site sets one", () => {
+    const printed = (island: ShellIsland): string => {
+      const { term } = shellOver(island);
+      term.clear();
+      writeMotd(term, { ...island, uptime: "0 days" });
+      return stripAnsi(term.text());
+    };
+    expect(printed(FULL)).toBe("Also over SSH:\n  ssh example.org\n");
+    expect(printed({ ...BARE, motd: [`${"a".repeat(78)} ssh example.org`] }))
+      .toBe(`${"a".repeat(78)}\nssh example.org\n`);
+    expect(printed(BARE)).toBe("");
+    expect(shellOver(BARE).run("cat /etc/motd").stdout).toBe("Welcome to example.org!\n");
   });
 });

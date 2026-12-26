@@ -2,7 +2,7 @@ import { XtermTerminal, fontProbes } from "./terminal";
 import { monoFamily } from "../fonts";
 import { Shell, type ShellData } from "./shell";
 import { parseShellIsland } from "./island";
-import { writeBanner } from "./banner";
+import { writeBanner, writeMotd } from "./banner";
 import { formatUptime } from "./uptime";
 import { color, PALETTE } from "./ansi";
 import { registerAll } from "./commands/all";
@@ -138,6 +138,9 @@ function saveHistory(items: readonly string[]): void {
 
     writeBanner(term, data);
     term.writeln("");
+    // The message follows the banner, because the banner fills almost all of
+    // the terminal's 24 rows and scrolls anything above it out of view.
+    writeMotd(term, data);
     term.writeln(color(PALETTE.muted, "Type 'help' for a list of commands."));
     term.writeln("");
     shell.start();

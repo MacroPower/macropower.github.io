@@ -609,8 +609,9 @@ export function buildFs(data: ShellData): Vfs {
         children: [
           file("motd", {
             mtime: "2024-01-01",
-            size: 84,
-            content: () => [color(PALETTE.green, `Welcome to ${host}!`)],
+            size: data.motd.length ? data.motd.join("\n").length + 1 : 84,
+            content: () =>
+              (data.motd.length ? data.motd : [`Welcome to ${host}!`]).map((line) => color(PALETTE.green, line)),
           }),
         ],
       }),

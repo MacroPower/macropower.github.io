@@ -64,6 +64,7 @@ export const TEST_DATA: Readonly<ShellData> = {
   title: "Tinkerer",
   focus: "Tinkering & General Mischief",
   uptime: "3 days, 4 hours",
+  motd: [],
   socials: [
     { label: "github", url: "github.com/me", display: "github.com/me" },
     { label: "mastodon", url: "example.social/@me", display: "example.social/@me" },

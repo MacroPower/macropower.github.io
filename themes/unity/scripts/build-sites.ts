@@ -1479,6 +1479,10 @@ mainSections = ["posts"]
 [params.terminal]
   user = "guest"
   host = "box"
+  motd = ["Hello.", """
+Two
+lines.
+"""]
 `,
       "content/_index.de.md": page("Lobby"),
       // Hugo leaves the title of a home with a file but no title empty.
@@ -1494,6 +1498,8 @@ mainSections = ["posts"]
           && "de/index.html's titlebar ignores the home's title",
         !read(join(out, "fr/index.html")).includes('class="up-titlebar-text">guest@box: ~<')
           && "fr/index.html's titlebar is not the guest login",
+        !home.includes('"motd":["Hello.","Two","lines."]') && "index.html's island does not hold each line of the login message",
+        !home.includes('<p>Hello. Two lines.</p>') && "index.html's hidden banner lacks the login message",
         cwdTitle(home) !== true && "index.html's prompt does not retitle its window",
         cwdTitle(read(join(out, "de/index.html"))) !== false && "de/index.html's prompt replaces the home's title",
         !homeTile(home).includes('class="up-dash-tile-label">Terminal<') && "the Dash does not label the home terminal Terminal",

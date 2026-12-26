@@ -145,3 +145,24 @@ export function writeBanner(term: TerminalIO, data: ShellData): void {
   for (const line of lines) term.writeln(line);
   term.registerLinks(links);
 }
+
+// Splits a line at spaces into rows of at most `cols` columns. A word
+// longer than a row keeps its length, and the terminal breaks it.
+function wrap(line: string, cols: number): string[] {
+  const rows: string[] = [];
+  let rest = line;
+  while (rest.length > cols) {
+    const cut = rest.lastIndexOf(" ", cols);
+    if (cut <= 0) break;
+    rows.push(rest.slice(0, cut));
+    rest = rest.slice(cut + 1);
+  }
+  return [...rows, rest];
+}
+
+/** Writes the site's login message, or nothing when the site sets none. */
+export function writeMotd(term: TerminalIO, data: ShellData): void {
+  for (const line of data.motd) {
+    for (const row of wrap(line, term.cols())) term.writeln(color(PALETTE.green, row));
+  }
+}

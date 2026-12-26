@@ -90,6 +90,7 @@ export function parseShellIsland(text: string): ShellIsland | null {
     title: str(f.title),
     focus: str(f.focus),
     since: str(f.since),
+    motd: list(f.motd, (line) => (typeof line === "string" ? line : null)),
     socials: list(f.socials, social),
     posts: list(f.posts, post),
     pages: list(f.pages, page),

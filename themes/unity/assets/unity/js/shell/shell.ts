@@ -61,6 +61,10 @@ export interface ShellData {
   title: string;
   focus: string;
   uptime: string;
+  /** The lines of the login message, which the terminal prints under the
+   *  banner and /etc/motd holds. Empty when the site sets none, and
+   *  /etc/motd then holds a default welcome. */
+  motd: string[];
   socials: SocialLink[];
   posts: PostMeta[];
   pages: PageMeta[];

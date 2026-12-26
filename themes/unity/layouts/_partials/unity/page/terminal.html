@@ -34,6 +34,16 @@
       providing its own assets/unity/home/ascii.txt + colors.txt. */ -}}
 {{- $ascii := "" -}}{{- with resources.Get "unity/home/ascii.txt" -}}{{- $ascii = .Content -}}{{- end -}}
 {{- $colors := "" -}}{{- with resources.Get "unity/home/colors.txt" -}}{{- $colors = .Content -}}{{- end -}}
+{{- /* motd: the lines of params.terminal.motd, which takes a list or a string.
+      Each entry splits at its line breaks, because the terminal writes one
+      line at a time. */ -}}
+{{- $motd := slice -}}
+{{- $motdName := "params.terminal.motd" -}}
+{{- range partialCached "unity/ui/list-param.html" (dict "name" $motdName "value" site.Params.terminal.motd "fallback" slice) $motdName -}}
+  {{- range split (strings.TrimRight "\r\n" (printf "%v" .)) "\n" -}}
+    {{- $motd = $motd | append (strings.TrimRight "\r" .) -}}
+  {{- end -}}
+{{- end -}}
 {{- $socials := slice -}}
 {{- range partialCached "unity/socials.html" . -}}
   {{- $label := .short | default .name -}}
@@ -82,6 +92,7 @@
     "title" $author.jobTitle
     "focus" $author.focus
     "since" $since
+    "motd" $motd
     "socials" $socials
     "posts" $posts
     "pages" $pages
@@ -116,6 +127,9 @@
     {{- end }}
     {{- with $payload.focus }}
     <p>{{ . }}</p>
+    {{- end }}
+    {{- with $motd }}
+    <p>{{ delimit . " " }}</p>
     {{- end }}
     {{- with .Content }}
     <div class="up-page-body">{{ . }}</div>

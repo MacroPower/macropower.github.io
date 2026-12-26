@@ -211,6 +211,8 @@ mainSections = ["posts"]
   # [params.terminal]
   #   user = "guest"
   #   host = "example.org"
+  # A login message under the banner, as one string or a list of lines.
+  #   motd = "This site has a new post every Friday."
 
   # The Studio plays MIDI files from the site's assets/. Without a
   # playlist it plays every assets/midi/*.mid and *.midi file in file-name

@@ -185,6 +185,7 @@ The theme does not set these, so set them in your site:
 | `blog.taxonomies.category`, `blog.taxonomies.series` | `categories` or `tags`, `series` | The taxonomies behind the blog's Places and Series lenses and the post chips. Without `category`, the blog reads `categories`, or `tags` on a site that has tags and no categories. |
 | `home.layout` | `terminal` | `page` renders the home's content in a plain window instead of the terminal. The Dash then lists the home page as Home, and the keyboard shortcuts dialog leaves out the terminal's keys. |
 | `terminal.user`, `terminal.host` | `user`, host of `baseURL` | The guest login a visitor gets in the home terminal. |
+| `terminal.motd` | | A login message that the home terminal prints under its banner, as one string or a list of lines. `/etc/motd` in the terminal holds it too. The banner scrolls out of view when the message has more than one line. |
 | `projects.github` | | A GitHub account whose public repositories fill the projects page when the site has no `data/projects.yaml`. |
 | `projects.minStars`, `projects.minForks`, `projects.recentMonths` | `100`, `6`, `6` | The thresholds behind the projects sidebar's Starred, Forks, and Recent filters. |
 | `projects.exclude` | | Names of projects to leave out of the projects page and the Dash, whether they come from `data/projects.yaml` or `projects.github`. A list or one name. The match ignores case. |
