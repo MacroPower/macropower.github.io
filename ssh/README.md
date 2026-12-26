@@ -24,6 +24,8 @@ Some terminals, such as Ghostty and iTerm2, hide the progress after 15 seconds w
 
 Visitors cannot change the site. `ctrl-k` and the commands `:delete`, `:edit`, and `:scale` answer with the error that Kubernetes gives to a user without the right to do so. The one exception is `:scale` on the CV, which adds a second replica to the CV table of that session.
 
+`:pods` lists the pods of a simulated `kube-system` namespace, where visitors can delete the pods. Each session has its own namespace, and its changes end with the session. No real cluster is behind it, and no pod stands for a visitor. One of the pods crashes, and the app holds the clues to repair it with `:helm`.
+
 `task ssh` and `task test-ssh` run the server and its checks from the root of the repository.
 
 ## Flags

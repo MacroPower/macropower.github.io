@@ -19,7 +19,8 @@ func previewHeight(r *resource, w int) int {
 
 // preview describes a resource in at most h lines. The title, the facts, the
 // text, and the URL come first. The sections of a post or the notes of a CV
-// entry follow when they fit. The URL always shows in two lines or more.
+// entry follow when they fit. The URL always shows in two lines or more. A pod
+// has no URL, and its notes are its events.
 func preview(r *resource, w, h int) []string {
 	read := min(w, measure)
 
@@ -32,7 +33,11 @@ func preview(r *resource, w, h int) []string {
 	}
 
 	about := wrap(r.about, read)
-	left := h - len(out) - 1 // the last line is for the URL
+	left := h - len(out)
+
+	if r.url != "" {
+		left-- // the last line is for the URL
+	}
 
 	if len(facts) > 0 && facts[0] != "" && left > 0 {
 		out, left = append(out, sText.Render(facts[0])), left-1
@@ -46,7 +51,7 @@ func preview(r *resource, w, h int) []string {
 		out, left = append(out, styled(sRow, about[:k])...), left-k
 	}
 
-	if h > 1 {
+	if h > 1 && r.url != "" {
 		u := strings.TrimPrefix(r.url, mailto)
 		out = append(out, sLink.link(r.url).Render(cut(u, w)))
 	}

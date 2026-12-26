@@ -57,6 +57,7 @@ type model struct {
 	site    *content.Site
 	now     time.Time
 	home    *dashboard
+	kube    *cluster
 	books   *library
 	bar     *bar                // nil when closed
 	reduce  func(string) string // see [reducer]
@@ -115,7 +116,7 @@ func newModel(site *content.Site, books *library, now time.Time) *model {
 
 	m := &model{
 		site: site, now: now, home: home, books: books, stack: []screen{home}, encores: newEncores(),
-		read: map[*content.Post]bool{},
+		kube: newCluster(now), read: map[*content.Post]bool{},
 	}
 	m.setProfile(colorprofile.TrueColor)
 	m.meet(visitor.Facts{})
@@ -138,6 +139,7 @@ func (m *model) Init() tea.Cmd { return tea.RequestTerminalVersion }
 // Update implements [tea.Model].
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.handle(msg)
+	m.syncPods()
 	m.layout()
 
 	return m, cmd
@@ -155,6 +157,9 @@ func (m *model) handle(msg tea.Msg) tea.Cmd {
 		m.progress = readsProgress(msg.Name)
 
 		return nil
+
+	case podDue:
+		return m.kube.step(msg)
 	}
 
 	if m.encore != nil {
@@ -347,6 +352,10 @@ func (m *model) open(view string) tea.Cmd { return m.openFiltered(view, "") }
 
 // table returns a table with what this session added to it.
 func (m *model) table(view string) *table {
+	if view == podsView {
+		return podsTable(m.kube, m.site)
+	}
+
 	t := newTable(view, m.site, m.now)
 	if view == "cv" && m.scaled {
 		t.addReplica(replicaResource(m.site))
@@ -355,8 +364,8 @@ func (m *model) table(view string) *table {
 	return t
 }
 
-// openFiltered shows one of the [views] or the events, with only home behind
-// it. The filter applies to its rows.
+// openFiltered shows one of the [views], the events, or the pods, with only home
+// behind it. The filter applies to its rows.
 func (m *model) openFiltered(view, filter string) tea.Cmd {
 	m.stack = m.stack[:1]
 	if view == views[0] {
@@ -384,6 +393,8 @@ func (m *model) show(r *resource) tea.Cmd {
 
 	case r.project != nil:
 		m.push(describeReader(r))
+	case r.logs != nil:
+		m.push(logsReader(r))
 	case r.view() == "cv":
 		cv := cvReader(m.books, m.site, m.now)
 		m.push(cv)
@@ -510,15 +521,18 @@ func (m *model) copy() tea.Cmd {
 		return tea.Batch(tea.SetClipboard(strings.Join(lines, "\n")+"\n"), m.say("Copied the YAML of %s", r.res.path()))
 	}
 
-	if res := m.top().resource(); res != nil {
+	switch res := m.top().resource(); {
+	case res == nil:
+		return nil
+	case res.url == "":
+		return m.complain("%s has no URL.", res.path())
+	default:
 		return m.copyURL(res.url)
 	}
-
-	return nil
 }
 
 // inspect describes the resource of the current screen or shows its YAML. The
-// two replace each other.
+// two replace each other, and the logs of a pod.
 func (m *model) inspect(kind readerKind, open func(*resource) *reader) {
 	res := m.top().resource()
 	if res == nil {

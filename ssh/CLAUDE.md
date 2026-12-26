@@ -18,7 +18,15 @@ One play sends several megabytes, and Cloudflare Spectrum bills for traffic, so 
 
 ## Refused changes
 
-`ui/access.go` answers `ctrl-k`, `:delete`, `:edit`, and `:scale`. These jokes must never change the `content.Site`, because all sessions share it. The second replica that `:scale` adds to the CV exists only in the `model` of one session.
+`ui/access.go` answers `ctrl-k`, `:delete`, `:edit`, and `:scale` for the content of the site. These jokes must never change the `content.Site`, because all sessions share it. The second replica that `:scale` adds to the CV exists only in the `model` of one session.
+
+## Simulated cluster
+
+`ui/cluster.go` holds the pods of `:pods`, `ui/pods.go` shows them, `ui/podtext.go` holds their jokes and logs, and `ui/helm.go` answers `:helm`.
+
+- `coffee-operator` crashes until the visitor runs `:helm upgrade coffee-operator --set beans=1`. Then `jacob-1` gets its coffee and starts. The event names the release, the logs name the value, and a wrong `:helm` command shows the syntax. When you change one of these texts, check that a visitor can still solve the puzzle.
+- The cluster holds one pod per app and at most one useful timer per pod, so deletions do not use more memory. Do not keep the deleted pods.
+- The app handles `podDue` before it checks for a clip. A timer that ends during the clip would otherwise leave its pod in that status until the visitor deletes it.
 
 ## Terminal progress
 

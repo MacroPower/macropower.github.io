@@ -88,7 +88,7 @@ func (m *model) View() tea.View {
 	v.ReportFocus = true // for the notice that the server sends before the idle timeout
 	v.BackgroundColor = lipgloss.Color(ground)
 	v.ForegroundColor = lipgloss.Color(text)
-	v.WindowTitle = m.site.Host + " " + m.top().crumb()
+	v.WindowTitle = m.host() + " " + m.top().crumb()
 	v.ProgressBar = m.progressBar()
 	m.areas = m.areas[:0]
 
@@ -179,7 +179,12 @@ func (m *model) header() []string {
 		r := &row{}
 		if i < len(m.facts) {
 			r.put(factsAt, sText, m.facts[i].label)
-			r.put(factsAt+10, sValue, m.facts[i].value)
+
+			if m.facts[i].label == contextLabel && !m.kube.resolves() {
+				r.put(factsAt+10, sError, noHost)
+			} else {
+				r.put(factsAt+10, sValue, m.facts[i].value)
+			}
 		}
 
 		name := sText

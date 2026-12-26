@@ -213,7 +213,7 @@ func TestSortNameHint(t *testing.T) {
 
 	for name, want := range map[string]bool{
 		"posts": true, "projects": true, "cv": true, "links": true, "sponsors": true, "aliases": true,
-		"events": false,
+		"pods": true, "events": false,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -239,7 +239,9 @@ func TestHintsWork(t *testing.T) {
 
 	for name, keys := range map[string][]string{
 		"posts": {"1"}, "projects": {"2"}, "cv": {"3"}, "links": {"4"}, "sponsors": {"5"}, "aliases": {"ctrl+a"},
-		"events":  {":", "ev", "enter"},
+		"events": {":", "ev", "enter"},
+		"pods":   {":pods", "enter"}, "logs": {":pods", "enter", "enter"},
+		"pod": {":pods", "enter", "d"}, "pod yaml": {":pods", "enter", "y"},
 		"reading": shortPost, "searched": append(slices.Clone(shortPost), "/", "itx", "enter"), "describe": {"3", "d"},
 		"yaml": {"3", "y"}, "help": {"?"}, "sections": append(slices.Clone(shortPost), "s"), "home": nil,
 		"no rows": {"1", "/", "zzz", "enter"}, "no aliases": {"ctrl+a", "/", "zzz", "enter"},

@@ -350,8 +350,12 @@ func (t *table) line(rec record, ps []place) *row {
 		}
 
 		st := sRow
-		if c.url || rec.res != nil && rec.res.done() {
+
+		switch {
+		case c.url || rec.res != nil && rec.res.done():
 			st = sText
+		case rec.res != nil && rec.res.bad:
+			st = sError
 		}
 
 		s := cut(rec.cells[i].text, ps[i].w)
@@ -439,7 +443,7 @@ func (t *table) query() string { return t.filter }
 func (t *table) hints() []hint {
 	var hs []hint
 
-	_, found := t.selected()
+	r, found := t.selected()
 	if found {
 		hs = append(hs, hint{show: "enter", what: t.verb, rank: 1})
 	}
@@ -450,8 +454,13 @@ func (t *table) hints() []hint {
 		}
 
 		hs = append(hs, hint{show: "y", what: "YAML", rank: 7})
-		if t.verb != copyVerb {
+		if t.verb != copyVerb && r.res.url != "" {
 			hs = append(hs, hint{show: "c", what: copyVerb, rank: 8})
+		}
+
+		// A visitor can delete only pods.
+		if r.res.kind == podKind {
+			hs = append(hs, hint{show: "ctrl-k", key: "ctrl+k", what: "Delete", rank: 5})
 		}
 	}
 

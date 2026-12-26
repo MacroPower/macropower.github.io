@@ -12,7 +12,8 @@ import (
 )
 
 // The commands that try to change the site. Each of them shows a dialog instead,
-// because the sessions share the site and visitors must not change it.
+// because the sessions share the site and visitors must not change it. Only
+// [deleteCommand] on a pod works, because each session has its own [cluster].
 const (
 	deleteCommand = "delete"
 	editCommand   = "edit"
@@ -28,12 +29,7 @@ const (
 // attempt opens the dialog of a command that tries to change the resource that
 // args name, or the selected one.
 func (m *model) attempt(command, args string) tea.Cmd {
-	// The help, the aliases, and an earlier dialog do not show a resource, so
-	// the command is about the screen below them. The stack also never holds
-	// two dialogs.
-	for len(m.stack) > 1 && !m.ofResources() {
-		m.pop()
-	}
+	m.leaveLists()
 
 	r := m.top().resource()
 
@@ -56,6 +52,11 @@ func (m *model) attempt(command, args string) tea.Cmd {
 			keys:  []hint{{show: "enter", what: "Delete", rank: 2}, {show: "esc", what: "Cancel", rank: 1}},
 			confirm: func(m *model) tea.Cmd {
 				m.pop()
+
+				if r.kind == podKind {
+					return m.deletePod(r)
+				}
+
 				m.push(m.refusal(command, r))
 
 				return nil
@@ -67,6 +68,15 @@ func (m *model) attempt(command, args string) tea.Cmd {
 	}
 
 	return nil
+}
+
+// leaveLists closes the help, the aliases, and an earlier dialog. They do not
+// show a resource, so a command is about the screen below them. The stack also
+// never holds two dialogs.
+func (m *model) leaveLists() {
+	for len(m.stack) > 1 && !m.ofResources() {
+		m.pop()
+	}
 }
 
 // ofResources reports whether the top screen is about resources. A table of
@@ -95,7 +105,7 @@ func target(args string) string {
 // role/lead-software-engineer or roles/lead-software-engineer. It returns nil
 // when none has it.
 func (m *model) find(name string) *resource {
-	for _, view := range views[1:] {
+	for _, view := range append(views[1:], podsView) {
 		for _, r := range m.table(view).rows {
 			for _, s := range []string{r.res.name, r.res.path(), r.res.kinds() + "/" + r.res.name} {
 				if strings.EqualFold(s, name) {
@@ -134,8 +144,13 @@ func forbidden(user, command string, r *resource) string {
 		verb, object = "patch", kinds+"/scale"
 	}
 
-	return fmt.Sprintf("Error from server (Forbidden): %s %q is forbidden: User %q cannot %s resource %q",
+	msg := fmt.Sprintf("Error from server (Forbidden): %s %q is forbidden: User %q cannot %s resource %q",
 		kinds, r.name, user, verb, object)
+	if r.kind == podKind {
+		msg += fmt.Sprintf(" in the namespace %q", namespace)
+	}
+
+	return msg
 }
 
 // userName is the name of the visitor, as the header shows it.

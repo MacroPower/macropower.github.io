@@ -36,6 +36,7 @@ const (
 	readKind     readerKind = "read" // a post or the CV
 	describeKind readerKind = "describe"
 	yamlKind     readerKind = "yaml"
+	logsKind     readerKind = "logs" // of a pod
 	helpKind     readerKind = "help"
 )
 
@@ -346,7 +347,15 @@ func (r *reader) hints() []hint {
 		return append(hs, search, url, back, hintHelp, hint{show: ":", what: "Command", rank: 9})
 
 	case describeKind:
-		hs = slices.Concat(next, []hint{yaml, url, search, back})
+		hs = slices.Concat(next, []hint{yaml})
+		if r.res.url != "" {
+			hs = append(hs, url)
+		}
+
+		hs = append(hs, search, back)
+
+	case logsKind:
+		hs = slices.Concat(next, []hint{describe, yaml, search, back})
 	case yamlKind:
 		url.what = "Copy YAML"
 		hs = slices.Concat(next, []hint{describe, url, search, back})

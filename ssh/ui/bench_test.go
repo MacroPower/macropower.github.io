@@ -22,6 +22,7 @@ func BenchmarkKey(b *testing.B) {
 		"projects": {"2"},
 		"post":     shortPost,
 		"help":     {"?"},
+		"pods":     {":pods", "enter"},
 	}
 	for name, keys := range screens {
 		for _, size := range []tea.WindowSizeMsg{{Width: 120, Height: 36}, {Width: 220, Height: 60}} {

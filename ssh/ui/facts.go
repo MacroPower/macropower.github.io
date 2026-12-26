@@ -13,6 +13,9 @@ import (
 // fact is a row of the first column of the wide header.
 type fact struct{ label, value string }
 
+// contextLabel is the label of the fact that holds the name of the site.
+const contextLabel = "Context:"
+
 // headerFacts returns the rows for the facts that the app knows, at most
 // [headerRows]. The round trip arrives last, so it is the last row and does
 // not move the others.
@@ -28,7 +31,7 @@ func headerFacts(s *content.Site, v visitor.Facts, trip visitor.RoundTrip) []fac
 	kex, _, _ := strings.Cut(v.KeyExchange, "@")
 
 	all := [headerRows]fact{
-		{"Context:", s.Host},
+		{contextLabel, s.Host},
 		{"Owner:", s.Name},
 		{"User:", v.User},
 		{"Client:", client},

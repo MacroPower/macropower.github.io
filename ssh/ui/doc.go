@@ -10,4 +10,7 @@
 // body between the header and the breadcrumbs. The header of a large window
 // shows the [visitor.Facts] of the session. Sessions share one [content.Site]
 // and never write to it. They also share the posts that they render.
+//
+// Each session also has a simulated Kubernetes cluster of its own, whose pods
+// the visitor can delete.
 package ui

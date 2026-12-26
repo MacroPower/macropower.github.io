@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"strconv"
 	"strings"
 )
@@ -65,6 +66,8 @@ func (r *resource) describe(w int) []string {
 			for _, l := range bullets(f.list, w-2) {
 				out = append(out, "  "+l)
 			}
+
+		case itemsField:
 		}
 	}
 
@@ -116,7 +119,7 @@ type yamlWriter struct {
 // yaml renders the resource as the manifest of a Kubernetes object.
 func (r *resource) yaml(w int) []string {
 	y := &yamlWriter{w: w}
-	y.scalar(yamlKey(0, "apiVersion"), 1, "jacobcolvin.com/v1")
+	y.scalar(yamlKey(0, "apiVersion"), 1, cmp.Or(r.api, "jacobcolvin.com/v1"))
 	y.scalar(yamlKey(0, "kind"), 1, r.kind)
 
 	y.lines = append(y.lines, yamlKey(0, "metadata"))
@@ -179,6 +182,17 @@ func (y *yamlWriter) field(indent int, k string, f field) {
 		y.lines = append(y.lines, yamlKey(indent, k))
 		for _, it := range f.list {
 			y.scalar(blanks(2*indent)+sText.Render("-"), indent+1, it)
+		}
+
+	case itemsField:
+		y.lines = append(y.lines, yamlKey(indent, k))
+		for _, it := range f.items {
+			n := len(y.lines)
+			y.section(indent+1, "", it)
+
+			// The dash takes the place of the indent of the first line.
+			first := strings.TrimPrefix(y.lines[n], blanks(2*indent+2))
+			y.lines[n] = blanks(2*indent) + sText.Render("- ") + first
 		}
 
 	case stringField, proseField, urlField:
