@@ -49,7 +49,7 @@ func (r *resource) describe(w int) []string {
 			put(f.label, []string{sText.Render(strconv.Itoa(f.num))})
 
 		case urlField:
-			put(f.label, styled(sLink.Hyperlink(f.str), wrap(f.str, room)))
+			put(f.label, styled(sLink.link(f.str), wrap(f.str, room)))
 
 		case listField:
 			put(f.label, styled(sText, wrap(orNone(strings.Join(f.list, ", ")), room)))
@@ -203,7 +203,7 @@ func (y *yamlWriter) scalar(head string, indent int, s string) {
 
 	st := sBar
 	if strings.HasPrefix(s, "https://") || strings.HasPrefix(s, mailto) {
-		st = sLink.Hyperlink(s)
+		st = sLink.link(s)
 	}
 
 	y.lines = append(y.lines, head+" "+st.Render(q))

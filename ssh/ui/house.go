@@ -2,8 +2,6 @@ package ui
 
 import (
 	"strings"
-
-	"charm.land/lipgloss/v2"
 )
 
 const houseWidth = 15
@@ -29,18 +27,18 @@ var (
 	}
 )
 
-func paintColor(c byte) lipgloss.Style {
+func paintColor(c byte) style {
 	switch c {
 	case 'Y': // roof
 		return sKey
 	case 'M': // smoke
-		return fg(gray3).Bold(true)
+		return fg(gray3).bold()
 	case 'R': // chimney and step
-		return fg(red).Bold(true)
+		return fg(red).bold()
 	case 'C': // siding
-		return fg(cyan).Bold(true)
+		return fg(cyan).bold()
 	default: // window and door frames
-		return fg(orange).Bold(true)
+		return fg(orange).bold()
 	}
 }
 

@@ -48,7 +48,7 @@ func preview(r *resource, w, h int) []string {
 
 	if h > 1 {
 		u := strings.TrimPrefix(r.url, mailto)
-		out = append(out, sLink.Hyperlink(r.url).Render(cut(u, w)))
+		out = append(out, sLink.link(r.url).Render(cut(u, w)))
 	}
 
 	var (

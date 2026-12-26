@@ -92,7 +92,7 @@ func (x index) find(q string) ([]int, map[int][]lipgloss.Range) {
 
 			if a < z {
 				at := width(x.lead[i] + x.text[l.start:a])
-				marks[i] = append(marks[i], lipgloss.NewRange(at, at+width(x.text[a:z]), sMatch))
+				marks[i] = append(marks[i], lipgloss.NewRange(at, at+width(x.text[a:z]), sMatch.Style))
 			}
 		}
 	}

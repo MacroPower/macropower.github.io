@@ -41,11 +41,41 @@ func reducer(p colorprofile.Profile) func(string) string {
 	return strings.NewReplacer(pairs...).Replace
 }
 
-func fg(c string) lipgloss.Style { return lipgloss.NewStyle().Foreground(lipgloss.Color(c)) }
+// style is a [lipgloss.Style] that keeps the escape codes it puts around a
+// text. Lipgloss works them out again for every text, and a screen has
+// hundreds of texts.
+type style struct {
+	lipgloss.Style
 
-func on(c string) lipgloss.Style {
-	return fg(ground).Background(lipgloss.Color(c)).Bold(true)
+	before, after string
 }
+
+func newStyle(st lipgloss.Style) style {
+	const probe = "\x00" // in no escape code and no URL
+
+	before, after, _ := strings.Cut(st.Render(probe), probe)
+
+	return style{Style: st, before: before, after: after}
+}
+
+// Render returns s with the style.
+func (st style) Render(s string) string {
+	// Lipgloss styles each line on its own and replaces tabs.
+	if strings.ContainsAny(s, "\n\r\t") {
+		return st.Style.Render(s)
+	}
+
+	return st.before + s + st.after
+}
+
+func (st style) bold() style { return newStyle(st.Bold(true)) }
+
+// link returns the style for a text that opens url.
+func (st style) link(url string) style { return newStyle(st.Hyperlink(url)) }
+
+func fg(c string) style { return newStyle(lipgloss.NewStyle().Foreground(lipgloss.Color(c))) }
+
+func on(c string) style { return newStyle(fg(ground).Background(lipgloss.Color(c)).Bold(true)) }
 
 var (
 	// FewColors gives the colors for terminals without 24-bit color, where the
@@ -62,7 +92,7 @@ var (
 
 	// The style of each role that a piece of the screen has.
 	sText   = fg(text)
-	sStrong = fg(text).Bold(true)
+	sStrong = fg(text).bold()
 	sFaint  = fg(gray1)
 	sLink   = fg(cyan)
 	sError  = fg(red)
@@ -70,23 +100,23 @@ var (
 	sFocus = fg(blue)  // the frame of the panel that takes the keys
 	sIdle  = fg(gray1) // the other frames
 
-	sTitle = fg(blue).Bold(true)   // the name of a panel, and the current section
-	sScope = fg(purple).Bold(true) // what a panel holds
-	sKey   = fg(yellow).Bold(true) // a key to press
-	sValue = fg(green).Bold(true)  // the facts in the header
-	sSort  = fg(orange).Bold(true) // the arrow of the sorted column
+	sTitle = fg(blue).bold()   // the name of a panel, and the current section
+	sScope = fg(purple).bold() // what a panel holds
+	sKey   = fg(yellow).bold() // a key to press
+	sValue = fg(green).bold()  // the facts in the header
+	sSort  = fg(orange).bold() // the arrow of the sorted column
 
 	sRow    = fg(blue)
 	sCursor = on(blue)
 	sBar    = fg(green)
-	sPast   = fg(gray2)            // the bar of a finished role
-	sGhost  = fg(gray3)            // the rest of a completion
-	sDone   = sKey                 // the part of a text that you have read
-	sMatch  = on(yellow)           // a match of a search
-	sCrumb  = on(green)            // a breadcrumb
-	sHere   = on(yellow)           // the breadcrumb of this screen
-	sFilter = on(blue)             // a filter in a title
-	sNumber = fg(orange)           // a number in YAML
-	sField  = fg(red)              // a field name in describe and YAML
-	sPrompt = fg(green).Bold(true) // the sign that opens a bar
+	sPast   = fg(gray2)        // the bar of a finished role
+	sGhost  = fg(gray3)        // the rest of a completion
+	sDone   = sKey             // the part of a text that you have read
+	sMatch  = on(yellow)       // a match of a search
+	sCrumb  = on(green)        // a breadcrumb
+	sHere   = on(yellow)       // the breadcrumb of this screen
+	sFilter = on(blue)         // a filter in a title
+	sNumber = fg(orange)       // a number in YAML
+	sField  = fg(red)          // a field name in describe and YAML
+	sPrompt = fg(green).bold() // the sign that opens a bar
 )

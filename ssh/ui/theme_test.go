@@ -59,3 +59,20 @@ func TestColorProfile(t *testing.T) {
 	assert.Contains(t, m.View().Content, full)
 	assert.NotContains(t, m.View().Content, few)
 }
+
+// Styles must render as Lipgloss does, also for the texts that they hand over.
+func TestStyleRender(t *testing.T) {
+	t.Parallel()
+
+	for name, st := range map[string]style{
+		"color": sText, "bold": sStrong, "background": sCursor, "link": sLink.link("https://example.com/x"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			for _, s := range []string{"", " ", "x", "a b", "日本", "one\ntwo", "a\tb", "a\r\nb"} {
+				assert.Equal(t, st.Style.Render(s), st.Render(s), "%q", s)
+			}
+		})
+	}
+}

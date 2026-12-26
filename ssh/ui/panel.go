@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -19,12 +18,12 @@ type row struct {
 // gauge is a bar in a row that shows a number or a time. It keeps its color
 // under the cursor.
 type gauge struct {
-	st   lipgloss.Style
+	st   style
 	x, w int
 }
 
 // put writes s at column x. Text that is already past x moves s to the right.
-func (r *row) put(x int, st lipgloss.Style, s string) {
+func (r *row) put(x int, st style, s string) {
 	gap := blanks(x - r.x)
 	r.plain.WriteString(gap + s)
 	r.styled.WriteString(gap + st.Render(s))
@@ -33,14 +32,14 @@ func (r *row) put(x int, st lipgloss.Style, s string) {
 }
 
 // gauge draws a gauge of n columns at column x.
-func (r *row) gauge(x int, st lipgloss.Style, n int) {
+func (r *row) gauge(x int, st style, n int) {
 	r.put(x, st, strings.Repeat(block, n))
 
 	r.gauges = append(r.gauges, gauge{x: r.x - n, w: n, st: st})
 }
 
 // right writes s so that it ends in column x.
-func (r *row) right(x int, st lipgloss.Style, s string) { r.put(x+1-width(s), st, s) }
+func (r *row) right(x int, st style, s string) { r.put(x+1-width(s), st, s) }
 
 // render fills the row to w columns. The cursor covers all of it but the gauges.
 func (r *row) render(w int, cursor bool) string {

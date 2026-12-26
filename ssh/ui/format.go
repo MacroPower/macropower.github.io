@@ -5,7 +5,6 @@ import (
 	"strings"
 	"time"
 
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -112,7 +111,7 @@ func wrapParts(parts []string, w int) []string {
 	return out
 }
 
-func styled(st lipgloss.Style, lines []string) []string {
+func styled(st style, lines []string) []string {
 	out := make([]string, len(lines))
 	for i, l := range lines {
 		out[i] = st.Render(l)

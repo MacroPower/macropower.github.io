@@ -4,8 +4,6 @@ import (
 	"math"
 	"strconv"
 	"time"
-
-	"charm.land/lipgloss/v2"
 )
 
 // columns lays out the rows of a [panel] that is w columns wide inside its
@@ -34,7 +32,7 @@ const postRest = 20
 
 func postColumns(now time.Time) columns {
 	return func(_ []*resource, w int) (*row, func(*resource) *row) {
-		draw := func(st lipgloss.Style, name, read, age string) *row {
+		draw := func(st style, name, read, age string) *row {
 			r := &row{}
 			r.put(1, st, cut(name, w-postRest))
 			r.right(w-12, st, read)
@@ -86,7 +84,7 @@ func starColumns(rows []*resource, w int) (*row, func(*resource) *row) {
 	}
 }
 
-func roleStyle(r *resource) lipgloss.Style {
+func roleStyle(r *resource) style {
 	if r.done() {
 		return sText
 	}
@@ -106,7 +104,7 @@ func roleColumns(rows []*resource, w int) (*row, func(*resource) *row) {
 		name = min(name, w-2)
 	}
 
-	draw := func(st lipgloss.Style, label, status string) *row {
+	draw := func(st style, label, status string) *row {
 		r := &row{}
 		r.put(1, st, cut(label, name))
 
@@ -204,7 +202,7 @@ func urlColumns(rows []*resource, w int) (*row, func(*resource) *row) {
 	name := nameWidth(rows)
 	room := w - 2 - name
 
-	draw := func(first, second lipgloss.Style, label, url string) *row {
+	draw := func(first, second style, label, url string) *row {
 		r := &row{}
 		r.put(1, first, cut(label, name-1))
 

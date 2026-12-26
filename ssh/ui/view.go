@@ -186,7 +186,7 @@ func (m *model) header() []string {
 
 		value := sValue
 		if facts[i][0] == "Email:" {
-			value = value.Hyperlink(mailto + s.Email)
+			value = value.link(mailto + s.Email)
 		}
 
 		r.put(factsAt+10, value, cut(facts[i][1], viewsAt-factsAt-11))
@@ -353,7 +353,7 @@ func (m *model) crumbsWidth(limit int) int {
 // crumbWidth counts the columns of a breadcrumb and of the space before it.
 func crumbWidth(s screen, limit int) int { return min(width(s.crumb()), limit) + 5 }
 
-func (m *model) flashStyle() lipgloss.Style {
+func (m *model) flashStyle() style {
 	if m.flashBad {
 		return sError
 	}
