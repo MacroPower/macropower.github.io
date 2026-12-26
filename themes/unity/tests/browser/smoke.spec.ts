@@ -411,6 +411,18 @@ test("a code block with a line number table draws one box with one copy button",
   expect(Math.abs((heights[0] ?? 0) - (heights[1] ?? 0))).toBeLessThan(1);
 });
 
+test("the copy button copies each line of code without a blank line between", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open(page, "/posts/2024/02/welcome-to-the-desktop/");
+  // Hugo lays out each highlighted line as a flex box that also holds the
+  // line's newline, and innerText counts both.
+  const block = page.locator(".up-codeblock").filter({ has: page.locator(".line + .line") }).first();
+  const lines = await block.locator("pre").last().locator(".line").allTextContents();
+  await block.locator(".up-code-copy").click();
+  await expect(block.locator(".up-code-copy")).toHaveClass(/is-copied/);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(lines.join(""));
+});
+
 test("forced colors keep a menu opaque and fill the Studio's pressed buttons", async ({ page }) => {
   await page.emulateMedia({ forcedColors: "active" });
   await open(page, "/about/");

@@ -160,7 +160,7 @@ interface SortState {
       btn.textContent = t("js_blog_copy");
       btn.addEventListener("click", () => {
         const code = pre.querySelector("code") ?? pre;
-        const text = code.innerText.replace(/ /g, " ");
+        const text = code.textContent.replace(/ /g, " ");
         const done = (ok: boolean): void => {
           btn.textContent = ok ? t("js_blog_copied") : t("js_blog_copy_failed");
           btn.classList.toggle("is-copied", ok);
