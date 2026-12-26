@@ -45,10 +45,12 @@ tasks:
       - go test -race ./...
 
   lint-ssh:
-    desc: Lint the SSH site with golangci-lint (flags after --, such as -- --fix)
+    desc: Lint the SSH site with golangci-lint (flags after --, such as -- --fix, which skips govet to keep field comments)
     dir: ssh
     cmds:
-      - golangci-lint run {{.CLI_ARGS}} ./...
+      # The fix of govet for fieldalignment reorders the fields of a struct
+      # and deletes their comments.
+      - golangci-lint run {{.CLI_ARGS}} {{if contains "--fix" .CLI_ARGS}}--disable govet{{end}} ./...
 
   ssh-deploy-secrets:
     desc: Create the Cloudflare token that deploys the SSH site and store it in GitHub (--force replaces it)
