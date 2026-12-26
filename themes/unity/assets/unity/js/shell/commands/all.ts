@@ -9,7 +9,7 @@ import { cat, cd, ls, open, pwd } from "./fs";
 import {
   clear, date, echo, help, history, links, neofetch, social, uptime, whoami,
 } from "./meta";
-import { exit, solitaire, sudo } from "./eggs";
+import { exit, solitaire, ssh, sudo } from "./eggs";
 import {
   cut, fls, grep, head, nl, rev, seq, sort, tac, tail, tee, tr, tru, uniq, wc,
 } from "./text";
@@ -39,7 +39,7 @@ export const ALL_COMMANDS: readonly Command[] = [
   notifySend,
   tru, fls,
   colon, test, testBracket, printf,
-  sudo, solitaire, exit,
+  sudo, ssh, solitaire, exit,
 ];
 
 export function registerAll(shell: Shell): void {

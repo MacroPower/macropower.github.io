@@ -563,3 +563,28 @@ describe("open", () => {
     expect(assign).not.toHaveBeenCalled();
   });
 });
+
+describe("ssh", () => {
+  it("fails like ssh without a network and points at the visitor's own terminal", () => {
+    const r = makeShell().run("ssh tui.example.com");
+    expect(r.status).toBe(255);
+    expect(r.stdout).toBe("");
+    expect(r.stderr).toContain("ssh: connect to host tui.example.com port 22: Network is unreachable\n");
+    expect(r.stderr).toContain("your own terminal");
+  });
+
+  it("finds the host and the port among the options", () => {
+    const sh = makeShell();
+    for (const args of ["-p 2222 me@box", "-vp2222 box uptime", "-i key -p 2222 -t box"]) {
+      expect(sh.run(`ssh ${args}`).stderr, args).toContain("connect to host box port 2222:");
+    }
+  });
+
+  it("prints its usage without a host", () => {
+    for (const line of ["ssh", "ssh -v", "ssh -p 22"]) {
+      const r = makeShell().run(line);
+      expect(r.stderr, line).toMatch(/^usage: ssh /);
+      expect(r.status, line).toBe(255);
+    }
+  });
+});

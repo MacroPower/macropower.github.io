@@ -28,6 +28,7 @@ The theme has no release yet. This section lists the changes after commit `5e05c
 - Tab, Shift+Tab, Home, and End in the top panel's menus. Tab and Shift+Tab close a menu and move on from its button, and Home and End jump to the first and last row.
 - The working directory in the home terminal's window title, such as `user@host: ~/posts` after `cd posts`.
 - `params.terminal.motd`, a login message that the home terminal prints under its banner and holds in `/etc/motd`.
+- An `ssh` command in the home terminal, which tells visitors to run it in a terminal of their own.
 - Darker accent highlights behind white text when a visitor's system asks for more contrast, so the text contrasts 4.5:1 or more.
 - Mirrored chrome for right-to-left languages. The top panel, its menus, and every window mirror, and the Left and Right keys follow the reading direction. Titles, tags, and other names from your site take the direction of their first letter, and shell lines stay left to right.
 - Dark windows for visitors whose system prefers a dark color scheme. Every window and dialog turns dark, toolbars and buttons included, and the desktop around them keeps its colors. The `scheme` indicator, a sun button in the top panel, flips the windows between light and dark, and the browser remembers the choice in `localStorage`. Set `params.desktop.darkMode` to `false` to keep the light windows and remove the button.
