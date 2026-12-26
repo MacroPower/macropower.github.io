@@ -132,6 +132,24 @@ func (l lateConn) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// pipe connects a client to s without a network.
+func pipe(t *testing.T, s *Server) *gossh.Client {
+	t.Helper()
+
+	near, far := net.Pipe()
+
+	go s.ssh.HandleConn(far)
+
+	conn, chans, reqs, err := gossh.NewClientConn(
+		newLateConn(t, near),
+		"",
+		&gossh.ClientConfig{HostKeyCallback: gossh.InsecureIgnoreHostKey()},
+	)
+	require.NoError(t, err)
+
+	return gossh.NewClient(conn, chans, reqs)
+}
+
 // A command can end before the client has passed its output on.
 func TestConnectionAfterACommand(t *testing.T) {
 	t.Parallel()
@@ -155,18 +173,7 @@ func TestConnectionAfterACommand(t *testing.T) {
 				s := New(key, nil, WithCommands(func(string, int, colorprofile.Profile) ([]byte, bool) {
 					return []byte("output"), true
 				}))
-				near, far := net.Pipe()
-
-				go s.ssh.HandleConn(far)
-
-				conn, chans, reqs, err := gossh.NewClientConn(
-					newLateConn(t, near),
-					"",
-					&gossh.ClientConfig{HostKeyCallback: gossh.InsecureIgnoreHostKey()},
-				)
-				require.NoError(t, err)
-
-				client := gossh.NewClient(conn, chans, reqs)
+				client := pipe(t, s)
 
 				sess, err := client.NewSession()
 				require.NoError(t, err)
@@ -186,6 +193,108 @@ func TestConnectionAfterACommand(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A new session can arrive before the server has finished an earlier one.
+func TestSessionWaitsForASlot(t *testing.T) {
+	t.Parallel()
+
+	key, err := HostKey(filepath.Join(t.TempDir(), "host"))
+	require.NoError(t, err)
+
+	// Fill connects a client that has every session open that it can have.
+	fill := func(t *testing.T) (*gossh.Client, []*gossh.Session) {
+		t.Helper()
+
+		client := pipe(t, New(key, nil))
+		t.Cleanup(func() { _ = client.Close() })
+
+		var open []*gossh.Session
+
+		for range maxChannels {
+			sess, err := client.NewSession()
+			require.NoError(t, err)
+
+			open = append(open, sess)
+		}
+
+		return client, open
+	}
+
+	type result struct {
+		sess *gossh.Session
+		err  error
+	}
+
+	// Open starts one more session, and sends the result when the server
+	// answers.
+	open := func(client *gossh.Client) <-chan result {
+		answer := make(chan result, 1)
+
+		go func() {
+			sess, err := client.NewSession()
+			answer <- result{sess, err}
+		}()
+
+		synctest.Wait()
+
+		return answer
+	}
+
+	refused := func(t *testing.T, r result) {
+		t.Helper()
+
+		var refusal *gossh.OpenChannelError
+
+		require.ErrorAs(t, r.err, &refusal)
+		assert.Equal(t, gossh.ResourceShortage, refusal.Reason)
+	}
+
+	t.Run("slot becomes free", func(t *testing.T) {
+		t.Parallel()
+
+		synctest.Test(t, func(t *testing.T) {
+			client, sessions := fill(t)
+
+			// A session that waited does not count as one that waits.
+			for range 3 * maxChannels {
+				answer := open(client)
+				require.Empty(t, answer, "the server did not wait")
+				require.NoError(t, sessions[0].Close())
+
+				next := <-answer
+				require.NoError(t, next.err)
+
+				sessions = append(sessions[1:], next.sess)
+			}
+		})
+	})
+	t.Run("no slot becomes free", func(t *testing.T) {
+		t.Parallel()
+
+		synctest.Test(t, func(t *testing.T) {
+			client, _ := fill(t)
+			begin := time.Now()
+
+			refused(t, <-open(client))
+			assert.Equal(t, channelWait, time.Since(begin))
+		})
+	})
+	t.Run("too many wait", func(t *testing.T) {
+		t.Parallel()
+
+		synctest.Test(t, func(t *testing.T) {
+			client, _ := fill(t)
+			begin := time.Now()
+
+			for range maxChannels {
+				require.Empty(t, open(client))
+			}
+
+			refused(t, <-open(client))
+			assert.Zero(t, time.Since(begin))
+		})
+	})
 }
 
 // quitter is an app that quits on q.

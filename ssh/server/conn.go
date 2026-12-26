@@ -19,6 +19,11 @@ const (
 	// MaxChannels is how many sessions one connection can have open.
 	maxChannels = 2
 
+	// ChannelWait is how long a new session waits for one of the maxChannels
+	// slots of its connection. A client can open its next session before the
+	// server finishes the work of one that ended.
+	channelWait = time.Second
+
 	// MaxEnv and maxEnvSize limit the environment variables of a session,
 	// which the ssh package keeps in memory.
 	maxEnv     = 32
@@ -119,18 +124,56 @@ func (c countedConn) Close() error {
 
 // connState is what the server knows about a connection.
 type connState struct {
-	conn    net.Conn
-	opened  time.Time
-	drained time.Time   // see [connState.drain], guarded by mu
-	unused  *time.Timer // closes the connection, and runs while sessions is 0
-	trip    *roundTrip  // nil before the app starts, guarded by mu
-	client  string      // see [clientOf]
+	conn     net.Conn
+	opened   time.Time
+	drained  time.Time     // see [connState.drain], guarded by mu
+	unused   *time.Timer   // closes the connection, and runs while sessions is 0
+	trip     *roundTrip    // nil before the app starts, guarded by mu
+	channels chan struct{} // holds one value for each open session
+	client   string        // see [clientOf]
 
 	mu       sync.Mutex
 	sessions int // sessions that run, guarded by mu
 
-	channels atomic.Int32
+	waiting atomic.Int32 // sessions that wait to send to channels
 }
+
+func newConnState(conn net.Conn, client string, unused *time.Timer) *connState {
+	return &connState{
+		conn:     conn,
+		opened:   time.Now(),
+		unused:   unused,
+		client:   client,
+		channels: make(chan struct{}, maxChannels),
+	}
+}
+
+// acquire takes the slot of an open session. It waits up to channelWait for one,
+// and reports false when none is free. The caller must release the slot.
+func (c *connState) acquire() bool {
+	select {
+	case c.channels <- struct{}{}:
+		return true
+	default:
+	}
+
+	// Each session that waits uses memory, so refuse the others without a wait.
+	defer c.waiting.Add(-1)
+
+	if c.waiting.Add(1) > maxChannels {
+		return false
+	}
+
+	select {
+	case c.channels <- struct{}{}:
+		return true
+	case <-time.After(channelWait):
+		return false
+	}
+}
+
+// release frees the slot of a session after both sides closed it.
+func (c *connState) release() { <-c.channels }
 
 // begin counts a session that starts.
 func (c *connState) begin() {
@@ -202,7 +245,7 @@ func (s *Server) connect(ctx ssh.Context, conn net.Conn) net.Conn {
 
 		_ = conn.Close()
 	})
-	ctx.SetValue(connStateKey{}, &connState{conn: conn, client: client, opened: time.Now(), unused: unused})
+	ctx.SetValue(connStateKey{}, newConnState(conn, client, unused))
 
 	return countedConn{Conn: conn, closed: sync.OnceFunc(func() {
 		unused.Stop()
@@ -224,12 +267,12 @@ func config(ctx ssh.Context) *gossh.ServerConfig {
 // server accepts.
 func openSession(srv *ssh.Server, conn *gossh.ServerConn, ch gossh.NewChannel, ctx ssh.Context) {
 	state := stateOf(ctx)
-	defer state.channels.Add(-1)
-
-	if state.channels.Add(1) > maxChannels {
+	if !state.acquire() {
 		_ = ch.Reject(gossh.ResourceShortage, "too many sessions on this connection")
 		return
 	}
+
+	defer state.release()
 
 	ssh.DefaultSessionHandler(srv, conn, filteredChannel{ch}, ctx)
 }
