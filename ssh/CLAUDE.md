@@ -9,7 +9,9 @@ Terminal version of the site, built with Bubble Tea and Wish. `README.md` covers
 
 All visitors share one container with 1 vCPU and 256 MiB of memory, which `worker/src/container.ts` sets. CPU time is the scarce resource, and drawing uses most of it.
 
-- Bubble Tea calls `View` after every event, and `View` draws the whole screen. One key costs 1 to 2 ms of CPU time on a fast machine, mostly in `lipgloss.Style.Render` and in measuring text widths.
+- Bubble Tea calls `View` after every event, and `View` draws the whole screen. One key costs about 1 ms of CPU time on a fast machine, mostly in the renderer of Bubble Tea.
+- Draw with the `style` type of `ui/theme.go`, not with `lipgloss.Style`, because Lipgloss computes its escape codes again for every text. Measure text with `width` in `ui/format.go`, not with `ansi.StringWidth`, which is much slower for ASCII.
+- The first render of a long post costs 10 to 20 ms. Sessions share the rendered articles through `library` in `ui/library.go`, so never change a `page`.
 - `server/pace.go` limits each session to 30 draws a second. Without it, a held key or a trackpad queues draws, and the screen keeps scrolling for seconds after the release. The app still gets every event.
 - `Update` runs for every event without a limit, so keep it cheap. Render posts and other long text only when the width changes, as `reader.resize` does.
 - `View` can run up to 33 ms after `Update`, and not once per event. Do not count on a draw between two events.
