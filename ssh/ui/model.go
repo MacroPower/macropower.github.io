@@ -299,6 +299,8 @@ func (m *model) copyURL(u string) tea.Cmd {
 // open shows one of the [views], with only home behind it.
 func (m *model) open(view string) tea.Cmd { return m.openFiltered(view, "") }
 
+// openFiltered shows one of the [views] or the events, with only home behind
+// it. The filter applies to its rows.
 func (m *model) openFiltered(view, filter string) tea.Cmd {
 	m.stack = m.stack[:1]
 	if view == views[0] {

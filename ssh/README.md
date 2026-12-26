@@ -62,6 +62,7 @@ The server reads the files of the Hugo site once, when it starts. Restart it to 
 | Projects               | `data/projects.yaml`, from `task populate-projects` |
 | Sponsors               | `data/sponsors.yaml`, from `task populate-sponsors` |
 | CV                     | `data/cv.yaml`, from `task populate-cv`             |
+| Events                 | The dates of the posts, the projects, and the CV    |
 
 The app shows the posts that a production Hugo build publishes, so it leaves out drafts and posts whose date has not come. After that date, the website needs a build and this server needs a restart to show the post.
 

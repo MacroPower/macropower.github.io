@@ -460,8 +460,11 @@ func (t *table) hints() []hint {
 		hint{show: "/", what: "Filter", rank: 2},
 		hint{show: "esc", what: "Back", rank: 3},
 		hint{show: ":", what: "Command", rank: 4},
-		hint{show: "shift-n", key: "N", what: "Sort name", rank: 11},
 	)
+	if slices.ContainsFunc(t.cols, func(c column) bool { return c.title == "NAME" }) {
+		hs = append(hs, hint{show: "shift-n", key: "N", what: "Sort name", rank: 11})
+	}
+
 	if slices.ContainsFunc(t.cols, func(c column) bool { return c.age }) {
 		hs = append(hs, hint{show: "shift-a", key: "A", what: "Sort age", rank: 12})
 	}

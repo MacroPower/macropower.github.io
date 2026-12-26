@@ -18,6 +18,7 @@ const (
 // views are the screens behind the number keys, from 0.
 var views = [...]string{"home", "posts", "projects", "cv", "links", "sponsors"}
 
+// newTable returns the table of an entry of [views], or the events.
 func newTable(view string, s *content.Site, now time.Time) *table {
 	switch view {
 	case "posts":
@@ -28,6 +29,8 @@ func newTable(view string, s *content.Site, now time.Time) *table {
 		return cvTable(s, now)
 	case "links":
 		return linksTable(s)
+	case "events":
+		return eventsTable(s, now)
 	default:
 		return sponsorsTable(s)
 	}
@@ -161,7 +164,12 @@ func aliasesTable() *table {
 	}
 
 	for _, c := range commands {
-		t.add(nil, word(c.names[0]), word("<"+c.key+">"), word(strings.Join(c.names[1:], ", ")), word(c.what))
+		key := ""
+		if c.key != "" {
+			key = "<" + c.key + ">"
+		}
+
+		t.add(nil, word(c.names[0]), word(key), word(strings.Join(c.names[1:], ", ")), word(c.what))
 	}
 
 	return t

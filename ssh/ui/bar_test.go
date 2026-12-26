@@ -24,6 +24,9 @@ func TestComplete(t *testing.T) {
 		"q":    {"quit", "quit"},
 		"CV":   {"cv", "cv"},
 		"ho":   {"home", "home"},
+		"e":    {"events", "events"},
+		"ev":   {"events", "events"},
+		"em":   {"email", "links"},
 		"a":    {"aliases", "aliases"},
 		"Q":    {"quit", "quit"},
 		"q!":   {"q!", "quit"},
@@ -102,6 +105,8 @@ func TestCommands(t *testing.T) {
 		" links ":        {want: []string{"home", "links"}},
 		"SP":             {want: []string{"home", "sponsors"}},
 		"resume":         {want: []string{"home", "cv"}},
+		"events":         {want: []string{"home", "events"}},
+		"ev promoted":    {want: []string{"home", "events"}, filter: "promoted"},
 		"home":           {want: []string{"home"}},
 		"help":           {want: []string{"home", "cv", "help"}},
 		"aliases":        {want: []string{"home", "cv", "aliases"}},
@@ -208,6 +213,9 @@ func TestAliases(t *testing.T) {
 			assert.Contains(t, text, n)
 		}
 	}
+
+	assert.Regexp(t, `│ sponsors +<5> +sp, sponsor +GitHub sponsors`, text)
+	assert.Regexp(t, `│ events +ev, event, timeline +Timeline of the site`, text, "events has no key")
 
 	press(m, "ctrl+a")
 	assert.Equal(t, []string{"home", "posts"}, crumbs(m), "ctrl-a leaves the list")

@@ -16,18 +16,19 @@ const maxInput = 80
 
 // command is a name that the command bar accepts.
 type command struct {
-	key   string
+	key   string // the key that also runs it, or "" when it has none
 	what  string
 	names []string // the others are aliases of the first
 }
 
-var commands = [...]command{
+var commands = []command{
 	{names: []string{"home"}, key: "0", what: "The dashboard"},
 	{names: []string{"posts", "po", "post", "blog"}, key: "1", what: "Blog posts"},
 	{names: []string{"projects", "proj", "pj", "project", "repos"}, key: "2", what: "GitHub projects"},
 	{names: []string{"cv", "roles", "ro", "role", "resume", "about"}, key: "3", what: "Roles and education"},
 	{names: []string{"links", "li", "link", "socials", "email"}, key: "4", what: "Email and profiles"},
 	{names: []string{"sponsors", "sp", "sponsor"}, key: "5", what: "GitHub sponsors"},
+	{names: []string{"events", "ev", "event", "timeline"}, what: "Timeline of the site"},
 	{names: []string{"aliases", "alias"}, key: "ctrl-a", what: "This list of commands"},
 	{names: []string{"help", "h"}, key: "?", what: "The keys"},
 	{names: []string{"quit", "q", "q!", "exit"}, key: "q", what: "End the session"},
