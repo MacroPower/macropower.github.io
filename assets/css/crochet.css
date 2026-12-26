@@ -49,6 +49,7 @@
   background:var(--up-content-raised);
   border:1px solid var(--up-btn-border);border-radius:3px;
 }
+.cro-yarn{flex-shrink:0}
 /* The model stays in view beside a long list of problems. */
 .cro-stage{
   position:sticky;top:0;
@@ -95,6 +96,9 @@
 @media (max-width:820px){
   .cro-tool{grid-template:none/minmax(0,1fr)}
   .cro-model{grid-row:auto;border-inline-end:0;border-bottom:1px solid var(--up-content-line)}
+  /* The zoom buttons move to a second row before the names of the pieces
+     lose their width. */
+  .cro-model .cro-bar{flex-wrap:wrap}
   .cro-stage{position:static;height:46vh}
   .cro-text{flex:none;height:46vh;font-size:16px}
   .cro-select{font-size:16px}

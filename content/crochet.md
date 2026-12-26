@@ -56,7 +56,12 @@ Round 1 starts in one of two ways:
 
 ### Model
 
-The page draws one piece of the pattern in 3D. The menu beside **Model** picks the piece.
+The page draws one piece of the pattern in 3D. The first menu beside **Model** picks the piece, and the second menu picks the yarn.
+
+- Worsted is a smooth yarn with twisted strands.
+- Chenille is a thick, fuzzy yarn, like the plush yarn of many toys. Its fibers hide part of the stitches. A piece of about 4,000 stitches or more shows the thick strands without the fibers.
+
+A thicker yarn does not change the proportions of the piece. You can change the view in these ways:
 
 - Drag the model to turn it, or select it and press the arrow keys. On a phone, drag sideways, because a drag up or down scrolls the page.
 - The plus and minus buttons zoom, and so do the `+` and `-` keys and a pinch. The scroll wheel zooms after you click the model.
@@ -68,4 +73,4 @@ The model spreads the stitches of a round evenly. Increases on one side of a rou
 
 ### Links
 
-The page keeps the pattern in its address, after the `#`. The browser does not send that part to a server. **Copy link** copies the whole address.
+The page keeps the pattern and the yarn in its address, after the `#`. The browser does not send that part to a server. **Copy link** copies the whole address.

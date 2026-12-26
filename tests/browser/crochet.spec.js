@@ -163,7 +163,8 @@ test("a damaged link and markup in a pattern do no harm", async ({ page }) => {
   await expect(page.locator("[data-crochet] img")).toHaveCount(0);
 });
 
-/** Counts the pixels of the model by their color. Another page decodes the
+/** Counts the pixels of the model by their color, and the rows where the
+ *  left outline of the model turns back. Another page decodes the
  *  screenshot, because the policy of the crochet page blocks data URLs.
  *  @param {import("@playwright/test").Page} page */
 async function modelPixels(page) {
@@ -179,7 +180,9 @@ async function modelPixels(page) {
     const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
     context.drawImage(image, 0, 0);
     const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-    const found = { red: 0, blue: 0, left: 0, right: 0 };
+    const found = { red: 0, blue: 0, left: 0, right: 0, turns: 0 };
+    /** @type {number[]} */
+    const outline = [];
     for (let i = 0; i < data.length; i += 4) {
       const [r = 0, , b = 0] = data.subarray(i, i + 3);
       const x = (i / 4) % canvas.width;
@@ -191,7 +194,11 @@ async function modelPixels(page) {
       else found.blue++;
       if (x < canvas.width / 2) found.left++;
       else found.right++;
+      outline[y] ??= x;
     }
+    const edge = outline.filter((x) => x !== undefined);
+    const steps = edge.slice(1).map((x, i) => x - (edge[i] ?? x));
+    found.turns = steps.filter((step, i) => step * (steps[i - 1] ?? 0) < 0).length;
     return found;
   }, png.toString("base64"));
   await reader.close();
@@ -216,6 +223,67 @@ test("the page draws the chosen piece in its colors", async ({ page }) => {
   // An edit to the other piece does not change the choice.
   await page.getByLabel("Pattern").fill(`${TWO_COLORS}piece Last\n1: 6 sc in mc`);
   await expect(piece).toHaveValue("Cone");
+});
+
+test("the yarn changes the model, and the link keeps it", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto(address());
+  const yarn = page.getByLabel("Yarn", { exact: true });
+  await expect(yarn.locator("option")).toHaveText(["Worsted", "Chenille"]);
+  await expect(yarn).toHaveValue("worsted");
+  await page.getByLabel("Pattern").fill("piece Ball @#e01010\n1: 6 sc in mc\n2: inc x6");
+  await expect.poll(async () => (await modelPixels(page)).red).toBeGreaterThan(1000);
+  const canvas = page.locator("[data-crochet-canvas]");
+  // The focus moves first, so that only the yarn changes the picture.
+  await yarn.focus();
+  const worsted = await canvas.screenshot();
+  await yarn.selectOption("chenille");
+  await expect.poll(async () => worsted.equals(await canvas.screenshot())).toBe(false);
+  await expect(page).toHaveURL(/#p=[\w-]+&yarn=chenille$/);
+  await page.getByRole("button", { name: "Copy link" }).click();
+  await expect(page.getByText("Link copied")).toBeVisible();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+
+  const other = await context.newPage();
+  await other.goto(link);
+  await expect(other.getByLabel("Yarn", { exact: true })).toHaveValue("chenille");
+  await expect(other.getByLabel("Pattern")).toHaveValue(/^piece Ball/);
+  // An edit keeps the yarn.
+  await other.getByLabel("Pattern").fill("piece Cone\n1: 6 sc in mc");
+  await expect(other).not.toHaveURL(link);
+  await expect(other).toHaveURL(/&yarn=chenille$/);
+
+  await yarn.selectOption("worsted");
+  await expect(page).toHaveURL(/#p=[\w-]+$/);
+  await expect.poll(async () => worsted.equals(await canvas.screenshot())).toBe(true);
+});
+
+test("a large piece looks fuzzy in chenille from a distance", async ({ page }) => {
+  // The piece has more than 500 stitches, so it does not get the finest mesh.
+  const rounds = Array.from({ length: 7 }, (_, i) => `${i + 2}: ${i ? `(${i} sc, inc) x6` : "inc x6"}`);
+  const link = await patternToHash(["piece Dome @#e01010", "1: 6 sc in mc", ...rounds, "9-16: sc around"].join("\n"));
+  await page.goto(`${address()}${link}`);
+  await expect(page.getByRole("application", { name: "600 stitches" })).toBeVisible();
+  await expect.poll(async () => (await modelPixels(page)).red).toBeGreaterThan(1000);
+  const { turns } = await modelPixels(page);
+  await page.getByLabel("Yarn", { exact: true }).selectOption("chenille");
+  await expect.poll(async () => (await modelPixels(page)).turns).toBeGreaterThan(turns + 15);
+});
+
+test("the example keeps its yarn, and Back returns to worsted", async ({ page }) => {
+  await page.goto(address());
+  const yarn = page.getByLabel("Yarn", { exact: true });
+  const link = await patternToHash("piece One\n1: 6 sc in mc", "chenille");
+  await page.evaluate((hash) => { location.href = hash; }, link);
+  await expect(yarn).toHaveValue("chenille");
+  await page.goBack();
+  await expect(yarn).toHaveValue("worsted");
+  await yarn.selectOption("chenille");
+  await expect(page).toHaveURL(/&yarn=chenille$/);
+  const example = page.url();
+  await page.evaluate(() => { location.hash = "up-main"; });
+  await expect(page).toHaveURL(example);
+  await expect(page.getByLabel("Pattern")).toHaveValue(/^\/\/ A toadstool/);
 });
 
 /** Types text after the first place in the pattern that holds the mark, one
@@ -414,11 +482,36 @@ test.describe("on a phone", () => {
   });
 });
 
+test.describe("on a small phone", () => {
+  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+
+  test("the menus show the whole names of the piece and the yarn", async ({ page }) => {
+    await page.goto(address());
+    await page.getByLabel("Pattern").fill("piece RightArm\n1: 6 sc in mc");
+    for (const name of ["Piece", "Yarn"]) {
+      const menu = page.getByLabel(name, { exact: true });
+      await expect(menu).toBeVisible();
+      const widths = await menu.evaluate((el) => {
+        const free = /** @type {HTMLElement} */ (el.cloneNode(true));
+        free.style.position = "absolute";
+        el.after(free);
+        const natural = free.getBoundingClientRect().width;
+        free.remove();
+        return { shown: el.getBoundingClientRect().width, natural };
+      });
+      expect(widths.shown).toBeCloseTo(widths.natural, 0);
+    }
+    const bar = page.locator(".cro-model .cro-bar");
+    expect(await bar.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  });
+});
+
 test("a pattern without a round has a hint in place of the model", async ({ page }) => {
   await page.goto(address());
   await page.getByLabel("Pattern").fill("piece Ball");
   await expect(page.getByText("The model appears after the first round of a piece.")).toBeVisible();
   await expect(page.getByRole("application")).toBeHidden();
+  await expect(page.locator("[data-crochet-yarn]")).toBeHidden();
   await expect(page.getByRole("button", { name: "Zoom in" })).toBeHidden();
 });
 
@@ -428,6 +521,7 @@ test("the page checks a pattern without WebGL", async ({ page }) => {
   });
   await page.goto(address());
   await expect(page.getByText("This browser cannot draw the model")).toBeVisible();
+  await expect(page.locator("[data-crochet-yarn]")).toBeHidden();
   await expect(page.locator("[data-crochet-summary]")).toContainText("Every round fits.");
 });
 

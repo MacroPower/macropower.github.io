@@ -1,9 +1,13 @@
 // The share link. The fragment of the URL holds the whole pattern as
-// `#p=<raw DEFLATE in unpadded base64url>`, so no server ever sees it. The
-// link can come from a stranger, so reading one never inflates more than a
-// pattern can hold.
+// `#p=<raw DEFLATE in unpadded base64url>`, so no server ever sees it. A
+// yarn other than the default follows as `&yarn=<name>`. The link can come
+// from a stranger, so reading one never inflates more than a pattern can
+// hold.
 
 import { MAX_TEXT } from "./notation.js";
+import { DEFAULT_YARN, isYarn } from "./yarn.js";
+
+/** @typedef {import("./yarn.js").YarnName} YarnName */
 
 /** The longest compressed pattern that a link holds, in characters. */
 export const MAX_LINK = 16_000;
@@ -15,17 +19,18 @@ export class LinkError extends Error {}
 
 /**
  * @param {string} text
+ * @param {YarnName} [yarn]
  * @returns {Promise<string>} The fragment, with its #.
  * @throws {LinkError} The pattern is too long for a link.
  */
-export async function patternToHash(text) {
+export async function patternToHash(text, yarn = DEFAULT_YARN) {
   if (text.length > MAX_TEXT) throw new LinkError("The pattern is too long for a link.");
   const bytes = await transform(new TextEncoder().encode(text), new CompressionStream("deflate-raw"), Infinity);
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   const payload = btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
   if (payload.length > MAX_LINK) throw new LinkError("The pattern is too long for a link.");
-  return `#p=${payload}`;
+  return `#p=${payload}${yarn === DEFAULT_YARN ? "" : `&yarn=${yarn}`}`;
 }
 
 /**
@@ -48,6 +53,16 @@ export async function hashToPattern(hash) {
   }
   if (text.length > MAX_TEXT) throw new LinkError("The link is damaged.");
   return text;
+}
+
+/**
+ * @param {string} hash The fragment of a URL, with or without its #.
+ * @returns {YarnName} The default for a link that does not name a yarn of
+ *   the page.
+ */
+export function hashToYarn(hash) {
+  const name = new URLSearchParams(hash.replace(/^#/, "")).get("yarn");
+  return isYarn(name) ? name : DEFAULT_YARN;
 }
 
 /**

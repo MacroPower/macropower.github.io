@@ -4,13 +4,15 @@
 // HTML. The page writes that text only as text, as form values, and as the
 // label of the canvas. viewer.js draws one piece of the pattern in 3D.
 
-import { hashToPattern, LinkError, patternToHash } from "./link.js";
+import { hashToPattern, hashToYarn, LinkError, patternToHash } from "./link.js";
 import { parsePattern } from "./notation.js";
 import { createViewer, ZOOM_STEP } from "./viewer.js";
+import { DEFAULT_YARN, isYarn, YARNS } from "./yarn.js";
 
 /**
  * @typedef {import("./notation.js").Pattern} Pattern
  * @typedef {import("./notation.js").Piece} Piece
+ * @typedef {import("./yarn.js").YarnName} YarnName
  */
 
 /** The most problems that the page lists. */
@@ -32,13 +34,14 @@ function start(root) {
   const pieces = find("[data-crochet-pieces]");
   const canvas = /** @type {HTMLCanvasElement} */ (find("[data-crochet-canvas]"));
   const choice = /** @type {HTMLSelectElement} */ (find("[data-crochet-piece]"));
+  const yarns = /** @type {HTMLSelectElement} */ (find("[data-crochet-yarn]"));
   const note = find("[data-crochet-note]");
   const views = /** @type {NodeListOf<HTMLButtonElement>} */ (root.querySelectorAll("[data-crochet-view]"));
   const example = text.defaultValue;
   const viewer = createViewer(canvas);
   /** @type {Piece[]} */
   let shown = [];
-  // The piece on the canvas as JSON without its line numbers, so that an
+  // The yarn and the piece on the canvas as JSON without line numbers, so that an
   // edit to another part of the pattern does not build the model again.
   let drawn = "";
   // The entry that the visitor picked, or null for the first one. An edit
@@ -55,10 +58,7 @@ function start(root) {
 
   text.addEventListener("input", () => {
     show();
-    share.textContent = "";
-    turn++;
-    clearTimeout(timer);
-    timer = setTimeout(() => void updateLink(), LINK_DELAY);
+    queueLink();
   });
   copy.addEventListener("click", () => void copyLink());
   problems.addEventListener("click", (event) => {
@@ -69,6 +69,12 @@ function start(root) {
     const piece = shown[choice.selectedIndex];
     if (piece) picked = { name: choice.value, copy: piece.copy, line: piece.line };
     showModel();
+  });
+  yarns.replaceChildren(...Object.entries(YARNS).map(([name, { label }]) => new Option(label, name)));
+  yarns.value = DEFAULT_YARN;
+  yarns.addEventListener("change", () => {
+    showModel();
+    queueLink();
   });
   for (const button of views) {
     button.addEventListener("click", () => {
@@ -90,7 +96,13 @@ function start(root) {
     return el;
   }
 
-  /** Shows the pattern of the URL. */
+  /** The chosen yarn.
+   *  @returns {YarnName} */
+  function yarn() {
+    return isYarn(yarns.value) ? yarns.value : DEFAULT_YARN;
+  }
+
+  /** Shows the pattern of the URL in its yarn. */
   async function load() {
     const mine = ++turn;
     clearTimeout(timer);
@@ -100,6 +112,7 @@ function start(root) {
       if (!location.hash) {
         // Back can return from a shared pattern to the page without one.
         text.value = example;
+        yarns.value = DEFAULT_YARN;
         picked = null;
         share.textContent = "";
         show();
@@ -108,10 +121,11 @@ function start(root) {
       if (pattern === null) {
         // Another fragment, such as the one of the skip link, replaced the
         // pattern in the URL.
-        if (text.value !== example) await updateLink();
+        if (text.value !== example || yarn() !== DEFAULT_YARN) await updateLink();
         return;
       }
       text.value = pattern;
+      yarns.value = hashToYarn(location.hash);
       picked = null;
       share.textContent = "";
       show();
@@ -121,14 +135,22 @@ function start(root) {
     }
   }
 
-  /** Writes the pattern to the URL.
+  /** Writes a change of the visitor to the URL after a short wait. */
+  function queueLink() {
+    share.textContent = "";
+    turn++;
+    clearTimeout(timer);
+    timer = setTimeout(() => void updateLink(), LINK_DELAY);
+  }
+
+  /** Writes the pattern and the yarn to the URL.
    *  @returns {Promise<boolean>} Whether the URL holds the pattern. */
   async function updateLink() {
     const mine = ++turn;
     clearTimeout(timer);
     timer = undefined;
     try {
-      const hash = await patternToHash(text.value);
+      const hash = await patternToHash(text.value, yarn());
       if (mine !== turn) return false;
       if (hash !== location.hash) history.replaceState(history.state, "", hash);
       return true;
@@ -230,13 +252,14 @@ function start(root) {
   function showModel() {
     const piece = shown[choice.selectedIndex] ?? null;
     if (viewer) {
-      const next = JSON.stringify(piece, (key, value) => key === "line" ? undefined : value);
-      if (next !== drawn) viewer.show(piece);
+      const next = JSON.stringify([yarn(), piece], (key, value) => key === "line" ? undefined : value);
+      if (next !== drawn) viewer.show(piece, yarn());
       drawn = next;
     }
     const visible = viewer !== null && piece !== null;
     canvas.hidden = !visible;
     choice.hidden = !visible;
+    yarns.hidden = !visible;
     for (const button of views) button.hidden = !visible;
     note.hidden = visible;
     if (piece && visible) {

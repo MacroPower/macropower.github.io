@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { hashToPattern, LinkError, MAX_LINK, patternToHash } from "./link.js";
+import { hashToPattern, hashToYarn, LinkError, MAX_LINK, patternToHash } from "./link.js";
 import { MAX_TEXT } from "./notation.js";
 
 const example = readFileSync(new URL("example.txt", import.meta.url), "utf8");
@@ -24,6 +24,19 @@ describe("share links", () => {
     expect((await patternToHash(example)).length).toBeLessThan(example.length * 0.7);
   });
 
+  it("keep the yarn beside the pattern", async () => {
+    const hash = await patternToHash(example, "chenille");
+    expect(hash).toMatch(/^#p=[\w-]+&yarn=chenille$/);
+    expect(await hashToPattern(hash)).toBe(example);
+    expect(hashToYarn(hash)).toBe("chenille");
+  });
+
+  it("do not name the default yarn", async () => {
+    const hash = await patternToHash(example, "worsted");
+    expect(hash).toBe(await patternToHash(example));
+    expect(hashToYarn(hash)).toBe("worsted");
+  });
+
   it("do not match another fragment", async () => {
     expect(await hashToPattern("")).toBeNull();
     expect(await hashToPattern("#up-main")).toBeNull();
@@ -36,6 +49,10 @@ describe("share links", () => {
 });
 
 describe("hostile links", () => {
+  it.each(["", "silk", "constructor", "<b>"])("fall back to worsted for the yarn %j", (name) => {
+    expect(hashToYarn(`#p=AAAA&yarn=${encodeURIComponent(name)}`)).toBe("worsted");
+  });
+
   it.each([["no data", "#p="], ["other characters", "#p=a%20b"], ["bytes that are not DEFLATE", "#p=____"], ["one lone character", "#p=A"], ["too much data", `#p=${"A".repeat(MAX_LINK + 1)}`]])(
     "refuse %s", async (_, hash) => {
       await expect(hashToPattern(hash)).rejects.toThrow(LinkError);

@@ -4,12 +4,19 @@
 
 import {
   BufferAttribute, BufferGeometry, Color, DataTexture, DirectionalLight, DoubleSide, HemisphereLight,
-  InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, PerspectiveCamera,
-  RepeatWrapping, RGBAFormat, Scene, Vector2, WebGLRenderer,
+  InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshLambertMaterial,
+  MeshStandardMaterial, PerspectiveCamera, RepeatWrapping, RGBAFormat, Scene, Vector2, WebGLRenderer,
 } from "three";
 import { shapePiece } from "./geometry.js";
+import { PILE_CUT, pileMap, plyMap, stitchMesh, TEXTURE_SIZE, YARNS } from "./yarn.js";
 
-/** @typedef {import("./notation.js").Piece} Piece */
+/**
+ * @typedef {import("three").Material} Material
+ * @typedef {import("./notation.js").Piece} Piece
+ * @typedef {import("./yarn.js").Detail} Detail
+ * @typedef {import("./yarn.js").Yarn} Yarn
+ * @typedef {import("./yarn.js").YarnName} YarnName
+ */
 
 /** The view of the camera around the middle of the piece. Yaw and pitch
  *  are in radians, and zoom 1 fits the whole piece. */
@@ -22,22 +29,14 @@ const MAX_ZOOM = 8;
 const KEY_TURN = Math.PI / 18;
 /** How much one button or key press zooms. */
 export const ZOOM_STEP = 1.25;
-/** How finely to draw the yarn. Each piece takes the first row whose limit
- *  holds its stitches.
- *  @type {readonly { limit: number, sides: number, steps: number }[]} */
-const DETAIL = [
-  { limit: 500, sides: 12, steps: 20 },
-  { limit: 4_000, sides: 8, steps: 10 },
-  { limit: Infinity, sides: 4, steps: 4 },
-];
 /** How much light reaches the fabric in the gaps between the stitches. */
 const SHADE = 0.42;
 const FIELD_OF_VIEW = 28;
 
 /**
  * @typedef {object} Viewer
- * @property {(piece: Piece | null) => void} show Draws the piece and keeps
- *   the view, or clears the canvas.
+ * @property {(piece: Piece | null, yarn: YarnName) => void} show Draws the
+ *   piece in the yarn and keeps the view, or clears the canvas.
  * @property {(factor: number) => void} zoomBy
  * @property {() => void} reset Returns to the first view.
  */
@@ -62,9 +61,11 @@ export function createViewer(canvas) {
   rim.position.set(0.9, 0.2, -0.3);
   camera.add(key, key.target, rim, rim.target);
 
-  const yarn = new MeshStandardMaterial({ roughness: 0.95, normalMap: plyTexture(), normalScale: new Vector2(0.9, 0.9), vertexColors: true });
   const fabric = new MeshStandardMaterial({ roughness: 1, vertexColors: true, side: DoubleSide });
-  /** @type {Map<number, BufferGeometry>} */
+  /** The materials of each yarn that the page showed.
+   *  @type {Map<YarnName, Material[]>} */
+  const materials = new Map();
+  /** @type {Map<Detail, BufferGeometry>} */
   const meshes = new Map();
 
   /** @type {{ stitches: InstancedMesh, skin: Mesh, center: readonly number[], radius: number } | null} */
@@ -76,7 +77,7 @@ export function createViewer(canvas) {
   canvas.addEventListener("webglcontextrestored", draw);
   listen();
   return {
-    show(piece) {
+    show(piece, yarn) {
       if (model) {
         scene.remove(model.stitches, model.skin);
         model.stitches.dispose();
@@ -84,7 +85,7 @@ export function createViewer(canvas) {
         model = null;
       }
       if (piece) {
-        model = build(piece);
+        model = build(piece, yarn);
         scene.add(model.stitches, model.skin);
       }
       draw();
@@ -96,14 +97,18 @@ export function createViewer(canvas) {
     },
   };
 
-  /** @param {Piece} piece */
-  function build(piece) {
+  /** @param {Piece} piece @param {YarnName} name */
+  function build(piece, name) {
+    /** @type {Yarn} */
+    const yarn = YARNS[name];
     const shape = shapePiece(piece);
     const count = shape.colors.length;
-    const { limit = 0, sides = 4, steps = 4 } = DETAIL.find((row) => count <= row.limit) ?? {};
-    const mesh = meshes.get(limit) ?? stitchGeometry(sides, steps);
-    meshes.set(limit, mesh);
-    const stitches = new InstancedMesh(mesh, yarn, count);
+    const detail = /** @type {Detail} */ (yarn.detail.find((row) => count <= row.limit));
+    const mesh = meshes.get(detail) ?? stitchGeometry(yarn, detail);
+    meshes.set(detail, mesh);
+    const material = materials.get(name) ?? yarnMaterials(yarn);
+    materials.set(name, material);
+    const stitches = new InstancedMesh(mesh, material, count);
     stitches.instanceMatrix.array.set(shape.stitches);
     // The whole piece is in view or none of it, so skip the bounds check.
     stitches.frustumCulled = false;
@@ -129,7 +134,7 @@ export function createViewer(canvas) {
     geometry.setAttribute("color", new BufferAttribute(shade, 3));
     const skin = new Mesh(geometry, fabric);
     skin.frustumCulled = false;
-    return { stitches, skin, center: shape.center, radius: shape.radius };
+    return { stitches, skin, center: shape.center, radius: shape.radius + yarn.pile };
   }
 
   /** Paints the next frame. Several calls before it paint once. */
@@ -244,100 +249,45 @@ function clamp(value, min, max) {
 }
 
 /**
- * Models one stitch. On the right side, two strands of yarn rise from the
- * same stitch below and lean apart into a V. On the wrong side, a strand
- * lies across the stitch. The mesh fills the unit square that the matrices
- * of a Shape place.
- * @param {number} sides The corners around a strand.
- * @param {number} steps The segments along a strand.
- * @returns {BufferGeometry}
+ * @param {Yarn} yarn
+ * @returns {Material[]} The material of the strands, and then the one of
+ *   their pile.
  */
-function stitchGeometry(sides, steps) {
-  /** @type {number[]} */
-  const positions = [];
-  /** @type {number[]} */
-  const normals = [];
-  /** @type {number[]} */
-  const uvs = [];
-  /** @type {number[]} */
-  const colors = [];
-  /** @type {number[]} */
-  const indices = [];
-  /** @param {number} hand @returns {(t: number) => [number, number, number]} */
-  const leg = (hand) => (t) => [
-    hand * (0.06 + 0.22 * Math.sin((Math.PI / 2) * t)),
-    -0.16 + 1.38 * t,
-    0.05 + 0.13 * Math.sin(Math.PI * t),
-  ];
-  /** @type {(t: number) => [number, number, number]} */
-  const bar = (t) => [0.62 - 1.24 * t, 0.5, -0.16 - 0.14 * Math.sin(Math.PI * t)];
-  for (const [strand, twist, thick] of /** @type {const} */ ([[leg(-1), -1, 0.26], [leg(1), 1, 0.26], [bar, 1, 0.34]])) {
-    const start = positions.length / 3;
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      const [x, y, z] = strand(t);
-      const [ax, ay, az] = strand(Math.max(0, t - 0.05));
-      const [bx, by, bz] = strand(Math.min(1, t + 0.05));
-      const length = Math.hypot(bx - ax, by - ay, bz - az);
-      const [dx, dy, dz] = [(bx - ax) / length, (by - ay) / length, (bz - az) / length];
-      // Two directions across the strand.
-      const flat = Math.hypot(dx, dy);
-      const [ux, uy, uz] = [dy / flat, -dx / flat, 0];
-      const [vx, vy, vz] = [uy * dz - uz * dy, uz * dx - ux * dz, ux * dy - uy * dx];
-      // The strand narrows to a point at both ends, which closes its mesh.
-      const bulge = Math.max(0, Math.sin(Math.PI * t)) ** 0.4;
-      const radius = thick * bulge;
-      for (let s = 0; s <= sides; s++) {
-        const cos = Math.cos((2 * Math.PI * s) / sides);
-        const sin = Math.sin((2 * Math.PI * s) / sides);
-        const n = [ux * cos + vx * sin, uy * cos + vy * sin, uz * cos + vz * sin];
-        positions.push(x + radius * (n[0] ?? 0), y + radius * (n[1] ?? 0), z + radius * (n[2] ?? 0));
-        normals.push(...n);
-        uvs.push(s / sides, twist * t);
-        // The yarn darkens where it dips behind its neighbors.
-        const light = 0.5 + 0.5 * bulge;
-        colors.push(light, light, light);
-      }
-    }
-    for (let i = 0; i < steps; i++) {
-      for (let s = 0; s < sides; s++) {
-        const a = start + i * (sides + 1) + s;
-        const b = a + sides + 1;
-        indices.push(a, b, a + 1, a + 1, b, b + 1);
-      }
-    }
+function yarnMaterials({ plies, pile }) {
+  // Pile scatters the light, so a strand that has it does not shine.
+  const strands = pile
+    ? new MeshLambertMaterial({ vertexColors: true })
+    : new MeshStandardMaterial({ roughness: 0.95, vertexColors: true });
+  if (plies) {
+    strands.normalMap = repeating(plyMap(plies));
+    strands.normalScale = new Vector2(0.9, 0.9);
   }
+  if (!pile) return [strands];
+  const heights = repeating(pileMap());
+  // Mipmaps average the heights of the fibers, so from a distance no pixel
+  // passes the test of the outer layers and the pile looks smooth.
+  heights.minFilter = LinearFilter;
+  heights.generateMipmaps = false;
+  return [strands, new MeshLambertMaterial({ vertexColors: true, alphaMap: heights, alphaTest: PILE_CUT })];
+}
+
+/** @param {Yarn} yarn @param {Detail} detail @returns {BufferGeometry} */
+function stitchGeometry(yarn, detail) {
+  const { positions, normals, uvs, colors, indices, strands } = stitchMesh(yarn, detail);
   const geometry = new BufferGeometry();
-  geometry.setAttribute("position", new BufferAttribute(Float32Array.from(positions), 3));
-  geometry.setAttribute("normal", new BufferAttribute(Float32Array.from(normals), 3));
-  geometry.setAttribute("uv", new BufferAttribute(Float32Array.from(uvs), 2));
-  geometry.setAttribute("color", new BufferAttribute(Float32Array.from(colors), 3));
+  geometry.setAttribute("position", new BufferAttribute(positions, 3));
+  geometry.setAttribute("normal", new BufferAttribute(normals, 3));
+  geometry.setAttribute("uv", new BufferAttribute(uvs, 2));
+  geometry.setAttribute("color", new BufferAttribute(colors, 4));
   geometry.setIndex(indices);
+  geometry.addGroup(0, strands, 0);
+  if (indices.length > strands) geometry.addGroup(strands, indices.length - strands, 1);
   return geometry;
 }
 
-/** Draws the grooves between the twisted plies of the yarn as a normal map.
- *  @returns {DataTexture} */
-function plyTexture() {
-  const size = 256;
-  const plies = 3;
-  // The part of a ply where its groove turns back up. A sharp groove shows
-  // the pixels of the texture up close.
-  const groove = 0.12;
-  const data = new Uint8Array(4 * size * size);
-  for (let row = 0; row < size; row++) {
-    for (let column = 0; column < size; column++) {
-      const phase = plies * (column / size) + 2 * (row / size);
-      // Each ply is round, so its slope runs from 1 to -1.
-      const at = phase - Math.floor(phase);
-      const slope = at < groove ? (2 * at) / groove - 1 : 1 - (2 * (at - groove)) / (1 - groove);
-      const across = -0.7 * slope;
-      const along = -0.45 * slope;
-      const up = 1 / Math.hypot(across, along, 1);
-      data.set([128 + 127 * across * up, 128 + 127 * along * up, 128 + 127 * up, 255], 4 * (row * size + column));
-    }
-  }
-  const texture = new DataTexture(data, size, size, RGBAFormat);
+/** @param {Uint8Array<ArrayBuffer>} data @returns {DataTexture} */
+function repeating(data) {
+  const texture = new DataTexture(data, TEXTURE_SIZE, TEXTURE_SIZE, RGBAFormat);
   texture.wrapS = RepeatWrapping;
   texture.wrapT = RepeatWrapping;
   texture.magFilter = LinearFilter;

@@ -14,6 +14,7 @@
     [data-crochet-share]      status line of the link
     [data-crochet-canvas]     the canvas (focusable) that shows the model
     [data-crochet-piece]      the select that names the piece to show
+    [data-crochet-yarn]       the select that names the yarn of the model
     [data-crochet-view]       buttons that change the view: in, out, reset
     [data-crochet-note]       what stands in for the model when the page
                               cannot draw one
@@ -34,6 +35,7 @@
       <div class="cro-bar">
         <h2 class="cro-heading cro-label" id="cro-model">Model</h2>
         <select class="cro-select" aria-label="Piece" data-crochet-piece hidden></select>
+        <select class="cro-select cro-yarn" aria-label="Yarn" data-crochet-yarn hidden></select>
         <span class="cro-views">
           <button type="button" class="cro-btn cro-icon" data-crochet-view="out" aria-label="Zoom out" title="Zoom out" hidden>{{ partial "unity/icon.html" "glyphs/minus" }}</button>
           <button type="button" class="cro-btn cro-icon" data-crochet-view="in" aria-label="Zoom in" title="Zoom in" hidden>{{ partial "unity/icon.html" "glyphs/plus" }}</button>
