@@ -12,6 +12,10 @@ export default defineConfig({
           environment: "node",
           dir: import.meta.dirname,
           include: ["assets/js/**/*.test.js"],
+          // The tests at the size limits of a crochet pattern compute for
+          // most of a second on an idle machine. The default of 5 seconds
+          // fails them when other work uses the CPUs.
+          testTimeout: 60_000,
         },
       },
     ],
