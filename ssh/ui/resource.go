@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/MacroPower/macropower.github.io/ssh/content"
+	"github.com/MacroPower/macropower.github.io/ssh/markdown"
 )
 
 const none = "<none>"
@@ -14,23 +16,21 @@ const none = "<none>"
 // resource is one thing on the site: a post, a project, a CV entry, a link, or
 // a sponsor. Tables, panels, describe, and YAML all show resources.
 type resource struct {
-	kind  string // Post
-	name  string // nix-everything
-	title string
-	sub   []string // short facts below the title
-	about string   // a paragraph
-	notes []string // paragraphs
-	url   string
-
-	// For a CV entry, its heading on the CV page, a short title, and its
-	// dates. A role without an end is the current one.
-	section    string
-	label      string
-	start, end time.Time
-
-	post    *content.Post
-	project *content.Project
-	fields  []field
+	start    time.Time
+	end      time.Time
+	sections func() []markdown.Heading
+	project  *content.Project
+	post     *content.Post
+	url      string
+	kind     string
+	section  string
+	label    string
+	about    string
+	title    string
+	name     string
+	notes    []string
+	sub      []string
+	fields   []field
 }
 
 // field is one entry of a resource. Describe and YAML both render from it.
@@ -95,7 +95,8 @@ func minutes(p *content.Post) string { return fmt.Sprintf("%d min", p.Minutes())
 func postResource(p *content.Post, now time.Time) *resource {
 	return &resource{
 		kind: "Post", name: p.Slug, title: p.Title, about: p.Description, url: p.URL, post: p,
-		sub: []string{p.Date.Format("2 January 2006"), minutes(p) + " read", strings.Join(p.Categories, ", ")},
+		sections: sync.OnceValue(func() []markdown.Heading { return markdown.Outline(p.Body) }),
+		sub:      []string{p.Date.Format("2 January 2006"), minutes(p) + " read", strings.Join(p.Categories, ", ")},
 		fields: []field{
 			{label: "Title", path: "spec.title", str: p.Title},
 			{label: "Series", path: "metadata.labels.series", str: p.Series},

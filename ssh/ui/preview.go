@@ -60,7 +60,7 @@ func preview(r *resource, w, h int) []string {
 	case r.post != nil:
 		head = "SECTIONS"
 
-		for _, x := range markdown.Outline(r.post.Body) {
+		for _, x := range r.sections() {
 			items = append(items, []string{sText.Render(indented(x))})
 		}
 

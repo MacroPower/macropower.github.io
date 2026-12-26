@@ -15,6 +15,7 @@ func BenchmarkKey(b *testing.B) {
 
 	screens := map[string][]string{
 		"home":     nil,
+		"posts":    {"1"},
 		"projects": {"2"},
 		"post":     shortPost,
 		"help":     {"?"},
