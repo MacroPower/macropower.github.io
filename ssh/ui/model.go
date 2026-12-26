@@ -71,6 +71,7 @@ type model struct {
 	flashID  int
 	flashBad bool
 	tmux     bool // whether the terminal is tmux
+	progress bool // whether the terminal gets a progress bar
 	profile  colorprofile.Profile
 }
 
@@ -119,8 +120,9 @@ func (m *model) setProfile(p colorprofile.Profile) { m.profile, m.reduce = p, re
 // PostsRead returns how many different posts the visitor opened to read.
 func (m *model) PostsRead() int { return len(m.read) }
 
-// Init implements [tea.Model].
-func (m *model) Init() tea.Cmd { return nil }
+// Init implements [tea.Model]. It asks for the name of the terminal, which
+// decides whether the terminal gets a progress bar.
+func (m *model) Init() tea.Cmd { return tea.RequestTerminalVersion }
 
 // Update implements [tea.Model].
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -131,9 +133,15 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) handle(msg tea.Msg) tea.Cmd {
-	// The time arrives only once, so the app also takes it while a clip plays.
-	if trip, ok := msg.(visitor.RoundTrip); ok {
-		m.facts = headerFacts(m.site, m.visitor, trip)
+	// These arrive only once, so the app also takes them while a clip plays.
+	switch msg := msg.(type) {
+	case visitor.RoundTrip:
+		m.facts = headerFacts(m.site, m.visitor, msg)
+
+		return nil
+
+	case tea.TerminalVersionMsg:
+		m.progress = readsProgress(msg.Name)
 
 		return nil
 	}

@@ -18,6 +18,10 @@ ssh -p 2222 127.0.0.1
 
 Press `?` in the app for its keys, and `q` to quit. After you quit, a line in your terminal shows the length of your visit, the number of posts that you opened, and the command to come back.
 
+The app reports how far you are in a post or the CV as terminal progress. Depending on the terminal, the progress shows in the window, the tab, or the taskbar. The app asks the terminal for its name and version, and reports progress only to the versions that [ui/progress.go](ui/progress.go) lists. Windows Terminal supports progress but does not answer the question, so it shows none. GNOME Terminal supports progress but ignores the form of the code that the app sends, so it shows none.
+
+Some terminals, such as Ghostty and iTerm2, hide the progress after 15 seconds without a change. It returns when you scroll.
+
 `task ssh` and `task test-ssh` run the server and its checks from the root of the repository.
 
 ## Flags

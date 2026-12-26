@@ -466,13 +466,21 @@ func (r *reader) seen() float64 {
 	return float64(min(n, r.top+r.rows)) / float64(n)
 }
 
+// progress is how much of a text to read the visitor has seen, from 0 to 1. It
+// is 0 when the whole text fits, and on every other kind of reader.
+func (r *reader) progress() float64 {
+	if r.kind != readKind || len(r.page.lines) <= r.rows {
+		return 0
+	}
+
+	return r.seen()
+}
+
 func (r *reader) draw(m *model, y int) []string {
 	f := frame{title: &r.title, note: r.note(), w: r.w, h: r.h, focused: m.bar == nil}
 	f.title.filter = r.filter
 
-	if r.kind == readKind && len(r.page.lines) > r.rows {
-		f.read = r.seen()
-	}
+	f.read = r.progress()
 
 	var lines []string
 

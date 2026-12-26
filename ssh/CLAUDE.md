@@ -15,6 +15,12 @@ go run ./scripts/clip -start 43.64s -length 17s video.mp4 > /tmp/encore.bin && m
 
 One play sends several megabytes, and Cloudflare Spectrum bills for traffic, so all visitors together share the limit in `newEncores`.
 
+## Terminal progress
+
+`ui/progress.go` sets the progress bar of the terminal from the position in a post or the CV. The escape code is OSC 9;4, and some terminals show a desktop notification for every OSC 9. So the app sends it only to the terminals and versions in `progressTerminals`. SSH clients do not send `TERM_PROGRAM`, so the app finds the name and the version with an XTVERSION query at its start. Before you add a terminal, check that it answers that query. Bubble Tea ends the code with BEL, so check also that the terminal accepts an OSC 9;4 with that end.
+
+Some terminals hide the progress when no update arrives for some time, which is 15 seconds in Ghostty and iTerm2. Bubble Tea sends the value only when it changes, so the progress disappears when the visitor does not scroll. The app does not send the value again, because that needs a tick in every open session.
+
 ## Version string
 
 `ssh -v` prints the version string of the server, which holds a hidden hint about a command of the app. `version` in `server/server.go` sets it. When you rename the command that the string names, change the string too.
