@@ -1,8 +1,8 @@
-// The parser of the crochet notation. content/crochet.md documents the
-// notation for visitors, so change both together. The module does not
-// touch the DOM, so its tests run in Node. The text can come from the
-// link of a stranger, so the limits below bound the memory and the time
-// that one pattern can take.
+// The parser of the crochet notation. prompt.md teaches the notation to a
+// language model, so change both together. The module does not touch the
+// DOM, so its tests run in Node. The text can come from the link of a
+// stranger, so the limits below bound the memory and the time that one
+// pattern can take.
 
 /** The most characters in a pattern. */
 export const MAX_TEXT = 20_000;

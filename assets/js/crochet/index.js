@@ -30,6 +30,8 @@ if (root) start(root);
 function start(root) {
   const text = /** @type {HTMLTextAreaElement} */ (find("[data-crochet-text]"));
   const copy = /** @type {HTMLButtonElement} */ (find("[data-crochet-copy]"));
+  const teach = /** @type {HTMLButtonElement} */ (find("[data-crochet-teach]"));
+  const prompt = /** @type {HTMLTextAreaElement} */ (find("[data-crochet-prompt]"));
   const share = find("[data-crochet-share]");
   const summary = find("[data-crochet-summary]");
   const problems = find("[data-crochet-problems]");
@@ -66,6 +68,11 @@ function start(root) {
     queueLink();
   });
   copy.addEventListener("click", () => void copyLink());
+  teach.addEventListener("click", () => void copyPrompt());
+  prompt.addEventListener("blur", () => {
+    prompt.hidden = true;
+    share.textContent = "";
+  });
   problems.addEventListener("click", (event) => {
     const button = event.target instanceof Element ? event.target.closest("button") : null;
     if (button) selectLine(Number(button.value));
@@ -89,7 +96,7 @@ function start(root) {
     });
   }
   window.addEventListener("hashchange", () => void load());
-  copy.hidden = false;
+  copy.hidden = teach.hidden = false;
   text.value = example;
   show();
   void load();
@@ -176,6 +183,19 @@ function start(root) {
       share.textContent = "Link copied";
     } catch {
       share.textContent = "The browser blocked the copy. Copy the address of this page instead.";
+    }
+  }
+
+  /** Copies the prompt that teaches the notation to a language model. */
+  async function copyPrompt() {
+    try {
+      await navigator.clipboard.writeText(prompt.value);
+      share.textContent = "Instructions copied";
+    } catch {
+      prompt.hidden = false;
+      prompt.select();
+      prompt.focus();
+      share.textContent = "The browser blocked the copy. Copy the selected text instead.";
     }
   }
 

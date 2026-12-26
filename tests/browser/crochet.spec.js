@@ -59,11 +59,12 @@ test("the page checks its example and leaves the address alone", async ({ page }
   expect(page.url()).toBe(address());
 });
 
-test("the guide scrolls inside the window", async ({ page }) => {
+test("the page scrolls inside the window", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 480 });
   await page.goto(address());
-  const last = page.locator(".cro-guide > :last-child");
+  const last = page.getByRole("region", { name: "Stitch check" }).getByRole("row").last();
   await expect(last).not.toBeInViewport();
-  await page.getByRole("region", { name: "Stitch check" }).hover();
+  await page.locator(".cro-model .cro-bar").hover();
   await page.mouse.wheel(0, 20_000);
   await expect(last).toBeInViewport();
   await expect(page.getByRole("navigation", { name: "Path" })).toBeInViewport();
@@ -123,6 +124,38 @@ test("a refused copy points to the address, which holds the pattern", async ({ p
   await page.getByRole("button", { name: "Copy link" }).click();
   await expect(page.getByText("The browser blocked the copy.")).toBeVisible();
   await expect(page).toHaveURL(/#p=/);
+});
+
+/** The text that the button copies, as the site holds it. */
+const PROMPT = readFileSync(join(site, "assets/js/crochet/prompt.md"), "utf8");
+
+test("the keyboard copies the instructions for a language model", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto(address());
+  const prompt = page.getByLabel("Instructions", { exact: true });
+  await expect(prompt).toBeHidden();
+  await page.getByRole("button", { name: "Copy instructions" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("[data-crochet-share]")).toHaveText("Instructions copied");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(PROMPT);
+  await expect(prompt).toBeHidden();
+  // The copy does not touch the pattern or its link.
+  expect(page.url()).toBe(address());
+});
+
+test("a refused copy shows the instructions until the focus leaves them", async ({ page }) => {
+  await page.goto(address());
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new DOMException("denied", "NotAllowedError"));
+  });
+  await page.getByRole("button", { name: "Copy instructions" }).click();
+  await expect(page.getByText("Copy the selected text instead.")).toBeVisible();
+  const prompt = page.getByLabel("Instructions", { exact: true });
+  await expect(prompt).toBeFocused();
+  expect(await page.evaluate(() => String(getSelection()))).toBe(PROMPT);
+  await page.getByLabel("Pattern").focus();
+  await expect(prompt).toBeHidden();
+  await expect(page.locator("[data-crochet-share]")).toBeEmpty();
 });
 
 test("the page limits the list of problems", async ({ page }) => {
@@ -425,12 +458,16 @@ test("the model turns and zooms by pointer, keyboard, and button", async ({ page
 });
 
 test("the wheel scrolls past the model until a click selects it", async ({ page }) => {
+  // The page does not fit into a short window.
+  await page.setViewportSize({ width: 1280, height: 560 });
   await page.goto(address());
   const canvas = page.getByRole("application");
   const scrolled = () => scrollTop(page);
+  // The hover can scroll the model into view first.
   await canvas.hover();
+  const start = await scrolled();
   await page.mouse.wheel(0, 100);
-  await expect.poll(scrolled).toBe(100);
+  await expect.poll(scrolled).toBe(start + 100);
   await page.getByLabel("Pattern").fill("piece Ball @#e01010\n1: 6 sc in mc\n2: inc x6");
   await canvas.click();
   const size = (await modelPixels(page)).red;
@@ -518,6 +555,16 @@ test.describe("on a phone", () => {
 
 test.describe("on a small phone", () => {
   test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+
+  test("a tap copies the instructions, and the bar has room for the buttons", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.goto(address());
+    await page.getByRole("button", { name: "Copy instructions" }).tap();
+    await expect(page.getByText("Instructions copied")).toBeInViewport();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(PROMPT);
+    const bar = page.locator(".cro-editor .cro-bar");
+    expect(await bar.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  });
 
   test("the menus show the whole names of the piece and the yarn", async ({ page }) => {
     await page.goto(address());

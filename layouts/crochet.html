@@ -1,17 +1,23 @@
 {{- /*
   The crochet page. Select it from a page's front matter with
-  `layout = "crochet"`. The page's content is the guide to the notation
-  that assets/js/crochet/notation.js parses.
+  `layout = "crochet"`. The page does not show its content.
 
   The text area holds the example pattern without JavaScript, too. The
   script reads the example from there, so the example has one source.
   layouts/_partials/extend-head.html links the stylesheet.
 
+  assets/js/crochet/prompt.md teaches the notation to a language model. The
+  page holds it in a hidden text area, because Safari refuses a copy that
+  first waits for a download.
+
   DOM contract read by assets/js/crochet/index.js:
     [data-crochet]            root
     [data-crochet-text]       the text area with the pattern
     [data-crochet-copy]       the button that copies the link
-    [data-crochet-share]      status line of the link
+    [data-crochet-teach]      the button that copies the prompt
+    [data-crochet-prompt]     the hidden text area with the prompt, which
+                              the script shows when the browser blocks the copy
+    [data-crochet-share]      status line of both buttons
     [data-crochet-canvas]     the canvas (focusable) that shows the model
     [data-crochet-piece]      the select that picks the whole toy or a piece
     [data-crochet-yarn]       the select that names the yarn of the model
@@ -52,8 +58,12 @@
       <div class="cro-bar">
         <label class="cro-heading" for="cro-text">Pattern</label>
         <span class="cro-share" role="status" data-crochet-share></span>
+        <button type="button" class="cro-btn" data-crochet-teach title="Copy a prompt that teaches an AI chat to convert a written pattern" hidden>Copy instructions</button>
         <button type="button" class="cro-btn" data-crochet-copy hidden>Copy link</button>
       </div>
+      <textarea class="cro-text" aria-label="Instructions" data-crochet-prompt readonly hidden
+                autocomplete="off" spellcheck="false">
+{{ (resources.Get "js/crochet/prompt.md").Content }}</textarea>
       <textarea class="cro-text" id="cro-text" data-crochet-text wrap="off"
                 autocomplete="off" autocapitalize="off" spellcheck="false">
 {{ (resources.Get "js/crochet/example.txt").Content }}</textarea>
@@ -71,7 +81,6 @@
       </div>
     </section>
   </div>
-  <div class="cro-guide up-page-body">{{ .Content }}</div>
   </div>
 </article>
 {{ end }}
