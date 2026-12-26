@@ -27,7 +27,7 @@ func TestSort(t *testing.T) {
 	m := start(t, 120, 36)
 	press(m, "1", "down")
 
-	posts := m.top().(*table)
+	posts := topAs[*table](t, m)
 	byAge := names(posts)
 	assert.Equal(t, "nix-everything", byAge[0])
 
@@ -47,9 +47,9 @@ func TestSort(t *testing.T) {
 	assert.Equal(t, "nix-everything", names(posts)[0], "numbers start with the largest")
 
 	press(m, "3", "A")
-	assert.Equal(t, "role/lead-software-engineer", names(m.top().(*table))[0])
+	assert.Equal(t, "role/lead-software-engineer", names(topAs[*table](t, m))[0])
 	press(m, "A")
-	assert.True(t, strings.HasPrefix(names(m.top().(*table))[12], "project/"), "rows without a date come last")
+	assert.True(t, strings.HasPrefix(names(topAs[*table](t, m))[12], "project/"), "rows without a date come last")
 }
 
 func TestSortByEveryHeader(t *testing.T) {
@@ -60,7 +60,7 @@ func TestSortByEveryHeader(t *testing.T) {
 			m := start(t, w, 36)
 			press(m, strconv.Itoa(i+1))
 
-			tb := m.top().(*table)
+			tb := topAs[*table](t, m)
 			for col, p := range tb.places(w - 6) {
 				if p.w == 0 {
 					continue
@@ -87,7 +87,7 @@ func TestSortKeyVisitsEachColumn(t *testing.T) {
 	m := start(t, 160, 36)
 	press(m, "3")
 
-	cv := m.top().(*table)
+	cv := topAs[*table](t, m)
 
 	order := func(key string, n int) []string {
 		var out []string
@@ -119,7 +119,7 @@ func TestClearedFilterKeepsTheRow(t *testing.T) {
 	name := m.top().resource().name
 	press(m, "esc")
 	assert.Equal(t, name, m.top().resource().name)
-	assert.Len(t, m.top().(*table).visible(), 18)
+	assert.Len(t, topAs[*table](t, m).visible(), 18)
 	assert.Contains(t, strings.Join(screenLines(m), "\n"), "preview("+name+")")
 }
 
@@ -130,7 +130,7 @@ func TestPreviewLeavesRoomForRows(t *testing.T) {
 	press(m, "2")
 
 	text := strings.Join(screenLines(m), "\n")
-	for _, name := range names(m.top().(*table)) {
+	for _, name := range names(topAs[*table](t, m)) {
 		assert.Contains(t, text, "│ "+name+" ")
 	}
 
@@ -170,7 +170,7 @@ func TestTableShowsItsCursor(t *testing.T) {
 	m := start(t, 60, 20)
 	press(m, "2")
 
-	projects := m.top().(*table)
+	projects := topAs[*table](t, m)
 	for _, k := range []string{"down", "space", "end", "up", "b", "g", "G"} {
 		press(m, k)
 

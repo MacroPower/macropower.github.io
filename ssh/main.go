@@ -34,10 +34,11 @@ func main() {
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	err := run(ctx, os.Args[1:], os.Stderr)
 
-	defer stop()
+	stop()
 
-	switch err := run(ctx, os.Args[1:], os.Stderr); {
+	switch {
 	case errors.Is(err, flag.ErrHelp):
 	case err != nil:
 		fmt.Fprintf(os.Stderr, "ssh: %v\n", err)
@@ -58,8 +59,10 @@ func run(ctx context.Context, args []string, w io.Writer) error {
 	limit := flags.Duration("session-timeout", 4*time.Hour, "end a connection after this long")
 	sessions := flags.Int("max-sessions", 100, "how many sessions can be open at the same time")
 	rate := flags.Int("rate", 30, "how many sessions one address can start in a minute, or 0 for no limits per address")
-	if err := flags.Parse(args); err != nil {
-		return err
+
+	err := flags.Parse(args)
+	if err != nil {
+		return fmt.Errorf("parse flags: %w", err)
 	}
 
 	switch {
@@ -95,15 +98,10 @@ func run(ctx context.Context, args []string, w io.Writer) error {
 		return fmt.Errorf("%w: set -addr to a free address, such as 127.0.0.1:2223", err)
 	}
 
-	log.InfoContext(
-		ctx,
-		"server started",
-		"address",
-		ln.Addr().String(),
-		"posts",
-		len(pages.Posts),
-		"projects",
-		len(pages.Projects),
+	log.InfoContext(ctx, "server started",
+		slog.String("address", ln.Addr().String()),
+		slog.Int("posts", len(pages.Posts)),
+		slog.Int("projects", len(pages.Projects)),
 	)
 
 	return server.New(signer, func() tea.Model { return ui.New(pages) },

@@ -30,6 +30,8 @@ func (c *counter) View() tea.View {
 }
 
 func TestPacedModel(t *testing.T) {
+	t.Parallel()
+
 	key := tea.KeyPressMsg{Code: tea.KeyDown}
 
 	// Send does what Bubble Tea does for an event, and returns the screen.
@@ -43,6 +45,8 @@ func TestPacedModel(t *testing.T) {
 	}
 
 	t.Run("draws a key after a pause at once", func(t *testing.T) {
+		t.Parallel()
+
 		synctest.Test(t, func(t *testing.T) {
 			m, msgs := newPacedModel(&counter{}), make(chan tea.Msg, 10)
 			assert.Equal(t, "0", m.View().Content)
@@ -52,6 +56,8 @@ func TestPacedModel(t *testing.T) {
 	})
 
 	t.Run("skips draws but no keys", func(t *testing.T) {
+		t.Parallel()
+
 		synctest.Test(t, func(t *testing.T) {
 			app := &counter{}
 			m, msgs := newPacedModel(app), make(chan tea.Msg, 10)
@@ -80,6 +86,8 @@ func TestPacedModel(t *testing.T) {
 	})
 
 	t.Run("keeps the limit after a resize", func(t *testing.T) {
+		t.Parallel()
+
 		synctest.Test(t, func(t *testing.T) {
 			app := &counter{}
 			m, msgs := newPacedModel(app), make(chan tea.Msg, 100)
@@ -107,6 +115,8 @@ func TestPacedModel(t *testing.T) {
 	})
 
 	t.Run("draws a new size at once", func(t *testing.T) {
+		t.Parallel()
+
 		synctest.Test(t, func(t *testing.T) {
 			m, msgs := newPacedModel(&counter{}), make(chan tea.Msg, 10)
 			m.View()

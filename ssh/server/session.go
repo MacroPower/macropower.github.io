@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"runtime/debug"
 	"time"
 
@@ -62,27 +63,30 @@ func (s *Server) handle(sess ssh.Session) {
 
 	defer func() {
 		if r := recover(); r != nil {
-			s.log.Error("session panicked", "panic", r, "stack", string(debug.Stack()))
+			s.log.Error("session panicked",
+				slog.Any("panic", r),
+				slog.String("stack", string(debug.Stack())),
+			)
 			refuse(sess, msgBroken)
 		}
 	}()
 
 	if !s.rate.allow(state.client) {
-		s.log.Info("session refused", "reason", "rate limit")
+		s.log.Info("session refused", slog.String("reason", "rate limit"))
 		refuse(sess, msgRate)
 
 		return
 	}
 
 	if sess.RawCommand() != "" {
-		s.log.Info("session refused", "reason", "command")
+		s.log.Info("session refused", slog.String("reason", "command"))
 		refuse(sess, msgCommand)
 
 		return
 	}
 
 	if !hasTerminal {
-		s.log.Info("session refused", "reason", "no terminal")
+		s.log.Info("session refused", slog.String("reason", "no terminal"))
 		refuse(sess, msgTerminal)
 
 		return
@@ -90,7 +94,10 @@ func (s *Server) handle(sess ssh.Session) {
 
 	active, err := s.acquire()
 	if err != nil {
-		s.log.Info("session refused", "reason", err, "active", active)
+		s.log.Info("session refused",
+			slog.Any("reason", err),
+			slog.Int("active", active),
+		)
 
 		if errors.Is(err, errFull) {
 			refuse(sess, msgFull)
@@ -102,33 +109,37 @@ func (s *Server) handle(sess ssh.Session) {
 	}
 	defer s.release()
 
-	log := s.log.With("session", s.lastID.Add(1))
-	log.Info("session started", "active", active, "width", pty.Window.Width, "height", pty.Window.Height)
+	log := s.log.With(slog.Int64("session", s.lastID.Add(1)))
+	log.Info("session started",
+		slog.Int("active", active),
+		slog.Int("width", pty.Window.Width),
+		slog.Int("height", pty.Window.Height),
+	)
 
 	start := time.Now()
 	err = s.run(sess, resize)
-	log = log.With("duration", time.Since(start).Round(time.Millisecond))
+	log = log.With(slog.Duration("duration", time.Since(start).Round(time.Millisecond)))
 
 	// The terminal is back to normal here, so the message remains on it.
 	switch {
 	case err == nil:
-		log.Info("session ended", "reason", "quit")
+		log.Info("session ended", slog.String("reason", "quit"))
 	case errors.Is(err, errStopped):
-		log.Info("session ended", "reason", err)
-		fmt.Fprintln(sess, msgStopping)
+		log.Info("session ended", slog.Any("reason", err))
+		tell(sess, msgStopping)
 
 	case errors.Is(err, errIdle):
-		log.Info("session ended", "reason", err)
-		fmt.Fprintln(sess, msgIdle)
+		log.Info("session ended", slog.Any("reason", err))
+		tell(sess, msgIdle)
 
 	case errors.Is(err, errTimeout):
-		log.Info("session ended", "reason", err)
-		fmt.Fprintln(sess, msgTimeout)
+		log.Info("session ended", slog.Any("reason", err))
+		tell(sess, msgTimeout)
 
 	case errors.Is(err, errClosed), errors.Is(err, context.Canceled):
-		log.Info("session ended", "reason", errClosed)
+		log.Info("session ended", slog.Any("reason", errClosed))
 	default:
-		log.Error("session ended", "reason", err)
+		log.Error("session ended", slog.Any("reason", err))
 		refuse(sess, msgBroken)
 	}
 
@@ -198,15 +209,15 @@ func (s *Server) run(sess ssh.Session, resize chan<- *tea.Program) error {
 	}
 
 	if errors.Is(err, tea.ErrProgramPanic) {
-		return err
+		return fmt.Errorf("run app: %w", err)
 	}
 
 	cause := context.Cause(ctx)
 	if cause != nil {
-		return cause
+		return cause //nolint:wrapcheck // The log shows the cause as the reason.
 	}
 
-	return err
+	return fmt.Errorf("run app: %w", err)
 }
 
 // blockingReader is the input of a program that gets its events from
@@ -230,6 +241,7 @@ func forwardInput(in io.Reader, term string, p *tea.Program, answered chan<- str
 	go func() {
 		defer close(events)
 
+		//nolint:errcheck // An error ends the input, as a close by the client does.
 		_ = uv.NewTerminalReader(in, term).StreamEvents(context.Background(), events)
 	}()
 
@@ -262,7 +274,8 @@ const (
 // session. It asks one more question. Terminals answer in order, so that answer
 // is the last one.
 func discardReplies(ctx context.Context, sess io.Writer, answered <-chan struct{}) {
-	if _, err := io.WriteString(sess, ansi.RequestPrimaryDeviceAttributes); err != nil {
+	_, err := io.WriteString(sess, ansi.RequestPrimaryDeviceAttributes)
+	if err != nil {
 		return
 	}
 
@@ -323,9 +336,14 @@ func clamp(w ssh.Window) tea.WindowSizeMsg {
 	return tea.WindowSizeMsg{Width: min(w.Width, maxWidth), Height: min(w.Height, maxHeight)}
 }
 
+// tell prints one line to the visitor, who might be gone.
+func tell(w io.Writer, msg string) {
+	fmt.Fprintln(w, msg) //nolint:errcheck // A visitor who is gone reads nothing.
+}
+
 // refuse prints one line and ends the session with a nonzero exit status.
 func refuse(sess ssh.Session, msg string) {
-	fmt.Fprintln(sess.Stderr(), msg)
+	tell(sess.Stderr(), msg)
 
 	_ = sess.Exit(1)
 }
@@ -343,5 +361,5 @@ func (a *activityReader) Read(p []byte) (int, error) {
 		a.active()
 	}
 
-	return n, err
+	return n, err //nolint:wrapcheck // Readers compare the error with io.EOF.
 }

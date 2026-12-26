@@ -30,19 +30,17 @@ const (
 
 const bulletMark = "•"
 
-// Two or more spaces separate the columns of a line.
 var (
+	errLine    = errors.New("unexpected line")
+	errMissing = errors.New("missing")
+
+	// Two or more spaces separate the columns of a line.
 	sectionLine   = regexp.MustCompile(`^[A-Z][A-Z &]+$`)
 	companyLine   = regexp.MustCompile(`^(.+?)\s{2,}Location: (.+?)\s{2,}Employed: (.+)$`)
 	roleLine      = regexp.MustCompile(`^(.+), ([^,]+?)\s{2,}Date: (.+) – (.+)$`)
 	educationLine = regexp.MustCompile(`^(.+?) (University .+?)\s{2,}Date: (.+) – (.+)$`)
 	projectLine   = regexp.MustCompile(`^(.+?)\s{2,}GitHub stars: (\d+)\s{2,}(\S+/\S+)$`)
 	columns       = regexp.MustCompile(`\S\s{2,}\S`)
-)
-
-var (
-	errLine    = errors.New("unexpected line")
-	errMissing = errors.New("missing")
 )
 
 func main() {
@@ -67,11 +65,12 @@ func run(in io.Reader, out io.Writer) error {
 	enc := yaml.NewEncoder(out)
 	enc.SetIndent(2)
 
-	if err := enc.Encode(cv); err != nil {
+	err = errors.Join(enc.Encode(cv), enc.Close())
+	if err != nil {
 		return fmt.Errorf("write YAML: %w", err)
 	}
 
-	return enc.Close()
+	return nil
 }
 
 // parser holds the CV read so far.

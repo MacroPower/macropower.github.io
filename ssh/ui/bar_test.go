@@ -171,7 +171,7 @@ func TestFilterBar(t *testing.T) {
 	m := start(t, 120, 36)
 	press(m, "1", "/", "homelab")
 
-	posts := m.top().(*table)
+	posts := topAs[*table](t, m)
 	assert.Len(t, posts.visible(), 3, "the filter applies as you type")
 
 	ls := screenLines(m)

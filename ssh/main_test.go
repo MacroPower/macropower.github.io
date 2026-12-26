@@ -31,7 +31,7 @@ func (b *buffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	return b.b.Write(p)
+	return b.b.Write(p) //nolint:wrapcheck // A pass-through wrapper.
 }
 
 func (b *buffer) String() string {

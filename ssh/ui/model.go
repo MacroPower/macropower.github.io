@@ -118,6 +118,8 @@ func (m *model) handle(msg tea.Msg) tea.Cmd {
 			m.top().wheel(m, msg.X, msg.Y-m.bodyY(), -1)
 		case tea.MouseWheelDown:
 			m.top().wheel(m, msg.X, msg.Y-m.bodyY(), 1)
+		default:
+			// The app does not scroll sideways.
 		}
 
 	case tea.MouseClickMsg:
@@ -394,7 +396,9 @@ func (m *model) reach(open func() screen) {
 // toggle reaches a screen, or leaves it when it is this one.
 func (m *model) toggle(open func() screen) tea.Cmd {
 	here := m.top()
-	if m.reach(open); m.top() == here {
+	m.reach(open)
+
+	if m.top() == here {
 		m.pop()
 	}
 

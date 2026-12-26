@@ -28,13 +28,6 @@ const (
 	gray3 = "#5c6370"
 )
 
-// fewColors gives the colors for terminals without 24-bit color, where the
-// color that Bubble Tea picks loses its hue or takes the hue of another role.
-var fewColors = map[colorprofile.Profile]map[string]int{
-	colorprofile.ANSI256: {red: 168},
-	colorprofile.ANSI:    {blue: 14, green: 10, yellow: 11, orange: 3, purple: 13, red: 9, cyan: 6},
-}
-
 // reducer returns a function that replaces the colors of a drawn screen with
 // those of [fewColors].
 func reducer(p colorprofile.Profile) func(string) string {
@@ -54,8 +47,20 @@ func on(c string) lipgloss.Style {
 	return fg(ground).Background(lipgloss.Color(c)).Bold(true)
 }
 
-// The style of each role that a piece of the screen has.
 var (
+	// FewColors gives the colors for terminals without 24-bit color, where the
+	// color that Bubble Tea picks loses its hue or takes the hue of another role.
+	fewColors = map[colorprofile.Profile]map[string]int{
+		colorprofile.ANSI256: {red: 168},
+		colorprofile.ANSI:    {blue: 14, green: 10, yellow: 11, orange: 3, purple: 13, red: 9, cyan: 6},
+	}
+
+	palette = markdown.Palette{
+		Text: text, Quote: text, Rule: gray1, Heading: red, Subheading: text, Link: cyan, Code: green,
+		Comment: gray3, Keyword: purple, String: green, Number: orange, Func: blue, Tag: red,
+	}
+
+	// The style of each role that a piece of the screen has.
 	sText   = fg(text)
 	sStrong = fg(text).Bold(true)
 	sFaint  = fg(gray1)
@@ -85,8 +90,3 @@ var (
 	sField  = fg(red)              // a field name in describe and YAML
 	sPrompt = fg(green).Bold(true) // the sign that opens a bar
 )
-
-var palette = markdown.Palette{
-	Text: text, Quote: text, Rule: gray1, Heading: red, Subheading: text, Link: cyan, Code: green,
-	Comment: gray3, Keyword: purple, String: green, Number: orange, Func: blue, Tag: red,
-}

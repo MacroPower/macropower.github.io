@@ -532,7 +532,11 @@ func (t *table) draw(m *model, y int) []string {
 
 	for i, p := range ps {
 		if p.w > 0 {
-			m.click(2+p.x, y+1, p.w, 1, func() tea.Cmd { t.sortBy(i); return nil })
+			m.click(2+p.x, y+1, p.w, 1, func() tea.Cmd {
+				t.sortBy(i)
+
+				return nil
+			})
 		}
 	}
 

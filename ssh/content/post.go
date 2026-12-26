@@ -24,17 +24,20 @@ var (
 )
 
 type frontMatter struct {
-	Title       string
-	Description string
-	Slug        string
-	URL         string
-	Draft       bool
-	Date        date
-	PublishDate date
-	ExpiryDate  date
-	Categories  []string
-	Series      []string
-	Build       struct{ Render, List any }
+	Title       string   `toml:"title"`
+	Description string   `toml:"description"`
+	Slug        string   `toml:"slug"`
+	URL         string   `toml:"url"`
+	Draft       bool     `toml:"draft"`
+	Date        date     `toml:"date"`
+	PublishDate date     `toml:"publishDate"`
+	ExpiryDate  date     `toml:"expiryDate"`
+	Categories  []string `toml:"categories"`
+	Series      []string `toml:"series"`
+	Build       struct {
+		Render any `toml:"render"`
+		List   any `toml:"list"`
+	} `toml:"build"`
 }
 
 // listed reports whether the website has a page for the post and links to it.
@@ -63,7 +66,8 @@ func (d *date) UnmarshalTOML(v any) error {
 
 	case string:
 		for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05", time.DateTime, "2006-01-02 15:04", time.DateOnly} {
-			if t, err := time.Parse(layout, v); err == nil {
+			t, err := time.Parse(layout, v)
+			if err == nil {
 				d.Time = t
 				return nil
 			}
@@ -83,7 +87,8 @@ func parsePost(name string, raw []byte, base *url.URL, now time.Time) (Post, boo
 
 	var fm frontMatter
 
-	if err := toml.Unmarshal([]byte(head), &fm); err != nil {
+	err := toml.Unmarshal([]byte(head), &fm)
+	if err != nil {
 		return Post{}, false, fmt.Errorf("front matter: %w", err)
 	}
 
@@ -106,7 +111,7 @@ func parsePost(name string, raw []byte, base *url.URL, now time.Time) (Post, boo
 
 	link := postURL(base, fm.Date.Time, fm.Title)
 	if fm.URL != "" {
-		link = base.JoinPath(fm.URL)
+		link = base.JoinPath(fm.URL) //nolint:gosec // The author of the post sets the URL.
 		if path.Ext(link.Path) == "" {
 			link = link.JoinPath("/")
 		}
@@ -149,8 +154,8 @@ func fileSlug(name string) string {
 }
 
 // splitFrontMatter returns the text between the first two +++ lines and the
-// text after them.
-func splitFrontMatter(s string) (head, body string, ok bool) {
+// text after them. It reports false for a file without those lines.
+func splitFrontMatter(s string) (string, string, bool) {
 	s = strings.ReplaceAll(strings.TrimPrefix(s, "\ufeff"), "\r\n", "\n")
 	first, rest, _ := strings.Cut(s, "\n")
 	if strings.TrimRight(first, " \t") != frontMatterFence {
@@ -172,6 +177,7 @@ func splitFrontMatter(s string) (head, body string, ok bool) {
 
 // postURL returns the URL that Hugo gives a post under [postPermalink].
 func postURL(base *url.URL, d time.Time, title string) *url.URL {
+	//nolint:gosec // PathEscape escapes the title.
 	return base.JoinPath("posts", d.Format("2006"), d.Format("01"), url.PathEscape(urlize(title)), "/")
 }
 
@@ -180,7 +186,9 @@ func postURL(base *url.URL, d time.Time, title string) *url.URL {
 // sign becomes a hyphen.
 func urlize(title string) string {
 	s := sanitizePath(strings.NewReplacer("/", "-", `\`, "-").Replace(title))
-	if u, err := url.QueryUnescape(s); err == nil {
+
+	u, err := url.QueryUnescape(s)
+	if err == nil {
 		s = u
 	}
 

@@ -172,7 +172,7 @@ func TestHomeOpens(t *testing.T) {
 	m := start(t, 120, 36)
 	press(m, "tab", "tab", "down", "enter")
 
-	r := m.top().(*reader)
+	r := topAs[*reader](t, m)
 	assert.Contains(t, r.page.heads[r.section()].Text, "Kubernetes", "the CV opens at the role")
 }
 

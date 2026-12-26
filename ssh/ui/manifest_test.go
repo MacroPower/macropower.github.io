@@ -32,9 +32,11 @@ func TestManifests(t *testing.T) {
 
 					var got struct {
 						APIVersion string `yaml:"apiVersion"`
-						Kind       string
-						Metadata   struct{ Name string }
-						Spec       map[string]any
+						Kind       string `yaml:"kind"`
+						Metadata   struct {
+							Name string `yaml:"name"`
+						} `yaml:"metadata"`
+						Spec map[string]any `yaml:"spec"`
 					}
 
 					require.NoError(t, yaml.Unmarshal([]byte(src), &got), src)

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"log/slog"
 	"maps"
 	"net"
 	"net/netip"
@@ -57,7 +58,9 @@ func (l *connLimit) remove(client string) {
 	defer l.mu.Unlock()
 
 	l.open--
-	if l.byClient[client]--; l.byClient[client] == 0 {
+	l.byClient[client]--
+
+	if l.byClient[client] == 0 {
 		delete(l.byClient, client)
 	}
 }
@@ -111,7 +114,7 @@ type countedConn struct {
 func (c countedConn) Close() error {
 	c.closed()
 
-	return c.Conn.Close()
+	return c.Conn.Close() //nolint:wrapcheck // A pass-through wrapper.
 }
 
 // connState is what the server knows about a connection.
@@ -139,7 +142,9 @@ func (c *connState) end() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if c.sessions--; c.sessions == 0 {
+	c.sessions--
+
+	if c.sessions == 0 {
 		c.unused.Reset(unusedTimeout)
 	}
 }
@@ -147,6 +152,7 @@ func (c *connState) end() {
 type connStateKey struct{}
 
 func stateOf(ctx ssh.Context) *connState {
+	//nolint:errcheck,forcetypeassert // Server.connect sets the state of every connection.
 	return ctx.Value(connStateKey{}).(*connState)
 }
 
@@ -171,14 +177,14 @@ func clientOf(addr net.Addr) string {
 func (s *Server) connect(ctx ssh.Context, conn net.Conn) net.Conn {
 	client := clientOf(conn.RemoteAddr())
 	if !s.conns.add(client) {
-		s.log.Info("connection refused", "reason", "too many connections")
+		s.log.Info("connection refused", slog.String("reason", "too many connections"))
 
 		return nil
 	}
 
 	// The handshake has a timeout of its own, so this one starts after it.
 	unused := time.AfterFunc(handshakeTimeout+unusedTimeout, func() {
-		s.log.Info("connection closed", "reason", "no session")
+		s.log.Info("connection closed", slog.String("reason", "no session"))
 
 		_ = conn.Close()
 	})
@@ -222,7 +228,7 @@ type filteredChannel struct{ gossh.NewChannel }
 func (c filteredChannel) Accept() (gossh.Channel, <-chan *gossh.Request, error) {
 	ch, in, err := c.NewChannel.Accept()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, err //nolint:wrapcheck // A pass-through wrapper.
 	}
 
 	out := make(chan *gossh.Request)

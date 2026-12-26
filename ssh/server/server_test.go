@@ -70,7 +70,7 @@ func (b *buffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	return b.b.Write(p)
+	return b.b.Write(p) //nolint:wrapcheck // A pass-through wrapper.
 }
 
 func (b *buffer) String() string {
@@ -108,7 +108,7 @@ func start(t *testing.T, newModel func() tea.Model, opts ...server.Option) runni
 
 		select {
 		case err := <-done:
-			assert.NoError(t, err)
+			require.NoError(t, err)
 		case <-time.After(wait):
 			t.Error("the server did not stop")
 		}
@@ -134,7 +134,7 @@ func dial(t *testing.T, addr string) *gossh.Client {
 // session is an interactive session that ran the default shell.
 type session struct {
 	*gossh.Session
-	in  io.Writer
+	in  io.WriteCloser
 	out *buffer
 }
 
@@ -352,9 +352,12 @@ func TestRefusedRequests(t *testing.T) {
 	t.Parallel()
 
 	srv := start(t, newApp)
-	client := dial(t, srv.addr)
 
 	t.Run("local forwarding", func(t *testing.T) {
+		t.Parallel()
+
+		client := dial(t, srv.addr)
+
 		_, err := client.Dial("tcp", srv.addr)
 
 		var refused *gossh.OpenChannelError
@@ -363,10 +366,18 @@ func TestRefusedRequests(t *testing.T) {
 		assert.Equal(t, gossh.UnknownChannelType, refused.Reason)
 	})
 	t.Run("remote forwarding", func(t *testing.T) {
+		t.Parallel()
+
+		client := dial(t, srv.addr)
+
 		_, err := client.Listen("tcp", "127.0.0.1:0")
 		require.Error(t, err)
 	})
 	t.Run("socket forwarding", func(t *testing.T) {
+		t.Parallel()
+
+		client := dial(t, srv.addr)
+
 		_, err := client.ListenUnix(filepath.Join(t.TempDir(), "socket"))
 		require.Error(t, err)
 
@@ -374,6 +385,10 @@ func TestRefusedRequests(t *testing.T) {
 		require.Error(t, err)
 	})
 	t.Run("session requests", func(t *testing.T) {
+		t.Parallel()
+
+		client := dial(t, srv.addr)
+
 		sess, err := client.NewSession()
 		require.NoError(t, err)
 
@@ -388,6 +403,10 @@ func TestRefusedRequests(t *testing.T) {
 		}
 	})
 	t.Run("environment", func(t *testing.T) {
+		t.Parallel()
+
+		client := dial(t, srv.addr)
+
 		sess, err := client.NewSession()
 		require.NoError(t, err)
 
@@ -403,7 +422,10 @@ func TestRefusedRequests(t *testing.T) {
 		require.Error(t, sess.Setenv("LANG", "C"))
 	})
 	t.Run("sessions on one connection", func(t *testing.T) {
+		t.Parallel()
+
 		client := dial(t, srv.addr)
+
 		for range 2 {
 			_, err := client.NewSession()
 			require.NoError(t, err)
@@ -627,7 +649,7 @@ func TestClosedSessionFreesItsSlot(t *testing.T) {
 
 	tcs := map[string]func(session) error{
 		"channel": func(s session) error { return s.Close() },
-		"input":   func(s session) error { return s.in.(io.Closer).Close() },
+		"input":   func(s session) error { return s.in.Close() },
 	}
 	for name, closeSession := range tcs {
 		t.Run(name, func(t *testing.T) {

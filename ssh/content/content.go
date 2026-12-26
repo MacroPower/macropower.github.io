@@ -42,9 +42,9 @@ type Site struct {
 
 // Social is a profile on another site.
 type Social struct {
-	Name  string // stackoverflow
-	Short string // so, or empty
-	URL   string
+	Name  string `toml:"name"`  // stackoverflow
+	Short string `toml:"short"` // so, or empty
+	URL   string `toml:"url"`
 }
 
 // Display returns the URL as [DisplayURL] shortens it.
@@ -105,7 +105,8 @@ type CV struct {
 // Validate returns an error when a date in the CV does not parse.
 func (c CV) Validate() error {
 	check := func(name, start, end string) error {
-		if _, err := time.Parse(monthLayout, start); err != nil {
+		_, err := time.Parse(monthLayout, start)
+		if err != nil {
 			return fmt.Errorf("%s: start: %w", name, err)
 		}
 
@@ -113,7 +114,8 @@ func (c CV) Validate() error {
 			return nil
 		}
 
-		if _, err := time.Parse(monthLayout, end); err != nil {
+		_, err = time.Parse(monthLayout, end)
+		if err != nil {
 			return fmt.Errorf("%s: end: %w", name, err)
 		}
 
@@ -181,14 +183,17 @@ func parsed(layout, value string) time.Time {
 
 // config holds the parts of hugo.toml that the app uses.
 type config struct {
-	BaseURL    string
-	Permalinks map[string]any
+	BaseURL    string         `toml:"baseURL"`
+	Permalinks map[string]any `toml:"permalinks"`
 	Params     struct {
 		Author struct {
-			Name, Email, JobTitle, Focus string
-		}
-		Social []Social
-	}
+			Name     string `toml:"name"`
+			Email    string `toml:"email"`
+			JobTitle string `toml:"jobTitle"`
+			Focus    string `toml:"focus"`
+		} `toml:"author"`
+		Social []Social `toml:"social"`
+	} `toml:"params"`
 }
 
 // Load reads the site from root, which holds hugo.toml, content, and data.
@@ -204,10 +209,11 @@ func load(root fs.FS, now time.Time) (*Site, error) {
 	}
 
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read file: %w", err)
 	}
 
-	if err := toml.Unmarshal(b, &cfg); err != nil {
+	err = toml.Unmarshal(b, &cfg)
+	if err != nil {
 		return nil, fmt.Errorf("hugo.toml: %w", err)
 	}
 
@@ -237,31 +243,38 @@ func load(root fs.FS, now time.Time) (*Site, error) {
 		Host:     base.Host,
 		Socials:  cfg.Params.Social,
 	}
-	if err := readYAML(root, "data/projects.yaml", &s.Projects); err != nil {
+
+	err = readYAML(root, "data/projects.yaml", &s.Projects)
+	if err != nil {
 		return nil, err
 	}
 
 	for _, p := range s.Projects {
-		if _, err := time.Parse(dayLayout, p.Updated); err != nil {
+		_, err := time.Parse(dayLayout, p.Updated)
+		if err != nil {
 			return nil, fmt.Errorf("data/projects.yaml: %s: updated: %w", p.Name, err)
 		}
 	}
 
 	slices.SortStableFunc(s.Projects, func(a, b Project) int { return b.Stars - a.Stars })
 
-	if err := readYAML(root, "data/sponsors.yaml", &s.Sponsors); err != nil {
+	err = readYAML(root, "data/sponsors.yaml", &s.Sponsors)
+	if err != nil {
 		return nil, err
 	}
 
-	if err := readYAML(root, "data/cv.yaml", &s.CV); err != nil {
+	err = readYAML(root, "data/cv.yaml", &s.CV)
+	if err != nil {
 		return nil, err
 	}
 
-	if err := s.CV.Validate(); err != nil {
+	err = s.CV.Validate()
+	if err != nil {
 		return nil, fmt.Errorf("data/cv.yaml: %w", err)
 	}
 
-	if s.Posts, err = loadPosts(root, base, now); err != nil {
+	s.Posts, err = loadPosts(root, base, now)
+	if err != nil {
 		return nil, err
 	}
 
@@ -271,10 +284,11 @@ func load(root fs.FS, now time.Time) (*Site, error) {
 func readYAML(root fs.FS, name string, into any) error {
 	b, err := fs.ReadFile(root, name)
 	if err != nil {
-		return err
+		return fmt.Errorf("read file: %w", err)
 	}
 
-	if err := yaml.Unmarshal(b, into); err != nil {
+	err = yaml.Unmarshal(b, into)
+	if err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}
 
@@ -293,7 +307,7 @@ func loadPosts(root fs.FS, base *url.URL, now time.Time) ([]Post, error) {
 	for _, f := range files {
 		raw, err := fs.ReadFile(root, f)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("read file: %w", err)
 		}
 
 		p, published, err := parsePost(f, raw, base, now)
@@ -324,7 +338,9 @@ func postFiles(root fs.FS) ([]string, error) {
 
 		if d.IsDir() {
 			index := path.Join(name, "index.md")
-			if _, err := fs.Stat(root, index); err == nil {
+
+			_, err := fs.Stat(root, index)
+			if err == nil {
 				files = append(files, index)
 				return fs.SkipDir
 			}
@@ -338,6 +354,9 @@ func postFiles(root fs.FS) ([]string, error) {
 
 		return nil
 	})
+	if err != nil {
+		return nil, fmt.Errorf("list posts: %w", err)
+	}
 
-	return files, err
+	return files, nil
 }

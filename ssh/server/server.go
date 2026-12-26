@@ -148,7 +148,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	s.mu.Lock()
 
 	s.stopped = true
-	s.log.InfoContext(ctx, "server stopping", "active", s.active)
+	s.log.InfoContext(ctx, "server stopping", slog.Int("active", s.active))
 	s.mu.Unlock()
 	s.stop()
 
@@ -166,15 +166,14 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		s.log.WarnContext(ctx, "sessions did not end in time")
 	}
 
-	hangup, cancel := context.WithTimeout(context.Background(), hangupTimeout)
-
+	hangup, cancel := context.WithTimeout(context.WithoutCancel(ctx), hangupTimeout)
 	defer cancel()
 
 	if s.ssh.Shutdown(hangup) != nil {
 		_ = s.ssh.Close()
 	}
 
-	<-served
+	<-served //nolint:errcheck // Closing the listener causes this error.
 
 	return nil
 }
@@ -185,8 +184,8 @@ var (
 )
 
 // acquire takes one of the session slots and returns how many are in use. The
-// caller must release the slot when err is nil.
-func (s *Server) acquire() (active int, err error) {
+// caller must release the slot when the error is nil.
+func (s *Server) acquire() (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 

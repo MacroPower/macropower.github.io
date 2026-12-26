@@ -343,13 +343,13 @@ func (r *reader) hints() []hint {
 		return append(hs, search, url, back, hintHelp, hint{show: ":", what: "Command", rank: 9})
 
 	case describeKind:
-		hs = append(next, yaml, url, search, back)
+		hs = slices.Concat(next, []hint{yaml, url, search, back})
 	case yamlKind:
 		url.what = "Copy YAML"
-		hs = append(next, describe, url, search, back)
+		hs = slices.Concat(next, []hint{describe, url, search, back})
 
 	case helpKind:
-		hs = append(next, search, back)
+		hs = slices.Concat(next, []hint{search, back})
 	}
 
 	if r.limit() > 0 {
@@ -526,7 +526,11 @@ func (r *reader) aside(m *model, y int) []string {
 			st, mark = sTitle, sFocus.Render("┃ ")
 		}
 
-		m.click(x-2, y+len(out), w+2, 1, func() tea.Cmd { r.goTo(i); return nil })
+		m.click(x-2, y+len(out), w+2, 1, func() tea.Cmd {
+			r.goTo(i)
+
+			return nil
+		})
 
 		h := hs[i]
 		h.Text = cmp.Or(r.labels[h.Text], h.Text)

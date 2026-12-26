@@ -103,9 +103,10 @@ func TestRunErrors(t *testing.T) {
 		"renamed section":      {before: "EDUCATION", after: "SCHOOLS", err: "want section"},
 		"new section":          {before: "PROJECTS", after: "SKILLS\nGo\n\nPROJECTS", err: "want section"},
 		"section out of order": {before: "EXPERIENCE", after: "PROJECTS", err: "want section"},
-		"no last section":      {before: text[strings.Index(text, "PROJECTS"):], err: "missing section PROJECTS"},
-		"no about text":        {before: "I build platforms, and\nI operate them.\n", err: "missing text in ABOUT"},
-		"columns in about":     {before: "I operate", after: "I      operate", err: "line 8: unexpected line"},
+		//nolint:gocritic // The text has the section.
+		"no last section":  {before: text[strings.Index(text, "PROJECTS"):], err: "missing section PROJECTS"},
+		"no about text":    {before: "I build platforms, and\nI operate them.\n", err: "missing text in ABOUT"},
+		"columns in about": {before: "I operate", after: "I      operate", err: "line 8: unexpected line"},
 		"second company": {
 			before: "Co-op, 84.51 / Kroger",
 			after:  "Co-op, Acme",

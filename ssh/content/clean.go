@@ -14,6 +14,8 @@ import (
 )
 
 var (
+	errShortcode = errors.New("ssh/content/clean.go does not convert the shortcode")
+
 	shortcode = regexp.MustCompile(`(?s)\{\{([<%])\s*(.*?)\s*([%>])\}\}`)
 	highlight = regexp.MustCompile(
 		`(?s)\{\{[<%]\s*highlight\s+(\S+)[^\n]*?[>%]\}\}\n?(.*?)\n?\{\{[<%]\s*/highlight\s*[>%]\}\}`,
@@ -116,8 +118,6 @@ func markdownImage(alt, src string) string {
 	return "![" + alt + "](" + src + ")"
 }
 
-var errShortcode = errors.New("ssh/content/clean.go does not convert the shortcode")
-
 // convertShortcode returns markdown for a youtube or figure tag, the literal
 // tag for a commented one, and an error for any other tag.
 func convertShortcode(tag string) (string, error) {
@@ -199,6 +199,8 @@ func countWords(src []byte) int {
 	var b strings.Builder
 
 	doc := goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser().Parse(text.NewReader(src))
+
+	//nolint:errcheck // The visitor never returns an error, so Walk returns none.
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if n.Type() == ast.TypeBlock {
 			b.WriteByte('\n')
@@ -244,7 +246,7 @@ func (s segments) contain(pos int) bool {
 func codeRanges(src []byte) segments {
 	var out segments
 
-	// The visitor never returns an error, so Walk returns none.
+	//nolint:errcheck // The visitor never returns an error, so Walk returns none.
 	_ = ast.Walk(
 		goldmark.DefaultParser().Parse(text.NewReader(src)),
 		func(n ast.Node, entering bool) (ast.WalkStatus, error) {

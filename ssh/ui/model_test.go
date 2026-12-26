@@ -20,11 +20,37 @@ import (
 	"github.com/MacroPower/macropower.github.io/ssh/content"
 )
 
-// loadSite reads the real site. The tests share it, as sessions do.
-var loadSite = sync.OnceValues(func() (*content.Site, error) { return content.Load(os.DirFS("../..")) })
+var (
+	// LoadSite reads the real site. The tests share it, as sessions do.
+	loadSite = sync.OnceValues(func() (*content.Site, error) { return content.Load(os.DirFS("../..")) })
 
-// today is a fixed time after the posts, so that ages do not depend on the clock.
-var today = time.Date(2026, time.December, 24, 0, 0, 0, 0, time.UTC)
+	// Today is a fixed time after the posts, so that ages do not depend on the clock.
+	today = time.Date(2026, time.December, 24, 0, 0, 0, 0, time.UTC)
+
+	// ShortPost opens a post that renders fast and has sections.
+	shortPost = []string{"1", "down", "down", "down", "enter"}
+
+	specialKeys = map[string]tea.Key{
+		"enter":     {Code: tea.KeyEnter},
+		"esc":       {Code: tea.KeyEscape},
+		"tab":       {Code: tea.KeyTab},
+		"shift+tab": {Code: tea.KeyTab, Mod: tea.ModShift},
+		"ctrl+a":    {Code: 'a', Mod: tea.ModCtrl},
+		"ctrl+c":    {Code: 'c', Mod: tea.ModCtrl},
+		"ctrl+w":    {Code: 'w', Mod: tea.ModCtrl},
+		"shift+n":   {Code: 'n', Mod: tea.ModShift},
+		"shift+a":   {Code: 'a', Mod: tea.ModShift},
+		"up": {
+			Code: tea.KeyUp,
+		},
+		"down":      {Code: tea.KeyDown},
+		"left":      {Code: tea.KeyLeft},
+		"right":     {Code: tea.KeyRight},
+		"space":     {Code: tea.KeySpace, Text: " "},
+		"backspace": {Code: tea.KeyBackspace},
+		"end":       {Code: tea.KeyEnd},
+	}
+)
 
 func start(t *testing.T, w, h int) *model {
 	t.Helper()
@@ -38,19 +64,17 @@ func start(t *testing.T, w, h int) *model {
 	return m
 }
 
-func resize(m *model, w, h int) { m.Update(tea.WindowSizeMsg{Width: w, Height: h}) }
+// topAs returns the top screen of m, which must be a T.
+func topAs[T screen](t *testing.T, m *model) T {
+	t.Helper()
 
-// shortPost opens a post that renders fast and has sections.
-var shortPost = []string{"1", "down", "down", "down", "enter"}
+	s, ok := m.top().(T)
+	require.True(t, ok, "the top screen is a %T", m.top())
 
-var specialKeys = map[string]tea.Key{
-	"enter": {Code: tea.KeyEnter}, "esc": {Code: tea.KeyEscape}, "tab": {Code: tea.KeyTab},
-	"shift+tab": {Code: tea.KeyTab, Mod: tea.ModShift}, "ctrl+a": {Code: 'a', Mod: tea.ModCtrl},
-	"ctrl+c": {Code: 'c', Mod: tea.ModCtrl}, "ctrl+w": {Code: 'w', Mod: tea.ModCtrl},
-	"shift+n": {Code: 'n', Mod: tea.ModShift}, "shift+a": {Code: 'a', Mod: tea.ModShift},
-	"up": {Code: tea.KeyUp}, "down": {Code: tea.KeyDown}, "left": {Code: tea.KeyLeft}, "right": {Code: tea.KeyRight},
-	"space": {Code: tea.KeySpace, Text: " "}, "backspace": {Code: tea.KeyBackspace}, "end": {Code: tea.KeyEnd},
+	return s
 }
+
+func resize(m *model, w, h int) { m.Update(tea.WindowSizeMsg{Width: w, Height: h}) }
 
 // press sends keys, and returns the command of the last one. An unknown name is
 // typed letter by letter.
@@ -166,14 +190,16 @@ func TestEveryScreenFits(t *testing.T) {
 			t.Parallel()
 
 			m := start(t, s[0], s[1])
-			walk(m, slices.Contains(posts, s), func(at string) { fits(t, m, at) })
+			walk(t, m, slices.Contains(posts, s), func(at string) { fits(t, m, at) })
 		})
 	}
 }
 
 // walk visits every kind of screen, and calls see on each of them. It opens
 // every fourth row of the tables, and every post when posts is true.
-func walk(m *model, posts bool, see func(at string)) {
+func walk(t *testing.T, m *model, posts bool, see func(at string)) {
+	t.Helper()
+
 	see("home")
 
 	for range m.home.panels {
@@ -203,7 +229,7 @@ func walk(m *model, posts bool, see func(at string)) {
 	for i, view := range views[1:] {
 		press(m, strconv.Itoa(i+1))
 
-		for j := range m.top().(*table).rows {
+		for j := range topAs[*table](t, m).rows {
 			see(fmt.Sprint(view, j))
 
 			if j%4 > 0 && (view != "posts" || !posts) {
@@ -276,7 +302,7 @@ func TestSmallWindow(t *testing.T) {
 			resize(m, minWidth, minHeight)
 			fits(t, m, "back")
 			assert.Equal(t, []string{"home", "posts", "nix-everything"}, crumbs(m))
-			assert.Zero(t, m.top().(*reader).top)
+			assert.Zero(t, topAs[*reader](t, m).top)
 		})
 	}
 }
@@ -323,8 +349,8 @@ func TestNumbersInAFilter(t *testing.T) {
 
 	m := start(t, 80, 24)
 	press(m, "1", "/", "k8s")
-	assert.Equal(t, "k8s", m.top().(*table).filter)
-	assert.Len(t, m.top().(*table).visible(), 1)
+	assert.Equal(t, "k8s", topAs[*table](t, m).filter)
+	assert.Len(t, topAs[*table](t, m).visible(), 1)
 }
 
 func TestBack(t *testing.T) {
@@ -341,7 +367,7 @@ func TestBack(t *testing.T) {
 	press(m, "esc", "esc")
 	assert.Equal(t, []string{"home", "posts"}, crumbs(m))
 
-	posts := m.top().(*table)
+	posts := topAs[*table](t, m)
 	assert.Equal(t, 1, posts.cursor)
 	assert.Equal(t, "homelab", posts.filter)
 
@@ -471,7 +497,7 @@ func TestCopyYAML(t *testing.T) {
 	for i := range views[1:] {
 		press(m, strconv.Itoa(i+1))
 
-		for range m.top().(*table).rows {
+		for range topAs[*table](t, m).rows {
 			name := m.top().resource().name
 			press(m, "y")
 
@@ -479,8 +505,13 @@ func TestCopyYAML(t *testing.T) {
 			assert.Regexp(t, `[^\n]\n$`, got, name)
 
 			var doc struct {
-				Metadata struct{ Name string }
-				Spec     struct{ URL, Description string }
+				Metadata struct {
+					Name string `yaml:"name"`
+				} `yaml:"metadata"`
+				Spec struct {
+					URL         string `yaml:"url"`
+					Description string `yaml:"description"`
+				} `yaml:"spec"`
 			}
 
 			require.NoError(t, yaml.Unmarshal([]byte(got), &doc), name)
@@ -548,7 +579,7 @@ func TestMouse(t *testing.T) {
 	click(t, m, "Senior SRE, Observability")
 	require.Equal(t, []string{"home", "jacob-colvin"}, crumbs(m))
 
-	r := m.top().(*reader)
+	r := topAs[*reader](t, m)
 	assert.Contains(t, r.page.heads[r.section()].Text, "Observability")
 
 	click(t, m, "About")
@@ -561,7 +592,7 @@ func TestMouse(t *testing.T) {
 	assert.Equal(t, "kclipper", m.top().resource().name)
 	click(t, m, "LANGUAGE")
 	assert.Equal(t, "kclipper", m.top().resource().name, "the cursor follows its row")
-	assert.Equal(t, 1, m.top().(*table).sortCol)
+	assert.Equal(t, 1, topAs[*table](t, m).sortCol)
 	click(t, m, "<y>")
 	assert.Equal(t, []string{"home", "projects", "yaml"}, crumbs(m))
 
@@ -622,7 +653,7 @@ func TestSessionsShareASite(t *testing.T) {
 	site, err := loadSite()
 	require.NoError(t, err)
 
-	before, err := json.Marshal(site)
+	before, err := json.Marshal(site) //nolint:musttag // The test compares two encodings of one type.
 	require.NoError(t, err)
 
 	keys := []string{
@@ -649,7 +680,7 @@ func TestSessionsShareASite(t *testing.T) {
 
 	assert.Equal(t, got[0], got[1])
 
-	after, err := json.Marshal(site)
+	after, err := json.Marshal(site) //nolint:musttag // The test compares two encodings of one type.
 	require.NoError(t, err)
 	assert.JSONEq(t, string(before), string(after))
 }

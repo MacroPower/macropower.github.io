@@ -17,7 +17,7 @@ func TestResizeKeepsPlace(t *testing.T) {
 	m := start(t, 160, 50)
 	press(m, "1", "enter", "tab", "tab", "tab", "tab", "tab")
 
-	r := m.top().(*reader)
+	r := topAs[*reader](t, m)
 	want := r.page.heads[r.section()].Text
 
 	for _, w := range []int{60, 72, 100, 160} {
@@ -38,7 +38,7 @@ func TestSectionsInAShortPage(t *testing.T) {
 	m := start(t, 200, 60)
 	press(m, "1", "/", "backups", "enter", "enter")
 
-	r := m.top().(*reader)
+	r := topAs[*reader](t, m)
 	require.NotEmpty(t, r.page.heads)
 
 	for i := range r.page.heads {
@@ -70,7 +70,7 @@ func TestSearch(t *testing.T) {
 	m := start(t, 100, 30)
 	press(m, "1", "enter", "tab", "tab")
 
-	r := m.top().(*reader)
+	r := topAs[*reader](t, m)
 	at := r.top
 
 	press(m, "/", "Docker")
@@ -174,7 +174,7 @@ func TestNextMatchStartsAtTheScreen(t *testing.T) {
 	m := start(t, 100, 30)
 	press(m, "1", "enter", "/", "nix", "enter")
 
-	r := m.top().(*reader)
+	r := topAs[*reader](t, m)
 	middle := len(r.page.lines) / 2
 	r.top = middle
 
@@ -204,7 +204,7 @@ func TestSectionAfterABlankLine(t *testing.T) {
 	m := start(t, 120, 36)
 	press(m, "1", "enter")
 
-	r := m.top().(*reader)
+	r := topAs[*reader](t, m)
 	r.top = r.page.heads[2].Line - 1
 	assert.Empty(t, plainText(r.page.lines[r.top]))
 	assert.Equal(t, 2, r.section())
@@ -221,7 +221,7 @@ func TestRolesDifferInTheListOfSections(t *testing.T) {
 
 		seen := map[string]bool{}
 
-		for _, l := range m.top().(*reader).aside(m, 0)[1:] {
+		for _, l := range topAs[*reader](t, m).aside(m, 0)[1:] {
 			l = plainText(l)
 			assert.False(t, seen[l], "%s shows twice at %d columns", l, w)
 
@@ -261,7 +261,7 @@ func TestProgress(t *testing.T) {
 	m := start(t, 120, 36)
 	press(m, "1", "enter")
 
-	r := m.top().(*reader)
+	r := topAs[*reader](t, m)
 	edge := func() string { return screenLines(m)[r.h] }
 
 	assert.Contains(t, edge(), " 16 min left   ")
@@ -288,7 +288,7 @@ func TestReadingWidth(t *testing.T) {
 		m := start(t, w, 36)
 		press(m, "3", "enter")
 
-		for _, l := range m.top().(*reader).page.lines {
+		for _, l := range topAs[*reader](t, m).page.lines {
 			assert.LessOrEqual(t, width(l), min(78, w-4))
 		}
 	}
