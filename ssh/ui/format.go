@@ -10,7 +10,7 @@ import (
 )
 
 // width counts the columns of s as [ansi.StringWidth] does. It reads ASCII and
-// the escape codes of colors itself, because most of a screen is made of them.
+// the escape codes of colors and links itself, because most of a screen is made of them.
 func width(s string) int {
 	n := 0
 
@@ -30,7 +30,7 @@ func width(s string) int {
 			n, i = n+w, i+len(cluster)
 
 		default:
-			end := colorEnd(s, i)
+			end := escapeEnd(s, i)
 			if end < 0 {
 				return n + ansi.StringWidth(s[i:])
 			}
@@ -42,19 +42,28 @@ func width(s string) int {
 	return n
 }
 
-// colorEnd returns the end of the escape code for a color or a font style that
-// starts at s[i], or -1 when something else does.
-func colorEnd(s string, i int) int {
-	if !strings.HasPrefix(s[i:], "\x1b[") {
-		return -1
-	}
+// escapeEnd returns the end of the escape code for a color, a font style, or a
+// link that starts at s[i], or -1 when something else does.
+func escapeEnd(s string, i int) int {
+	switch {
+	case strings.HasPrefix(s[i:], "\x1b["):
+		for i += 2; i < len(s); i++ {
+			switch c := s[i]; {
+			case c == 'm':
+				return i + 1
+			case c != ';' && (c < '0' || c > '9'):
+				return -1
+			}
+		}
 
-	for i += 2; i < len(s); i++ {
-		switch c := s[i]; {
-		case c == 'm':
-			return i + 1
-		case c != ';' && (c < '0' || c > '9'):
-			return -1
+	case strings.HasPrefix(s[i:], "\x1b]8;"):
+		for i += 4; i < len(s); i++ {
+			switch c := s[i]; {
+			case c == '\a':
+				return i + 1
+			case c < ' ' || c > '~':
+				return -1
+			}
 		}
 	}
 
