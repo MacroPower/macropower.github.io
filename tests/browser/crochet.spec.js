@@ -2,7 +2,7 @@
 // test server sends the Content Security Policy that the theme's README
 // documents, so an inline script or style on the page fails the tests.
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -161,4 +161,284 @@ test("a damaged link and markup in a pattern do no harm", async ({ page }) => {
   await page.getByLabel("Pattern").fill('</textarea><img src="x">');
   await expect(page.locator("[data-crochet-summary]")).toHaveText("1 problem in the pattern.");
   await expect(page.locator("[data-crochet] img")).toHaveCount(0);
+});
+
+/** Counts the pixels of the model by their color. Another page decodes the
+ *  screenshot, because the policy of the crochet page blocks data URLs.
+ *  @param {import("@playwright/test").Page} page */
+async function modelPixels(page) {
+  const png = await page.locator("[data-crochet-canvas]").screenshot();
+  const reader = await page.context().newPage();
+  const counts = await reader.evaluate(async (base64) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${base64}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
+    context.drawImage(image, 0, 0);
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+    const found = { red: 0, blue: 0, left: 0, right: 0 };
+    for (let i = 0; i < data.length; i += 4) {
+      const [r = 0, , b = 0] = data.subarray(i, i + 3);
+      const x = (i / 4) % canvas.width;
+      const y = Math.floor(i / 4 / canvas.width);
+      // The focus ring along the edge has a color, too.
+      if (Math.min(x, y, canvas.width - 1 - x, canvas.height - 1 - y) < 4) continue;
+      if (Math.abs(r - b) < 60) continue;
+      if (r > b) found.red++;
+      else found.blue++;
+      if (x < canvas.width / 2) found.left++;
+      else found.right++;
+    }
+    return found;
+  }, png.toString("base64"));
+  await reader.close();
+  return counts;
+}
+
+const TWO_COLORS = "piece Ball @#e01010\n1: 6 sc in mc\n2: inc x6\n3: @#1010e0 sc around\npiece Cone @#1010e0\n1: 6 sc in mc\n2: inc x6\n";
+
+test("the page draws the chosen piece in its colors", async ({ page }) => {
+  await page.goto(address());
+  await page.getByLabel("Pattern").fill(TWO_COLORS);
+  const piece = page.getByLabel("Piece", { exact: true });
+  await expect(piece.locator("option")).toHaveText(["Ball", "Cone"]);
+  await expect(page.getByRole("application", { name: "3D model of Ball, 3 rounds, 30 stitches" })).toBeVisible();
+  await expect.poll(async () => {
+    const { red, blue } = await modelPixels(page);
+    return red > 1000 && blue > 1000;
+  }).toBe(true);
+  await piece.selectOption("Cone");
+  await expect(page.getByRole("application", { name: "3D model of Cone" })).toBeVisible();
+  await expect.poll(async () => (await modelPixels(page)).red).toBe(0);
+  // An edit to the other piece does not change the choice.
+  await page.getByLabel("Pattern").fill(`${TWO_COLORS}piece Last\n1: 6 sc in mc`);
+  await expect(piece).toHaveValue("Cone");
+});
+
+/** Types text after the first place in the pattern that holds the mark, one
+ *  character at a time.
+ *  @param {import("@playwright/test").Page} page @param {string} mark @param {string} text */
+async function typeAfter(page, mark, text) {
+  await page.getByLabel("Pattern").evaluate((el, after) => {
+    const area = /** @type {HTMLTextAreaElement} */ (el);
+    const at = area.value.indexOf(after) + after.length;
+    area.focus();
+    area.setSelectionRange(at, at);
+  }, mark);
+  await page.keyboard.type(text);
+}
+
+test("the model keeps the chosen piece while its line changes", async ({ page }) => {
+  await page.goto(address());
+  await page.getByLabel("Pattern").fill(TWO_COLORS);
+  const piece = page.getByLabel("Piece", { exact: true });
+  await piece.selectOption("Cone");
+  await typeAfter(page, "piece Cone @#1010e0", " stu");
+  await expect(page.locator("[data-crochet-summary]")).toContainText("problem");
+  await expect(piece).toHaveValue("Ball");
+  await page.keyboard.type("ff 40%");
+  await expect(piece).toHaveValue("Cone");
+  // A line above the piece moves it, and then the name changes.
+  await typeAfter(page, "3: @#1010e0 sc around", "\n4: sc around");
+  await expect(piece).toHaveValue("Cone");
+  await typeAfter(page, "piece Cone", "s");
+  await expect(piece).toHaveValue("Cones");
+  await expect(page.getByRole("application", { name: "3D model of Cones" })).toBeVisible();
+
+  // Another pattern starts at its first piece.
+  const link = await patternToHash("piece One\n1: 6 sc in mc\n2: inc x6\n3-4: sc around\n5: sc around\npiece Two\n1: 6 sc in mc");
+  await page.evaluate((hash) => { location.href = hash; }, link);
+  await expect(piece).toHaveValue("One");
+});
+
+test("the model keeps the chosen copy through a new name", async ({ page }) => {
+  await page.goto(address());
+  await page.getByLabel("Pattern").fill("piece Spike x2 @#f00 @#00f\n1: 6 sc in mc");
+  const piece = page.getByLabel("Piece", { exact: true });
+  await piece.selectOption("Spike.2");
+  await typeAfter(page, "piece Spike", "s");
+  await expect(piece).toHaveValue("Spikes.2");
+});
+
+test("the page prints the pattern without the model", async ({ page }) => {
+  await page.goto(address());
+  const canvas = page.locator("[data-crochet-canvas]");
+  await expect(canvas).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  await expect(canvas).toBeHidden();
+  await expect(page.getByLabel("Pattern")).toBeVisible();
+});
+
+test("copies in other colors get their own model", async ({ page }) => {
+  await page.goto(address());
+  await page.getByLabel("Pattern").fill("piece Leg x2\n1: 6 sc in mc\npiece Spike x2 @#f00 @#00f\n1: 6 sc in mc\npiece Empty");
+  await expect(page.getByLabel("Piece", { exact: true }).locator("option")).toHaveText(["Leg", "Spike.1", "Spike.2"]);
+});
+
+// The first half of each round is red, so a turn moves the red side.
+const HALF_RED = "piece Ball\n1: @#e01010 6 sc, @#eeeeee 6 sc in mc\n2: @#e01010 (sc, inc) x3, @#eeeeee (sc, inc) x3\n3-6: @#e01010 9 sc, @#eeeeee 9 sc";
+
+/** How far the red side of HALF_RED lies to the right, from -1 to 1.
+ *  @param {import("@playwright/test").Page} page */
+async function redSide(page) {
+  const { left, right } = await modelPixels(page);
+  return (right - left) / (left + right);
+}
+
+/** @param {import("@playwright/test").Page} page */
+const scrollTop = (page) => page.evaluate(() => document.querySelector(".cro-scroll")?.scrollTop ?? 0);
+
+test("the model turns and zooms by pointer, keyboard, and button", async ({ page }) => {
+  await page.goto(address());
+  await page.getByLabel("Pattern").fill(HALF_RED);
+  const canvas = page.getByRole("application");
+  await expect.poll(async () => (await modelPixels(page)).red).toBeGreaterThan(1000);
+  const start = await redSide(page);
+
+  const box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await canvas.boundingBox());
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(() => redSide(page)).not.toBeCloseTo(start, 1);
+
+  await page.getByRole("button", { name: "Reset the view" }).click();
+  await expect.poll(() => redSide(page)).toBeCloseTo(start, 2);
+  const size = (await modelPixels(page)).red;
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await expect.poll(async () => (await modelPixels(page)).red).toBeGreaterThan(1.3 * size);
+  await page.getByRole("button", { name: "Zoom out" }).click();
+  await expect.poll(async () => (await modelPixels(page)).red / size).toBeCloseTo(1, 1);
+
+  await canvas.focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
+  await expect.poll(() => redSide(page)).not.toBeCloseTo(start, 1);
+  await page.keyboard.press("0");
+  await expect.poll(() => redSide(page)).toBeCloseTo(start, 2);
+  await page.keyboard.press("+");
+  await expect.poll(async () => (await modelPixels(page)).red).toBeGreaterThan(1.3 * size);
+});
+
+test("the wheel scrolls past the model until a click selects it", async ({ page }) => {
+  await page.goto(address());
+  const canvas = page.getByRole("application");
+  const scrolled = () => scrollTop(page);
+  await canvas.hover();
+  await page.mouse.wheel(0, 100);
+  await expect.poll(scrolled).toBe(100);
+  await page.getByLabel("Pattern").fill("piece Ball @#e01010\n1: 6 sc in mc\n2: inc x6");
+  await canvas.click();
+  const size = (await modelPixels(page)).red;
+  const before = await scrolled();
+  await page.mouse.wheel(0, -200);
+  await expect.poll(async () => (await modelPixels(page)).red).toBeGreaterThan(1.3 * size);
+  await page.mouse.wheel(0, 200);
+  await expect.poll(async () => (await modelPixels(page)).red / size).toBeCloseTo(1, 1);
+  expect(await scrolled()).toBe(before);
+});
+
+test("a touchpad pinch zooms the model without a click", async ({ page }) => {
+  await page.goto(address());
+  await page.getByLabel("Pattern").fill("piece Ball @#e01010\n1: 6 sc in mc\n2: inc x6");
+  const canvas = page.getByRole("application");
+  await expect.poll(async () => (await modelPixels(page)).red).toBeGreaterThan(1000);
+  const size = (await modelPixels(page)).red;
+  await canvas.hover();
+  await expect(canvas).not.toBeFocused();
+  const before = await scrollTop(page);
+  // Browsers report the pinch as a wheel event with Ctrl.
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -40);
+  await expect.poll(async () => (await modelPixels(page)).red).toBeGreaterThan(1.3 * size);
+  await page.mouse.wheel(0, 40);
+  await expect.poll(async () => (await modelPixels(page)).red / size).toBeCloseTo(1, 1);
+  await page.keyboard.up("Control");
+  expect(await scrollTop(page)).toBe(before);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("one finger turns the model or scrolls the page, and two fingers zoom", async ({ page }) => {
+    await page.goto(address());
+    await page.getByLabel("Pattern").fill(HALF_RED);
+    await page.locator(".cro-scroll").evaluate((el) => el.scrollTo(0, 0));
+    await expect.poll(async () => (await modelPixels(page)).red).toBeGreaterThan(1000);
+    const start = await redSide(page);
+    const canvas = page.getByRole("application");
+    // The browser cancels the pointers of a gesture that it takes over.
+    await canvas.evaluate((el) => {
+      el.addEventListener("pointercancel", () => { el.dataset.canceled = "true"; });
+    });
+    const box = await canvas.boundingBox();
+    if (!box) throw new Error("The model has no box.");
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    const cdp = await page.context().newCDPSession(page);
+    /** Moves the fingers from their first points to their last.
+     *  @param {{ from: [number, number], to: [number, number] }[]} fingers */
+    const touch = async (...fingers) => {
+      const steps = 8;
+      for (let i = 0; i <= steps; i++) {
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: i === 0 ? "touchStart" : "touchMove",
+          touchPoints: fingers.map(({ from, to }, id) => ({
+            id,
+            x: from[0] + ((to[0] - from[0]) * i) / steps,
+            y: from[1] + ((to[1] - from[1]) * i) / steps,
+          })),
+        });
+      }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    };
+
+    await touch({ from: [x - 60, y], to: [x + 60, y + 8] });
+    await expect.poll(() => redSide(page)).not.toBeCloseTo(start, 1);
+
+    // A piece in one color grows in view with the zoom.
+    await page.getByLabel("Pattern").fill("piece Ball @#1010e0\n1: 6 sc in mc\n2: inc x6");
+    await page.locator(".cro-scroll").evaluate((el) => el.scrollTo(0, 0));
+    await expect.poll(async () => (await modelPixels(page)).red).toBe(0);
+    const size = (await modelPixels(page)).blue;
+    expect(size).toBeGreaterThan(1000);
+    await touch({ from: [x - 40, y], to: [x - 60, y] }, { from: [x + 40, y], to: [x + 60, y] });
+    await expect.poll(async () => (await modelPixels(page)).blue).toBeGreaterThan(1.3 * size);
+    expect(await scrollTop(page)).toBe(0);
+    await expect(canvas).not.toHaveAttribute("data-canceled");
+
+    await touch({ from: [x, y + 80], to: [x, y - 80] });
+    await expect.poll(() => scrollTop(page)).toBeGreaterThan(50);
+  });
+});
+
+test("a pattern without a round has a hint in place of the model", async ({ page }) => {
+  await page.goto(address());
+  await page.getByLabel("Pattern").fill("piece Ball");
+  await expect(page.getByText("The model appears after the first round of a piece.")).toBeVisible();
+  await expect(page.getByRole("application")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Zoom in" })).toBeHidden();
+});
+
+test("the page checks a pattern without WebGL", async ({ page }) => {
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null;
+  });
+  await page.goto(address());
+  await expect(page.getByText("This browser cannot draw the model")).toBeVisible();
+  await expect(page.locator("[data-crochet-summary]")).toContainText("Every round fits.");
+});
+
+test("only the crochet page loads Three.js, with its licence notice", () => {
+  const scripts = readdirSync(join(out, "js"));
+  const holders = scripts.filter((name) => readFileSync(join(out, "js", name), "utf8").includes("Three.js Authors"));
+  expect(holders).toHaveLength(1);
+  const [bundle = ""] = holders;
+  expect(bundle).toMatch(/^crochet\./);
+  expect(readFileSync(join(out, "js", bundle), "utf8")).toContain("SPDX-License-Identifier: MIT");
+  const pages = readdirSync(out, { recursive: true, encoding: "utf8" })
+    .filter((name) => name.endsWith(".html") && readFileSync(join(out, name), "utf8").includes(bundle));
+  expect(pages).toEqual([join("crochet", "index.html")]);
 });

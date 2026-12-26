@@ -2,7 +2,7 @@
 title = "Crochet"
 layout = "crochet"
 date = "2026-12-26"
-description = "Write a crochet pattern in a short notation, check its stitch counts, and share it with a link."
+description = "Write a crochet pattern in a short notation, see each piece in 3D, check its stitch counts, and share it with a link."
 +++
 
 ## Notation
@@ -53,6 +53,18 @@ Round 1 starts in one of two ways:
 - `Body 16` is the whole round, and `Body` alone is the last round.
 - `Arm.2` is the second copy of a piece.
 - `sew Head 1 to Body` sews round 1 of the head instead of its last round.
+
+### Model
+
+The page draws one piece of the pattern in 3D. The menu beside **Model** picks the piece.
+
+- Drag the model to turn it, or select it and press the arrow keys. On a phone, drag sideways, because a drag up or down scrolls the page.
+- The plus and minus buttons zoom, and so do the `+` and `-` keys and a pinch. The scroll wheel zooms after you click the model.
+- The button beside them returns to the first view, and so does the `0` key.
+
+The model follows the stitch counts, so the same pattern always gives the same model. Round 1 is at the top, and each round is a ring that is as long as its stitches. Stuffing rounds a piece out. A tube without stuffing lies flat, and a closed pouch without stuffing sinks. When a piece narrows to 8 stitches or fewer in its last round, the model draws that round closed, as the yarn tail does.
+
+The model spreads the stitches of a round evenly. Increases on one side of a round widen the whole round, so the model does not show the bump that they make in the real piece.
 
 ### Links
 

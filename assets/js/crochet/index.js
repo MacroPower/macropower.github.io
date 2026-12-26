@@ -1,10 +1,17 @@
 // The crochet page. The text area holds the pattern, the parser checks it
 // on every change, and the fragment of the URL keeps it. The pattern can
-// come from the link of a stranger, so the page shows its text only
-// through `value` and `textContent`.
+// come from the link of a stranger, so the page never parses its text as
+// HTML. The page writes that text only as text, as form values, and as the
+// label of the canvas. viewer.js draws one piece of the pattern in 3D.
 
 import { hashToPattern, LinkError, patternToHash } from "./link.js";
 import { parsePattern } from "./notation.js";
+import { createViewer, ZOOM_STEP } from "./viewer.js";
+
+/**
+ * @typedef {import("./notation.js").Pattern} Pattern
+ * @typedef {import("./notation.js").Piece} Piece
+ */
 
 /** The most problems that the page lists. */
 const MAX_LISTED = 50;
@@ -23,7 +30,22 @@ function start(root) {
   const summary = find("[data-crochet-summary]");
   const problems = find("[data-crochet-problems]");
   const pieces = find("[data-crochet-pieces]");
+  const canvas = /** @type {HTMLCanvasElement} */ (find("[data-crochet-canvas]"));
+  const choice = /** @type {HTMLSelectElement} */ (find("[data-crochet-piece]"));
+  const note = find("[data-crochet-note]");
+  const views = /** @type {NodeListOf<HTMLButtonElement>} */ (root.querySelectorAll("[data-crochet-view]"));
   const example = text.defaultValue;
+  const viewer = createViewer(canvas);
+  /** @type {Piece[]} */
+  let shown = [];
+  // The piece on the canvas as JSON without its line numbers, so that an
+  // edit to another part of the pattern does not build the model again.
+  let drawn = "";
+  // The entry that the visitor picked, or null for the first one. An edit
+  // can take the piece out of the pattern for a moment, so the select alone
+  // forgets the pick.
+  /** @type {{ name: string, copy: number, line: number } | null} */
+  let picked = null;
 
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let timer;
@@ -43,6 +65,18 @@ function start(root) {
     const button = event.target instanceof Element ? event.target.closest("button") : null;
     if (button) selectLine(Number(button.value));
   });
+  choice.addEventListener("change", () => {
+    const piece = shown[choice.selectedIndex];
+    if (piece) picked = { name: choice.value, copy: piece.copy, line: piece.line };
+    showModel();
+  });
+  for (const button of views) {
+    button.addEventListener("click", () => {
+      const action = button.dataset.crochetView;
+      if (action === "reset") viewer?.reset();
+      else viewer?.zoomBy(action === "in" ? ZOOM_STEP : 1 / ZOOM_STEP);
+    });
+  }
   window.addEventListener("hashchange", () => void load());
   copy.hidden = false;
   text.value = example;
@@ -66,6 +100,7 @@ function start(root) {
       if (!location.hash) {
         // Back can return from a shared pattern to the page without one.
         text.value = example;
+        picked = null;
         share.textContent = "";
         show();
         return;
@@ -77,6 +112,7 @@ function start(root) {
         return;
       }
       text.value = pattern;
+      picked = null;
       share.textContent = "";
       show();
     } catch (err) {
@@ -157,6 +193,60 @@ function start(root) {
     pieces.replaceChildren(...rows);
     const table = pieces.closest("table");
     if (table) table.hidden = rows.length === 0;
+    listModels(pattern);
+  }
+
+  /** Offers the pieces that the viewer can draw. Copies in the same
+   *  yarn share one entry.
+   *  @param {Pattern} pattern */
+  function listModels({ pieces: all }) {
+    /** @type {Map<string, Piece>} */
+    const models = new Map();
+    for (const piece of all) {
+      if (piece.rounds.length === 0) continue;
+      const differs = all.some((other) => other.name === piece.name && other.color !== piece.color);
+      if (differs) models.set(`${piece.name}.${piece.copy}`, piece);
+      else if (piece.copy === 1) models.set(piece.name, piece);
+    }
+    shown = [...models.values()];
+    const names = [...models.keys()];
+    choice.replaceChildren(...names.map((name) => new Option(name, name)));
+    if (picked) {
+      const { name, copy, line } = picked;
+      let at = names.indexOf(name);
+      // A new name leaves the piece on its line.
+      if (at < 0) at = shown.findIndex((piece) => piece.line === line && piece.copy === copy);
+      if (at < 0) at = shown.findIndex((piece) => piece.line === line);
+      const piece = shown[at];
+      if (piece) {
+        choice.selectedIndex = at;
+        picked = { name: choice.value, copy, line: piece.line };
+      }
+    }
+    showModel();
+  }
+
+  /** Draws the chosen piece. */
+  function showModel() {
+    const piece = shown[choice.selectedIndex] ?? null;
+    if (viewer) {
+      const next = JSON.stringify(piece, (key, value) => key === "line" ? undefined : value);
+      if (next !== drawn) viewer.show(piece);
+      drawn = next;
+    }
+    const visible = viewer !== null && piece !== null;
+    canvas.hidden = !visible;
+    choice.hidden = !visible;
+    for (const button of views) button.hidden = !visible;
+    note.hidden = visible;
+    if (piece && visible) {
+      const count = piece.rounds.reduce((sum, round) => sum + round.count, 0);
+      canvas.setAttribute("aria-label", `3D model of ${choice.value}, ${plural(piece.rounds.length, "round")}, ${plural(count, "stitch", "stitches")}`);
+    } else {
+      note.textContent = viewer
+        ? "The model appears after the first round of a piece."
+        : "This browser cannot draw the model, because WebGL is off or missing.";
+    }
   }
 
   /** Selects a line of the pattern and scrolls to it.

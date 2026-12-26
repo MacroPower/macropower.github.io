@@ -12,6 +12,11 @@
     [data-crochet-text]       the text area with the pattern
     [data-crochet-copy]       the button that copies the link
     [data-crochet-share]      status line of the link
+    [data-crochet-canvas]     the canvas (focusable) that shows the model
+    [data-crochet-piece]      the select that names the piece to show
+    [data-crochet-view]       buttons that change the view: in, out, reset
+    [data-crochet-note]       what stands in for the model when the page
+                              cannot draw one
     [data-crochet-summary]    status line of the parser
     [data-crochet-problems]   list that the script fills with problems
     [data-crochet-pieces]     table body that the script fills with pieces
@@ -25,6 +30,22 @@
   {{- .Store.SetInMap "unity-bundles" "crochet" "js/crochet/index.js" }}
   <div class="cro-scroll">
   <div class="cro-tool" data-crochet>
+    <section class="cro-model" aria-labelledby="cro-model">
+      <div class="cro-bar">
+        <h2 class="cro-heading cro-label" id="cro-model">Model</h2>
+        <select class="cro-select" aria-label="Piece" data-crochet-piece hidden></select>
+        <span class="cro-views">
+          <button type="button" class="cro-btn cro-icon" data-crochet-view="out" aria-label="Zoom out" title="Zoom out" hidden>{{ partial "unity/icon.html" "glyphs/minus" }}</button>
+          <button type="button" class="cro-btn cro-icon" data-crochet-view="in" aria-label="Zoom in" title="Zoom in" hidden>{{ partial "unity/icon.html" "glyphs/plus" }}</button>
+          <button type="button" class="cro-btn cro-icon" data-crochet-view="reset" aria-label="Reset the view" title="Reset the view" hidden>{{ partial "unity/icon.html" "glyphs/refresh" }}</button>
+        </span>
+      </div>
+      <div class="cro-stage">
+        <canvas class="cro-canvas" data-crochet-canvas tabindex="0" role="application" aria-label="3D model" aria-describedby="cro-keys" hidden></canvas>
+        <p class="cro-note" data-crochet-note><noscript>The model needs JavaScript.</noscript></p>
+        <p class="up-sr-only" id="cro-keys">The arrow keys turn the model, plus and minus zoom, and 0 resets the view.</p>
+      </div>
+    </section>
     <section class="cro-editor" aria-label="Editor">
       <div class="cro-bar">
         <label class="cro-heading" for="cro-text">Pattern</label>

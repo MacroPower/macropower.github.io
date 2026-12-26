@@ -2,7 +2,7 @@
   "name": "jacobcolvin-com",
   "private": true,
   "type": "module",
-  "description": "Personal Hugo site for jacobcolvin.com. Its dev dependencies are the unity theme's, which this workspace installs.",
+  "description": "Personal Hugo site for jacobcolvin.com. This workspace installs the unity theme's dev dependencies, and Three.js for the crochet page.",
   "workspaces": [
     "themes/unity"
   ],
@@ -16,5 +16,11 @@
     "test:sites": "npm run test:sites -w themes/unity",
     "test:browser": "npm run test:browser -w themes/unity && playwright test -c tests/browser",
     "i18n:types": "npm run i18n:types -w themes/unity"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.188.0"
   }
 }
