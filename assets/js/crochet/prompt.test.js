@@ -163,10 +163,11 @@ describe("the prompt", () => {
     /** Measures a piece on the front of a body, with rounds 4 to 16 of 24
      *  stitches.
      *  @param {string[]} part The lines of the piece, which is red.
-     *  @param {string} place @returns {number} The width over the height. */
-    const ratioOf = (part, place) => {
+     *  @param {string} place @param {string} [step] The step of the pose.
+     *  @returns {number} The width over the height. */
+    const ratioOf = (part, place, step = "") => {
       const pattern = parsePattern(["piece Body", ...BALL.slice(0, 4), "5-16: sc around", "top Body 1", `front ${place}`,
-        ...part, `sew Part to ${place}`].join("\n"));
+        ...part, `sew Part to ${place} ${step}`].join("\n"));
       expect(pattern.problems).toEqual([]);
       const model = assemble(pattern);
       if (!model) throw new Error("The toy has no model.");
@@ -183,23 +184,17 @@ describe("the prompt", () => {
     ])("of %s", (_, part) => {
       it("tells which way it lies", () => {
         const [, along = "", across = ""] =
-          /follows the round on `(Body [^`]+)` and crosses the rounds on `(Body [^`]+)`/.exec(prompt) ?? [];
-        expect(ratioOf(part, along)).toBeGreaterThan(1.5);
-        expect(ratioOf(part, across)).toBeLessThan(1 / 1.5);
-      });
-
-      it("warns about the places that turn it either way", () => {
-        const [, ...places] = /as many stitches as rounds, such as `Body (\S+)` or `Body (\S+)`/.exec(prompt) ?? [];
-        expect(places).toHaveLength(2);
-        for (const place of places) {
-          const [, first, last = first, from, to = from] = /^(\d+)(?:-(\d+))?:(\d+)(?:-(\d+))?$/.exec(place) ?? [];
-          const more = Number(last) - Number(first);
-          expect(Number(to) - Number(from)).toBe(more);
-          // The same place on two rounds of 24 stitches.
-          const [low, high] = [4, 9].map((round) =>
-            ratioOf(part, `Body ${more ? `${round}-${round + more}` : round}:${from}-${to}`));
-          expect(low).toBeLessThan(1 / 1.5);
-          expect(high).toBeGreaterThan(1.5);
+          /at least as many stitches as rounds, such as ([^.]+)\. It crosses the rounds when the place has more rounds than stitches, such as ([^.]+)\./.exec(prompt) ?? [];
+        const [wide, tall] = [along, across].map((list) => [...list.matchAll(/`(Body [^`]+)`/g)].map(([, place = ""]) => place));
+        expect(wide).toHaveLength(3);
+        expect(tall).toHaveLength(1);
+        for (const place of wide ?? []) {
+          expect(ratioOf(part, place)).toBeGreaterThan(1.5);
+          expect(ratioOf(part, place, "turn 90")).toBeLessThan(1 / 1.5);
+        }
+        for (const place of tall ?? []) {
+          expect(ratioOf(part, place)).toBeLessThan(1 / 1.5);
+          expect(ratioOf(part, place, "turn 90")).toBeGreaterThan(1.5);
         }
       });
     });

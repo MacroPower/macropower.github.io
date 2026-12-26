@@ -229,6 +229,31 @@ describe("a sewn piece", () => {
     expectNear(limb("sew Limb 6-9:1-2 to Ball 8:29-30"), [0, 0, -1], 0);
   });
 
+  describe("on a place with as many stitches as rounds", () => {
+    const body = (/** @type {string} */ stitch) => `piece Body @${GRAY}\n${BALL.split("\n").slice(0, 5).join("\n")}\n6-16: ${stitch} around\n`;
+
+    it.each(["sc", "hdc", "dc"])("lays its long side along each round of %s", (stitch) => {
+      const ear = `piece Ear @${RED} stuff 0%\n1: 6 sc in mc\n2: inc x6\n3-8: sc around\n`;
+      for (const size of [1, 2, 4]) {
+        for (let round = 3; round + size <= 16; round++) {
+          const place = `Body ${round}-${round + size - 1}:1-${size}`;
+          const points = feet(toy(`${body(stitch)}${ear}front ${place}\nsew Ear to ${place}`), RED);
+          const [wide = 0, high = 0] = [0, 1].map((axis) =>
+            Math.max(...points.map((p) => p[axis] ?? 0)) - Math.min(...points.map((p) => p[axis] ?? 0)));
+          expect(wide, place).toBeGreaterThan(1.5 * high);
+        }
+      }
+    });
+
+    it.each(["sc", "hdc", "dc"])("does not turn a piece that joins by such a place of %s", (stitch) => {
+      // The body joins the ball by its side, so its round 1 points up.
+      for (let round = 6; round <= 15; round++) {
+        const points = feet(toy(`piece Ball @#0000ff\n${BALL}\n${body(stitch)}sew Body ${round}:1 to Ball 8:29-30`), GRAY);
+        expect(unit(between(mean(points.slice(-30)), mean(points.slice(0, 6))))[1], `round ${round}`).toBeGreaterThan(0.7);
+      }
+    });
+  });
+
   it("keeps the first of two seams", () => {
     expect(feet(toy(`${TOY}sew Limb to Ball 8:29-30\nsew Limb to Ball 1`), RED)).toEqual(feet(toy(`${TOY}sew Limb to Ball 8:29-30`), RED));
   });

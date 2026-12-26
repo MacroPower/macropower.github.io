@@ -81,7 +81,7 @@ A seam names the piece that you attach, and then one place for each copy of it. 
 - A place without a name is on the same piece and the same copy as the place before it, as in `sew Spike to Head 9-12:17, Body 3-6:20, 8-11:20`.
 - The number of places must match the number of copies. To attach the copies on separate lines, name each one, as in `sew Arm.1 to Body 16:1-4`.
 - Attach the small piece to the large one. The page places each piece by its first seam, at the middle of the place.
-- Two kinds of pieces have a flat end with a long side: a tube with `stuff 0%`, and a piece with only a few rounds around a chain. The long side of the end lies along the long side of the place, so it follows the round on `Body 10:5-8` and crosses the rounds on `Body 9-12:17`. Do not sew such a piece to a place with as many stitches as rounds, such as `Body 16:3` or `Body 9-12:17-20`, because the page can then turn it either way.
+- Two kinds of pieces have a flat end with a long side: a tube with `stuff 0%`, and a piece with only a few rounds around a chain. The long side of the end follows the round when the place has at least as many stitches as rounds, such as `Body 10:5-8`, `Body 16:3`, or `Body 9-12:17-20`. It crosses the rounds when the place has more rounds than stitches, such as `Body 9-12:17`. `turn 90` turns it the other way.
 - Give every piece except the main one a seam. A piece without one lies beside the toy.
 
 ### Pose

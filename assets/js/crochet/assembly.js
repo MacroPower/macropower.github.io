@@ -30,6 +30,10 @@ import { add, cross, dot, rotate, scale, subtract, turnBetween, unit } from "./v
  * @property {number} turn How far along the ring.
  * @property {number} length The extent of the place along the ring.
  * @property {number} height The extent of the place across its rounds.
+ * @property {boolean} wide Whether the place counts as longer along the ring
+ *   than across its rounds. A place does when it has at least as many
+ *   stitches as rounds. The two extents of a single stitch are nearly equal,
+ *   so a comparison of them changes from round to round.
  *
  * @typedef {object} Position Where a piece is in the toy. A pose bends a
  *   piece, so the direction depends on the point.
@@ -233,7 +237,7 @@ function findSpot({ rounds }, shape, place, sewn) {
     const { width = 0, depth = 0 } = rings[Math.round(ring)] ?? {};
     return {
       at: [0, surfaceAt(shape, ring, 0)[1], 0], out: [0, facing, 0], along: [1, 0, 0], later: [0, 0, -facing],
-      whole: true, ring, turn: 0, length: width, height: depth,
+      whole: true, ring, turn: 0, length: width, height: depth, wide: true,
     };
   }
   const { count } = /** @type {Piece["rounds"][number]} */ (rounds[first]);
@@ -256,6 +260,7 @@ function findSpot({ rounds }, shape, place, sewn) {
   return {
     at: surfaceAt(shape, ring, turn), out, along, later: cross(out, along),
     whole: false, ring, turn, length: ((sections[first + 1]?.length ?? 0) * span) / count, height,
+    wide: span >= last - first + 1,
   };
 }
 
@@ -330,8 +335,8 @@ function attach({ shape: ground, spot: on, anchor }, { shape, spot }, pose) {
   const later = anchor.turn(on.at, on.later);
 
   // The long side of the end lies along the long side of the place.
-  const goal = on.length >= on.height ? along : later;
-  const long = spot.whole ? spot.along : spot.length >= spot.height ? scale(spot.along, -1) : spot.later;
+  const goal = on.wide ? along : later;
+  const long = spot.whole ? spot.along : spot.wide ? scale(spot.along, -1) : spot.later;
   const inward = scale(spot.out, -1);
   const third = cross(long, inward);
   const degrees = pose.reduce((sum, { toward, degrees }) => toward === "turn" ? sum + degrees : sum, 0);
@@ -339,7 +344,7 @@ function attach({ shape: ground, spot: on, anchor }, { shape, spot }, pose) {
   const spin = (-degrees * Math.PI) / 180;
   const goalLong = rotate(goal, out, spin);
   const goalThird = cross(goalLong, out);
-  const [halfLong, halfThird] = spot.whole || spot.length >= spot.height
+  const [halfLong, halfThird] = spot.wide
     ? [spot.length / 2, spot.height / 2]
     : [spot.height / 2, spot.length / 2];
   /** The extent of the end from its middle in a direction of the toy.
