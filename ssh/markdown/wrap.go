@@ -239,9 +239,6 @@ func splitCode(l string, w int) []string {
 // plain is the text of a styled line without trailing spaces.
 func plain(l string) string { return strings.TrimRight(ansi.Strip(l), " ") }
 
-// trim removes trailing spaces from a styled line.
-func trim(l string) string { return ansi.Truncate(l, ansi.StringWidth(plain(l)), "") }
-
 // reflow wraps the lines of d to w columns, and cuts a diagram at room columns.
 func reflow(d Doc, w, room int, p Palette) Doc {
 	var out []string
@@ -251,8 +248,11 @@ func reflow(d Doc, w, room int, p Palette) Doc {
 		moved[i] = len(out)
 
 		text := plain(l)
-		if ansi.StringWidth(text) <= w {
-			out = append(out, trim(l))
+		columns := ansi.StringWidth(text)
+		l = ansi.Truncate(l, columns, "") // drops the trailing spaces
+
+		if columns <= w {
+			out = append(out, l)
 
 			continue
 		}
@@ -270,13 +270,13 @@ func reflow(d Doc, w, room int, p Palette) Doc {
 			next = head
 
 		case strings.HasPrefix(text, "  ") && strings.ContainsAny(text, drawing):
-			out = append(out, ansi.Truncate(trim(l), room, ellipsis))
+			out = append(out, ansi.Truncate(l, room, ellipsis))
 
 			continue
 
 		case strings.HasPrefix(text, "  "):
 			// This line of code has no space to break at.
-			for j, x := range strings.Split(ansi.Hardwrap(trim(l), w-4, true), "\n") {
+			for j, x := range strings.Split(ansi.Hardwrap(l, w-4, true), "\n") {
 				if j > 0 {
 					x = "    " + x
 				}
@@ -287,7 +287,7 @@ func reflow(d Doc, w, room int, p Palette) Doc {
 			continue
 		}
 
-		body := trim(l)
+		body := l
 		if from > 0 {
 			body = ansi.TruncateLeft(body, from, "")
 		}
