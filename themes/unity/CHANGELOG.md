@@ -97,6 +97,7 @@ The theme has no release yet. This section lists the changes after commit `5e05c
 ### Fixed
 
 - The copy button on a highlighted code block copies the code without a blank line after each line.
+- A home terminal with a title builds without a deprecation warning on Hugo 0.172.0 and later.
 - Diagrams in code blocks keep their columns. Ubuntu Mono's arrows, box drawing, block elements, and geometric shapes come from Iosevka Fixed, whose glyphs match Ubuntu Mono's width.
 - Focus rings, selected rows, and pressed toggles stay visible under Windows contrast themes and other forced colors. Each window has an edge there, and the focused window's titlebar fills with the system's highlight color.
 - Under forced colors, the top panel's menus, the context menu, the Dash, the HUD, the lock screen, and the post list's header hide the content under them. The reading progress bar shows there too, and the Studio's mute and solo buttons fill with the system's highlight color while pressed.

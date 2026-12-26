@@ -1461,7 +1461,7 @@ mainSections = ["posts"]
   // A home terminal with its own guest login and a site title. The
   // login titles the terminal's window, and the share title stays the
   // site's. The title in the German home's front matter replaces the
-  // login, so only the English prompt retitles its window after a cd.
+  // login, so the German prompt does not retitle its window after a cd.
   terminal: {
     files: {
       "hugo.toml": `${BARE}title = "Jane Doe"
@@ -1469,11 +1469,15 @@ mainSections = ["posts"]
   weight = 1
 [languages.de]
   weight = 2
+[languages.fr]
+  weight = 3
 [params.terminal]
   user = "guest"
   host = "box"
 `,
       "content/_index.de.md": page("Lobby"),
+      // Hugo leaves the title of a home with a file but no title empty.
+      "content/_index.fr.md": "Bonjour.\n",
     },
     check: (out) => {
       const home = read(join(out, "index.html"));
@@ -1483,6 +1487,8 @@ mainSections = ["posts"]
         !home.includes('og:title" content="Jane Doe"') && "index.html's share title is not the site's title",
         !read(join(out, "de/index.html")).includes('class="up-titlebar-text">Lobby<')
           && "de/index.html's titlebar ignores the home's title",
+        !read(join(out, "fr/index.html")).includes('class="up-titlebar-text">guest@box: ~<')
+          && "fr/index.html's titlebar is not the guest login",
         cwdTitle(home) !== true && "index.html's prompt does not retitle its window",
         cwdTitle(read(join(out, "de/index.html"))) !== false && "de/index.html's prompt replaces the home's title",
         !homeTile(home).includes('class="up-dash-tile-label">Terminal<') && "the Dash does not label the home terminal Terminal",

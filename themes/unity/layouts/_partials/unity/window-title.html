@@ -4,15 +4,16 @@
   "user@example.org: ~", from unity/terminal-login.html. The shell's
   prompt then retitles the window with each change of directory, such as
   "user@example.org: ~/posts". A title in the home's front matter
-  replaces the login's title, and the prompt leaves it in place. The test
-  reads .Params.title, because Hugo fills an untitled home's .Title from
-  the site's title. Every other page shows its name from
+  replaces the login's title, and the prompt leaves it in place. Hugo
+  fills .Title from the site's title for a home without a file, and leaves
+  it empty for a home whose file sets no title, so the test reads both
+  .File and .Title. Every other page shows its name from
   unity/page-title.html.
 
   Context: the page.
 */ -}}
 {{- $title := "" -}}
-{{- if and (partial "unity/is-terminal.html" .) (not .Params.title) -}}
+{{- if and (partial "unity/is-terminal.html" .) (or (not .File) (not .Title)) -}}
   {{- $login := partialCached "unity/terminal-login.html" . -}}
   {{- $title = printf "%s@%s: ~" $login.user $login.host -}}
 {{- else -}}
