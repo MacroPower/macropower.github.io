@@ -16,11 +16,11 @@ const frameInterval = time.Second / 30
 // often the app draws. An event after a pause draws at once.
 type pacedModel struct {
 	app     tea.Model
-	view    tea.View
 	drawn   time.Time // when the last draw ended
-	stale   bool      // view does not show the last event
-	waiting bool      // a frameMsg is on its way
-	resized bool      // view does not fit the window, so the draw cannot wait
+	view    tea.View
+	stale   bool // view does not show the last event
+	waiting bool // a frameMsg is on its way
+	resized bool // view does not fit the window, so the draw cannot wait
 }
 
 // frameMsg arrives when the next draw is due.

@@ -13,23 +13,22 @@ import (
 // table is a screen with rows to select. A second panel previews the resource
 // in the selected row.
 type table struct {
-	kind  string // the breadcrumb and the first word of the title
-	scope string // the word in parentheses in the title
-	verb  string // what enter does
-	noun  [2]string
-	cols  []column
-	rows  []record
-
 	// Open runs on enter in place of [model.show].
 	open func(*model, record) tea.Cmd
 
-	sortCol int // -1 keeps the original order
-	desc    bool
-	filter  string
+	kind   string // the breadcrumb and the first word of the title
+	scope  string // the word in parentheses in the title
+	verb   string // what enter does
+	noun   [2]string
+	filter string
+	cols   []column
+	rows   []record
 
 	cursor, top int
 	w, h        int
 	brief       int // the height of the preview that shows any row in full, or 0
+	sortCol     int // -1 keeps the original order
+	desc        bool
 }
 
 type column struct {
@@ -56,9 +55,9 @@ type cell struct {
 // resource, and index tells them apart.
 type record struct {
 	res   *resource
-	index int
-	cells []cell
 	hay   string // the lower case text that the filter searches
+	cells []cell
+	index int
 }
 
 func word(s string) cell { return cell{text: s, void: s == "" || s == none} }

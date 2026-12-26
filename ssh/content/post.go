@@ -24,20 +24,20 @@ var (
 )
 
 type frontMatter struct {
-	Title       string   `toml:"title"`
-	Description string   `toml:"description"`
-	Slug        string   `toml:"slug"`
-	URL         string   `toml:"url"`
-	Draft       bool     `toml:"draft"`
-	Date        date     `toml:"date"`
-	PublishDate date     `toml:"publishDate"`
-	ExpiryDate  date     `toml:"expiryDate"`
-	Categories  []string `toml:"categories"`
-	Series      []string `toml:"series"`
+	Title       string `toml:"title"`
+	Description string `toml:"description"`
+	Slug        string `toml:"slug"`
+	URL         string `toml:"url"`
+	Date        date   `toml:"date"`
+	PublishDate date   `toml:"publishDate"`
+	ExpiryDate  date   `toml:"expiryDate"`
 	Build       struct {
 		Render any `toml:"render"`
 		List   any `toml:"list"`
 	} `toml:"build"`
+	Categories []string `toml:"categories"`
+	Series     []string `toml:"series"`
+	Draft      bool     `toml:"draft"`
 }
 
 // listed reports whether the website has a page for the post and links to it.

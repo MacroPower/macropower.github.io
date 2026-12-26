@@ -12,15 +12,15 @@ import (
 // row builds one line of a panel from text at fixed columns.
 type row struct {
 	styled, plain strings.Builder
-	x             int
 	gauges        []gauge
+	x             int
 }
 
 // gauge is a bar in a row that shows a number or a time. It keeps its color
 // under the cursor.
 type gauge struct {
-	x, w int
 	st   lipgloss.Style
+	x, w int
 }
 
 // put writes s at column x. Text that is already past x moves s to the right.
@@ -36,7 +36,7 @@ func (r *row) put(x int, st lipgloss.Style, s string) {
 func (r *row) gauge(x int, st lipgloss.Style, n int) {
 	r.put(x, st, strings.Repeat(block, n))
 
-	r.gauges = append(r.gauges, gauge{r.x - n, n, st})
+	r.gauges = append(r.gauges, gauge{x: r.x - n, w: n, st: st})
 }
 
 // right writes s so that it ends in column x.

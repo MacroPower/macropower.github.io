@@ -27,12 +27,12 @@ const (
 
 // connLimit limits the open connections. A limit of zero is no limit.
 type connLimit struct {
+	byClient map[string]int // guarded by mu
+	open     int            // guarded by mu
+	mu       sync.Mutex
+
 	total      int
 	perAddress int
-
-	mu       sync.Mutex
-	open     int
-	byClient map[string]int
 }
 
 func (l *connLimit) add(client string) bool {
@@ -68,11 +68,11 @@ func (l *connLimit) remove(client string) {
 // rateLimit limits how many sessions a client can start in a minute. A limit of
 // zero is no limit.
 type rateLimit struct {
-	perMinute int
-
+	byClient map[string]*rate.Limiter // guarded by mu
+	full     int                      // the size of byClient that starts a cleanup, guarded by mu
 	mu       sync.Mutex
-	byClient map[string]*rate.Limiter
-	full     int // the size of byClient that starts a cleanup
+
+	perMinute int
 }
 
 func (l *rateLimit) allow(client string) bool {
@@ -119,13 +119,14 @@ func (c countedConn) Close() error {
 
 // connState is what the server knows about a connection.
 type connState struct {
-	client   string // see [clientOf]
-	opened   time.Time
-	channels atomic.Int32
+	opened time.Time
+	unused *time.Timer // closes the connection, and runs while sessions is 0
+	client string      // see [clientOf]
 
 	mu       sync.Mutex
-	sessions int         // sessions that run
-	unused   *time.Timer // closes the connection, and runs while sessions is 0
+	sessions int // sessions that run, guarded by mu
+
+	channels atomic.Int32
 }
 
 // begin counts a session that starts.

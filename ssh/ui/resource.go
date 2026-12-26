@@ -22,15 +22,15 @@ type resource struct {
 	notes []string // paragraphs
 	url   string
 
-	fields  []field
-	post    *content.Post
-	project *content.Project
-
 	// For a CV entry, its heading on the CV page, a short title, and its
 	// dates. A role without an end is the current one.
 	section    string
 	label      string
 	start, end time.Time
+
+	post    *content.Post
+	project *content.Project
+	fields  []field
 }
 
 // field is one entry of a resource. Describe and YAML both render from it.
@@ -38,8 +38,8 @@ type field struct {
 	label string // describe label, empty when only YAML shows the field
 	path  string // YAML section and key, such as spec.title, empty when only describe shows the field
 	str   string
-	num   int
 	list  []string
+	num   int
 	kind  fieldKind
 }
 

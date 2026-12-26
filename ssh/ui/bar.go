@@ -16,21 +16,21 @@ const maxInput = 80
 
 // command is a name that the command bar accepts.
 type command struct {
-	names []string // the others are aliases of the first
 	key   string
 	what  string
+	names []string // the others are aliases of the first
 }
 
 var commands = [...]command{
-	{[]string{"home"}, "0", "The dashboard"},
-	{[]string{"posts", "po", "post", "blog"}, "1", "Blog posts"},
-	{[]string{"projects", "proj", "pj", "project", "repos"}, "2", "GitHub projects"},
-	{[]string{"cv", "roles", "ro", "role", "resume", "about"}, "3", "Roles and education"},
-	{[]string{"links", "li", "link", "socials", "email"}, "4", "Email and profiles"},
-	{[]string{"sponsors", "sp", "sponsor"}, "5", "GitHub sponsors"},
-	{[]string{"aliases", "alias"}, "ctrl-a", "This list of commands"},
-	{[]string{"help", "h"}, "?", "The keys"},
-	{[]string{"quit", "q", "q!", "exit"}, "q", "End the session"},
+	{names: []string{"home"}, key: "0", what: "The dashboard"},
+	{names: []string{"posts", "po", "post", "blog"}, key: "1", what: "Blog posts"},
+	{names: []string{"projects", "proj", "pj", "project", "repos"}, key: "2", what: "GitHub projects"},
+	{names: []string{"cv", "roles", "ro", "role", "resume", "about"}, key: "3", what: "Roles and education"},
+	{names: []string{"links", "li", "link", "socials", "email"}, key: "4", what: "Email and profiles"},
+	{names: []string{"sponsors", "sp", "sponsor"}, key: "5", what: "GitHub sponsors"},
+	{names: []string{"aliases", "alias"}, key: "ctrl-a", what: "This list of commands"},
+	{names: []string{"help", "h"}, key: "?", what: "The keys"},
+	{names: []string{"quit", "q", "q!", "exit"}, key: "q", what: "End the session"},
 }
 
 // complete returns the first name that starts with s. When s is itself a name,
@@ -81,8 +81,8 @@ func resolve(s string) string {
 
 // bar is the row that you type a command or a filter in.
 type bar struct {
-	input  string
 	target searcher // what a filter applies to
+	input  string
 }
 
 func (m *model) openBar(sign byte) {

@@ -62,11 +62,11 @@ type Post struct {
 	Title       string
 	Description string
 	Date        time.Time
-	Categories  []string
 	Series      string // empty when the post has no series
 	Body        string // markdown without front matter, shortcodes, or HTML
-	Words       int
 	URL         string // canonical web URL
+	Categories  []string
+	Words       int
 }
 
 // Minutes returns the reading time, computed as Hugo does.
@@ -77,11 +77,11 @@ type Project struct {
 	Name        string   `yaml:"name"`
 	Description string   `yaml:"description"`
 	Language    string   `yaml:"language"`
+	Updated     string   `yaml:"updated"` // 2006-01-02
+	URL         string   `yaml:"url"`
+	Topics      []string `yaml:"topics"`
 	Stars       int      `yaml:"stars"`
 	Forks       int      `yaml:"forks"`
-	Updated     string   `yaml:"updated"` // 2006-01-02
-	Topics      []string `yaml:"topics"`
-	URL         string   `yaml:"url"`
 }
 
 // UpdatedAt returns Updated as a time.
@@ -163,6 +163,8 @@ type Education struct {
 }
 
 // CVProject is a project on the CV.
+//
+//nolint:govet // The cvyaml command writes the fields in this order.
 type CVProject struct {
 	Name    string   `yaml:"name"`
 	Stars   int      `yaml:"stars"`

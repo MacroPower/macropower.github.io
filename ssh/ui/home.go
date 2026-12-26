@@ -24,10 +24,10 @@ const (
 // dashboard is the home screen: a panel for each table. One panel has the
 // focus and takes the keys.
 type dashboard struct {
+	now    time.Time
 	panels []*panel // in the order that tab follows
 	bands  []band
 	focus  int
-	now    time.Time
 }
 
 // band is a row of panels with the same height.
@@ -39,11 +39,10 @@ type band struct {
 
 // panel is a short table on the dashboard.
 type panel struct {
-	view  string // the table that it stands for
-	scope string
-	rows  []*resource
-
+	view    string // the table that it stands for
+	scope   string
 	columns columns
+	rows    []*resource
 
 	cursor, top int
 	x, y, w, h  int // the frame, in the body. A height of 0 hides the panel

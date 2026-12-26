@@ -41,24 +41,25 @@ const (
 //
 // Create instances with [New].
 type Server struct {
-	newModel       func() tea.Model
-	log            *slog.Logger
-	idleTimeout    time.Duration
-	sessionTimeout time.Duration
-	maxSessions    int
-
-	ssh    *ssh.Server
-	rate   rateLimit
-	conns  connLimit
-	lastID atomic.Int64
+	newModel func() tea.Model
+	log      *slog.Logger
+	ssh      *ssh.Server
 
 	stopping context.Context // done when the server shuts down
 	stop     context.CancelFunc
 
-	mu       sync.Mutex
-	stopped  bool // guarded by mu
-	active   int  // guarded by mu
+	rate  rateLimit
+	conns connLimit
+
+	idleTimeout    time.Duration
+	sessionTimeout time.Duration
+	maxSessions    int
+	lastID         atomic.Int64
+
 	sessions sync.WaitGroup
+	mu       sync.Mutex
+	active   int  // guarded by mu
+	stopped  bool // guarded by mu
 }
 
 // Option configures a [Server]. The options are:

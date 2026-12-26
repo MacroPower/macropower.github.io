@@ -53,23 +53,23 @@ type reader struct {
 	build func(width, room int) page
 	page  page
 
-	w, h        int // the frame
-	inset       int // columns between the edge of the window and the text
-	tall        bool
-	width, room int // the text
-	rows        int // lines of text that show
-	top         int
+	filter string
+	marks  map[int][]lipgloss.Range // the matches in each line
+	found  []int                    // lines where a match of filter starts
+	at     int                      // index in found
+	anchor int                      // the top line when the search began
 
 	// The section last jumped to counts as current until the text scrolls,
 	// because a short section near the end cannot reach the top line.
 	jumped  int // from 1, and 0 is none
 	jumpTop int
 
-	filter string
-	found  []int                    // lines where a match of filter starts
-	marks  map[int][]lipgloss.Range // the matches in each line
-	at     int                      // index in found
-	anchor int                      // the top line when the search began
+	w, h        int // the frame
+	inset       int // columns between the edge of the window and the text
+	width, room int // the text
+	rows        int // lines of text that show
+	top         int
+	tall        bool
 }
 
 // page is the text of a reader at one width.

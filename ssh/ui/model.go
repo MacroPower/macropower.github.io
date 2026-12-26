@@ -49,25 +49,24 @@ type searcher interface {
 
 // model is one session.
 type model struct {
-	site  *content.Site
-	now   time.Time
-	home  *dashboard
-	stack []screen
-	bar   *bar // nil when closed
-
-	flash    string
-	flashBad bool
-	flashID  int
-
-	areas  []area              // what the pointer can click, from the last draw
+	site   *content.Site
+	now    time.Time
+	home   *dashboard
+	bar    *bar                // nil when closed
 	reduce func(string) string // see [reducer]
-	w, h   int
+	flash  string
+	stack  []screen
+	areas  []area // what the pointer can click, from the last draw
+
+	w, h     int
+	flashID  int
+	flashBad bool
 }
 
 // area is a rectangle that runs do on a click.
 type area struct {
-	x, y, w, h int
 	do         func() tea.Cmd
+	x, y, w, h int
 }
 
 type flashDone int
@@ -234,7 +233,7 @@ func (m *model) bodyH() int { return m.h - m.bodyY() - m.footerH() }
 // click registers an area of the screen that is being drawn. The first area
 // that holds the pointer gets the click.
 func (m *model) click(x, y, w, h int, do func() tea.Cmd) {
-	m.areas = append(m.areas, area{x, y, w, h, do})
+	m.areas = append(m.areas, area{x: x, y: y, w: w, h: h, do: do})
 }
 
 func (m *model) clicked(x, y int) tea.Cmd {

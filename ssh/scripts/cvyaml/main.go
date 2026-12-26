@@ -75,11 +75,11 @@ func run(in io.Reader, out io.Writer) error {
 
 // parser holds the CV read so far.
 type parser struct {
-	cv       content.CV
 	employer string    // employer in the first role line
 	section  string    // empty before the first section
-	header   int       // lines before the first section
 	bullets  *[]string // bullets of the current entry, or nil before one
+	cv       content.CV
+	header   int // lines before the first section
 }
 
 // parse returns the CV in the text that pdftotext -layout prints.

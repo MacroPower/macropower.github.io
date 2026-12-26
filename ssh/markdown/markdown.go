@@ -39,13 +39,13 @@ type Heading struct {
 
 // Options say how [Render] draws a document.
 type Options struct {
-	Palette Palette
-	Width   int // the most columns of a line of text
-	Room    int // the most columns of a line of a diagram
-
 	// WideDiagram returns the markdown to show in place of a diagram that
 	// needs more than Room columns. When it is nil, [Render] cuts the diagram.
 	WideDiagram func(columns int) string
+
+	Palette Palette
+	Width   int // the most columns of a line of text
+	Room    int // the most columns of a line of a diagram
 }
 
 // Render renders src.
