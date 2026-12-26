@@ -213,7 +213,7 @@ func (m *model) header() []string {
 
 		out[i] = r.styled.String()
 		if m.w >= houseMinWidth {
-			out[i] = pad(out[i], m.w-houseWidth-2) + houseLine(i)
+			out[i] = pad(out[i], m.w-houseWidth-2) + houseLines[i]
 		}
 	}
 

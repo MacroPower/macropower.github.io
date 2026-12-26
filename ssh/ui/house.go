@@ -25,6 +25,11 @@ var (
 		`    YCOO  O CY `,
 		`     CCCCOROC  `,
 	}
+
+	// Every draw of the wide header shows the same house.
+	houseLines = [headerRows]string{
+		houseLine(0), houseLine(1), houseLine(2), houseLine(3), houseLine(4), houseLine(5),
+	}
 )
 
 func paintColor(c byte) style {
