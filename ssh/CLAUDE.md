@@ -4,6 +4,7 @@ Terminal version of the site, built with Bubble Tea and Wish. `README.md` covers
 
 - `content/` loads the Hugo files, `markdown/` renders posts, `clip/` plays short videos, `ui/` is the app, and `server/` runs one app per SSH session. `visitor/` holds the facts about a visitor that `server/` gives to `ui/`. Never write them to the logs.
 - `task test-ssh` runs golangci-lint and the tests. `task lint-ssh -- --fix` applies the automatic fixes. `task ssh` serves the app on 127.0.0.1:2222.
+- `task ssh-shot -- ':pods' Enter j s` builds the app, drives it in tmux at 80x24 and at 160x45, and prints the screen after each step. Use it to look at a change, instead of a tmux script of your own. `task ssh-shot -- -h` lists the flags.
 - When you run `golangci-lint run --fix`, always add `--disable govet`. The fix of govet for `fieldalignment` reorders the fields of a struct and deletes their comments, and the run then reports `0 issues`. `task lint-ssh -- --fix` adds the flag, so that run does not report the findings of govet. Run `task lint-ssh` after it, and reorder the fields by hand when it reports `fieldalignment`.
 - `ui/print.go` answers commands such as `ssh <host> get posts`, and `server/command.go` limits them. Commands must not read files, open connections, or start processes. They look up content that the server loaded at its start.
 

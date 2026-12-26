@@ -87,6 +87,13 @@ tasks:
     cmds:
       - go run . {{.CLI_ARGS}}
 
+  ssh-shot:
+    desc: "Print the screens of the SSH app after each key or text, such as -- ':pods' Enter j (-- -h lists the flags)"
+    dir: ssh
+    silent: true
+    cmds:
+      - go run ./scripts/shot {{.CLI_ARGS}}
+
   test-ssh:
     desc: Check and test the SSH site (matches CI)
     cmds:
