@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const VERSION = "6.4.299";
+const VERSION = "6.5.438";
 
 const dest = join(dirname(fileURLToPath(import.meta.url)), "..", "assets", "unity", "third_party", "pdf-js");
 const work = mkdtempSync(join(tmpdir(), "vendor-pdfjs-"));
