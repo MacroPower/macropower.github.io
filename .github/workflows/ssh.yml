@@ -52,7 +52,7 @@ jobs:
 
       # Keep version in sync with devbox.json.
       - name: Lint
-        uses: golangci/golangci-lint-action@v10
+        uses: golangci/golangci-lint-action@v9
         with:
           version: v2.16.0
           working-directory: ssh
