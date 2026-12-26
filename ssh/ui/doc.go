@@ -2,8 +2,9 @@
 // k9s, a terminal UI for Kubernetes clusters. The posts, projects, CV entries,
 // links, and sponsors of the site are its resources.
 //
-// [New] returns the model of one session. The model keeps a stack of screens,
-// and the breadcrumbs show that stack. Each screen is a dashboard, a table, or
-// a text to read, and draws the body between the header and the breadcrumbs.
-// Sessions share one [content.Site] and never write to it.
+// [New] returns a function that creates the model of one session. The model
+// keeps a stack of screens, and the breadcrumbs show that stack. Each screen is
+// a dashboard, a table, or a text to read, and draws the body between the header
+// and the breadcrumbs. Sessions share one [content.Site] and never write to it.
+// They also share the posts that they render.
 package ui

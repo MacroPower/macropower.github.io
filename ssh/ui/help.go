@@ -65,7 +65,7 @@ const (
 func helpReader() *reader {
 	return &reader{
 		kind: helpKind, title: title{kind: "help", count: -1}, name: "help",
-		build: func(w, room int) page { return page{lines: helpLines(w, room)} },
+		build: func(w, room int) page { return newPage(helpLines(w, room), nil) },
 	}
 }
 

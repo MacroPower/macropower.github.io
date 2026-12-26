@@ -16,7 +16,6 @@ import (
 	"syscall"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	gossh "golang.org/x/crypto/ssh"
 
 	"github.com/MacroPower/macropower.github.io/ssh/content"
@@ -104,7 +103,7 @@ func run(ctx context.Context, args []string, w io.Writer) error {
 		slog.Int("projects", len(pages.Projects)),
 	)
 
-	return server.New(signer, func() tea.Model { return ui.New(pages) },
+	return server.New(signer, ui.New(pages),
 		server.WithIdleTimeout(*idle),
 		server.WithSessionTimeout(*limit),
 		server.WithMaxSessions(*sessions),

@@ -79,6 +79,10 @@ type page struct {
 	index index
 }
 
+func newPage(lines []string, heads []markdown.Heading) page {
+	return page{lines: lines, heads: heads, index: newIndex(lines)}
+}
+
 func (r *reader) crumb() string { return r.name }
 
 func (r *reader) view() string {
@@ -143,7 +147,6 @@ func (r *reader) resize(width, room int) {
 	old := r.page
 	r.width, r.room = width, room
 	r.page = r.build(width, room)
-	r.page.index = newIndex(r.page.lines)
 
 	if old.lines == nil {
 		return

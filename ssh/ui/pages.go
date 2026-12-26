@@ -9,19 +9,19 @@ import (
 	"github.com/MacroPower/macropower.github.io/ssh/markdown"
 )
 
-func postReader(r *resource) *reader {
+func postReader(l *library, r *resource) *reader {
 	return &reader{
 		kind: readKind, title: title{kind: "post", scope: r.name, count: -1}, name: r.name, res: r,
-		build: article(r.title, r.sub, r.post.Body, r.url),
+		build: l.article(r.title, r.sub, r.post.Body, r.url),
 	}
 }
 
-func cvReader(s *content.Site, now time.Time) *reader {
+func cvReader(l *library, s *content.Site, now time.Time) *reader {
 	r := cvResource(s)
 	rd := &reader{
 		kind: readKind, title: title{kind: "cv", scope: r.name, count: -1}, name: r.name, res: r,
 		labels: map[string]string{},
-		build: article(s.Name, []string{s.JobTitle, s.CV.Company.Name, s.CV.Company.Location, s.CV.Company.Dates},
+		build: l.article(s.Name, []string{s.JobTitle, s.CV.Company.Name, s.CV.Company.Location, s.CV.Company.Dates},
 			cvText(s, now), r.url),
 	}
 
@@ -69,8 +69,35 @@ func cvText(s *content.Site, now time.Time) string {
 
 // article renders a title, a line of facts, and the markdown of the web page at
 // url.
-func article(name string, facts []string, body, url string) func(int, int) page {
-	wide := func(columns int) string {
+func (l *library) article(name string, facts []string, body, url string) func(int, int) page {
+	render := func(k pageKey) page {
+		lines := styled(sStrong, wrap(name, k.width))
+		lines = append(lines, styled(sText, wrapParts(facts, k.width))...)
+		lines = append(lines, "")
+
+		d := markdown.Render(k.body, markdown.Options{
+			Width: k.width, Room: k.room, Palette: palette, WideDiagram: wideNote(k.url),
+		})
+		for i := range d.Headings {
+			d.Headings[i].Line += len(lines)
+		}
+
+		return newPage(append(lines, d.Lines...), d.Headings)
+	}
+	diagram := markdown.DiagramWidth(body)
+
+	return func(w, room int) page {
+		// More room than the widest diagram needs does not change the page.
+		room = min(room, max(w, diagram))
+
+		return l.page(pageKey{url: url, body: body, width: w, room: room}, render)
+	}
+}
+
+// wideNote returns the text that replaces a diagram that is too wide for the
+// window. It links to the web page at url.
+func wideNote(url string) func(columns int) string {
+	return func(columns int) string {
 		note := "This diagram is too wide for this app."
 		if w := windowFor(columns); w > 0 {
 			note = fmt.Sprintf("This diagram needs a window that is %d columns wide.", w)
@@ -78,36 +105,18 @@ func article(name string, facts []string, body, url string) func(int, int) page 
 
 		return fmt.Sprintf("%s You can also [see it on the website](%s).", note, url)
 	}
-
-	return func(w, room int) page {
-		var p page
-
-		p.lines = append(p.lines, styled(sStrong, wrap(name, w))...)
-		p.lines = append(p.lines, styled(sText, wrapParts(facts, w))...)
-		p.lines = append(p.lines, "")
-
-		d := markdown.Render(body, markdown.Options{Width: w, Room: room, Palette: palette, WideDiagram: wide})
-		for _, h := range d.Headings {
-			h.Line += len(p.lines)
-			p.heads = append(p.heads, h)
-		}
-
-		p.lines = append(p.lines, d.Lines...)
-
-		return p
-	}
 }
 
 func describeReader(r *resource) *reader {
 	return &reader{
 		kind: describeKind, title: title{kind: "describe", scope: r.path(), count: -1}, name: "describe", res: r,
-		build: func(w, _ int) page { return page{lines: r.describe(w)} },
+		build: func(w, _ int) page { return newPage(r.describe(w), nil) },
 	}
 }
 
 func yamlReader(r *resource) *reader {
 	return &reader{
 		kind: yamlKind, title: title{kind: "yaml", scope: r.path(), count: -1}, name: "yaml", res: r,
-		build: func(w, _ int) page { return page{lines: r.yaml(w)} },
+		build: func(w, _ int) page { return newPage(r.yaml(w), nil) },
 	}
 }

@@ -58,7 +58,7 @@ func start(t *testing.T, w, h int) *model {
 	site, err := loadSite()
 	require.NoError(t, err)
 
-	m := newModel(site, today)
+	m := newModel(site, newLibrary(), today)
 	resize(m, w, h)
 
 	return m
@@ -688,7 +688,7 @@ func TestSessionsShareASite(t *testing.T) {
 func TestEmptySite(t *testing.T) {
 	t.Parallel()
 
-	m := newModel(&content.Site{Host: "jacobcolvin.com"}, today)
+	m := newModel(&content.Site{Host: "jacobcolvin.com"}, newLibrary(), today)
 	resize(m, 120, 36)
 	fits(t, m, "home")
 

@@ -169,6 +169,12 @@ func prepare(src string, o Options) []string {
 	return out
 }
 
+// DiagramWidth returns the least [Options] Room that shows every diagram of src,
+// or 0 when src has no diagram.
+func DiagramWidth(src string) int {
+	return diagramWidth(strings.Split(strings.ReplaceAll(src, "\t", "  "), "\n"))
+}
+
 // diagramWidth is the width of the drawing in a code block, or 0 for other
 // code. Two columns of margin count too.
 func diagramWidth(code []string) int {

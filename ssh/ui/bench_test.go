@@ -23,7 +23,7 @@ func BenchmarkKey(b *testing.B) {
 	for name, keys := range screens {
 		for _, size := range []tea.WindowSizeMsg{{Width: 120, Height: 36}, {Width: 220, Height: 60}} {
 			b.Run(name+"/"+sizeName(size), func(b *testing.B) {
-				m := newModel(site, today)
+				m := newModel(site, newLibrary(), today)
 				m.Update(size)
 				press(m, keys...)
 				b.ReportAllocs()

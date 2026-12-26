@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -161,6 +162,31 @@ func TestPostsKeepTheirText(t *testing.T) {
 					}
 				}
 			}
+		})
+	}
+}
+
+// The app counts on this to share a page between windows of different widths.
+func TestDiagramWidth(t *testing.T) {
+	t.Parallel()
+
+	assert.Zero(t, markdown.DiagramWidth("one\n```\ntwo\n```"))
+	assert.Equal(t, 9, markdown.DiagramWidth("```\n\t└── a\n```"))
+
+	site, err := content.Load(os.DirFS("../.."))
+	require.NoError(t, err)
+
+	for i := range site.Posts {
+		p := &site.Posts[i]
+
+		t.Run(p.Slug, func(t *testing.T) {
+			t.Parallel()
+
+			render := func(room int) markdown.Doc {
+				return markdown.Render(p.Body, markdown.Options{Width: 56, Room: room, WideDiagram: strconv.Itoa})
+			}
+			enough := max(56, markdown.DiagramWidth(p.Body))
+			assert.Equal(t, render(enough), render(enough+20))
 		})
 	}
 }

@@ -52,6 +52,7 @@ type model struct {
 	site   *content.Site
 	now    time.Time
 	home   *dashboard
+	books  *library
 	bar    *bar                // nil when closed
 	reduce func(string) string // see [reducer]
 	flash  string
@@ -71,15 +72,20 @@ type area struct {
 
 type flashDone int
 
-// New creates the [tea.Model] of one session. Sessions can share one site,
-// because the model does not change it.
-func New(site *content.Site) tea.Model { return newModel(site, time.Now()) }
+// New returns a function that creates the [tea.Model] of one session. The
+// sessions share the site, which they do not change, and the posts that they
+// render.
+func New(site *content.Site) func() tea.Model {
+	books := newLibrary()
 
-func newModel(site *content.Site, now time.Time) *model {
+	return func() tea.Model { return newModel(site, books, time.Now()) }
+}
+
+func newModel(site *content.Site, books *library, now time.Time) *model {
 	home := newDashboard(site, now)
 
 	return &model{
-		site: site, now: now, home: home, stack: []screen{home}, reduce: reducer(colorprofile.TrueColor),
+		site: site, now: now, home: home, books: books, stack: []screen{home}, reduce: reducer(colorprofile.TrueColor),
 	}
 }
 
@@ -294,11 +300,11 @@ func (m *model) openFiltered(view, filter string) tea.Cmd {
 func (m *model) show(r *resource) tea.Cmd {
 	switch {
 	case r.post != nil:
-		m.push(postReader(r))
+		m.push(postReader(m.books, r))
 	case r.project != nil:
 		m.push(describeReader(r))
 	case r.view() == "cv":
-		cv := cvReader(m.site, m.now)
+		cv := cvReader(m.books, m.site, m.now)
 		m.push(cv)
 
 		for i, h := range cv.page.heads {
