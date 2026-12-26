@@ -8,7 +8,7 @@ If the conversation does not hold a written pattern, ask for it in one sentence 
 
 Answer with one code block that holds the whole pattern in the notation, and write nothing before or after it. The person pastes the block into the page.
 
-- Mark each guess and each change with a comment on its own line, directly above the line that it is about. Start the comment with `// GUESS:` and say in a few words what the written pattern left open or what you replaced.
+- Mark each guess and each change with a comment on its own line, directly above the line that it is about. Start the comment with `// GUESS:` and say in a few words what the written pattern left open or what you replaced. The hex value of a color and the `stuff 0%` of a flat piece do not need a mark.
 - Do not copy the instructions or the story of the written pattern into comments.
 - When the person sends you problems that the page reported, correct them and answer with the whole pattern again.
 
@@ -31,9 +31,9 @@ Each line holds one thing. Case and extra spaces do not matter. `//` starts a co
 Only the name of a piece is required. The options after it can stand in any order.
 
 - The name starts with a letter and holds only letters, digits, underscores, and hyphens. It has no spaces, as in `piece LeftEar`. Two pieces cannot have the same name.
-- `x2` makes two copies. Without it, the piece has one copy. Never write two pieces that differ only in color or in position.
-- `@red` is the first yarn. `@#c8322b` works without a color line. With more colors, the copies take the colors in turn, as in `piece Spike x4 @red @blue`. A piece must not have more colors than copies. Without a color, the piece is cream.
-- `stuff 40%` is how firmly the piece is stuffed, from 0% to 100%. Without it, the piece is stuffed firmly. Write `stuff 0%` for a piece without stuffing, and about `stuff 40%` for a lightly stuffed one.
+- `x2` makes two copies. Without it, the piece has one copy. Never write two pieces that differ only in color or in position, even when the written pattern names them apart. Two eyes and a nose from the same circle are one piece, as in `piece Dot x3 @blue @blue @red`.
+- `@red` is the first yarn. `@#c8322b` works without a color line. With more colors, the copies take the colors in turn, as in `piece Spike x4 @red @blue`. A piece line must not name more colors than copies. Color changes inside the rounds do not count. Without a color, the piece is cream.
+- `stuff 40%` is how firmly the piece is stuffed, from 0% to 100%. Without it, the piece is stuffed firmly. Write about `stuff 70%` for medium stuffing, about `stuff 40%` for light stuffing, and `stuff 0%` for none.
 
 ## Rounds
 
@@ -76,11 +76,12 @@ A seam names the piece that you attach, and then one place for each copy of it. 
 | `Body 16:34-2` | From stitch 34 past the end of the round to stitch 2 |
 | `Arm.2` | The second copy of a piece, which you must name when another piece attaches to it |
 
-- The first piece attaches by its last round. When its round 1 is the attached end, write `sew Head 1 to Body`.
+- The piece that a seam names first attaches by its last round. When its round 1 is the attached end, write `sew Head 1 to Body`.
 - A flat circle attaches by its last round, too, so its round 1 faces out. To put a second circle on top of it, write `sew Pupil to Eye 1`.
 - A place without a name is on the same piece and the same copy as the place before it, as in `sew Spike to Head 9-12:17, Body 3-6:20, 8-11:20`.
 - The number of places must match the number of copies. To attach the copies on separate lines, name each one, as in `sew Arm.1 to Body 16:1-4`.
-- Attach the small piece to the large one. The page places each piece by its first seam, at the middle of the place. The long side of a flat end lies along the long side of the place.
+- Attach the small piece to the large one. The page places each piece by its first seam, at the middle of the place.
+- Two kinds of pieces have a flat end with a long side: a tube with `stuff 0%`, and a piece with only a few rounds around a chain. The long side of the end lies along the long side of the place, so it follows the round on `Body 10:5-8` and crosses the rounds on `Body 9-12:17`. Do not sew such a piece to a place with as many stitches as rounds, such as `Body 16:3` or `Body 9-12:17-20`, because the page can then turn it either way.
 - Give every piece except the main one a seam. A piece without one lies beside the toy.
 
 ### Pose
@@ -116,7 +117,9 @@ On a lying piece with the top at stitch 1, these stitches lie on each side:
 | Bottom | 1 + N / 2 | 1 + N / 2 |
 | Left | 1 + N / 4 | 1 + 3N / 4 |
 
-When the front of an upright piece or the top of a lying piece is at another stitch, add the difference to every row of the table. Subtract N from each result that is larger than N, and round the result to a whole stitch.
+When the front of an upright piece or the top of a lying piece is at another stitch, add the difference to every row of the table.
+
+Round each result to the nearest whole stitch. When a result ends in a half, name both stitches around it, so that the left side and the right side match. In a round of 18 stitches, the sides at 5.5 and 14.5 are `10:5-6` and `10:14-15`. Then subtract N from each stitch that is larger than N.
 
 On a piece that starts from a chain, stitch 1 lies at one end of the chain, so the middle of a long side is near stitch 1 + N / 4 or 1 + 3N / 4. Name one of those as the front of an upright piece or as the top of a lying one, and count the other sides from there.
 

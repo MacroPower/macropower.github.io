@@ -149,6 +149,62 @@ describe("the prompt", () => {
     }
   });
 
+  it("rounds the sides that lie between two stitches", () => {
+    const [, count, right, left, ...places] =
+      /In a round of (\d+) stitches, the sides at ([\d.]+) and ([\d.]+) are `(10:[\d-]+)` and `(10:[\d-]+)`/.exec(prompt) ?? [];
+    expect([Number(right), Number(left)]).toEqual([1 + Number(count) / 4, 1 + (3 * Number(count)) / 4]);
+    expect(places).toEqual([right, left].map((side) => `10:${Math.floor(Number(side))}-${Math.ceil(Number(side))}`));
+    const ball = ["piece Ball", ...BALL, "top Ball 1", "front Ball 7:1"];
+    expect(parsePattern(ball.join("\n")).pieces[0]?.rounds[9]?.count).toBe(Number(count));
+    expect(places.map((place) => sideOf(ball, `Ball ${place}`, true))).toEqual(["Right", "Left"]);
+  });
+
+  describe("on the long side of an end", () => {
+    /** Measures a piece on the front of a body, with rounds 4 to 16 of 24
+     *  stitches.
+     *  @param {string[]} part The lines of the piece, which is red.
+     *  @param {string} place @returns {number} The width over the height. */
+    const ratioOf = (part, place) => {
+      const pattern = parsePattern(["piece Body", ...BALL.slice(0, 4), "5-16: sc around", "top Body 1", `front ${place}`,
+        ...part, `sew Part to ${place}`].join("\n"));
+      expect(pattern.problems).toEqual([]);
+      const model = assemble(pattern);
+      if (!model) throw new Error("The toy has no model.");
+      const [width = 0, height = 1] = [0, 1].map((axis) => {
+        const feet = model.colors.flatMap((color, i) => color === "#ff0000" ? [model.stitches[16 * i + 12 + axis] ?? 0] : []);
+        return Math.max(...feet) - Math.min(...feet);
+      });
+      return width / height;
+    };
+
+    describe.each([
+      ["a tube", ["piece Part @#f00 stuff 0%", "1: 6 sc in mc", "2: inc x6", "3-8: sc around"]],
+      ["a piece around a chain", ["piece Part @#f00", "1: 20 sc in ch 10"]],
+    ])("of %s", (_, part) => {
+      it("tells which way it lies", () => {
+        const [, along = "", across = ""] =
+          /follows the round on `(Body [^`]+)` and crosses the rounds on `(Body [^`]+)`/.exec(prompt) ?? [];
+        expect(ratioOf(part, along)).toBeGreaterThan(1.5);
+        expect(ratioOf(part, across)).toBeLessThan(1 / 1.5);
+      });
+
+      it("warns about the places that turn it either way", () => {
+        const [, ...places] = /as many stitches as rounds, such as `Body (\S+)` or `Body (\S+)`/.exec(prompt) ?? [];
+        expect(places).toHaveLength(2);
+        for (const place of places) {
+          const [, first, last = first, from, to = from] = /^(\d+)(?:-(\d+))?:(\d+)(?:-(\d+))?$/.exec(place) ?? [];
+          const more = Number(last) - Number(first);
+          expect(Number(to) - Number(from)).toBe(more);
+          // The same place on two rounds of 24 stitches.
+          const [low, high] = [4, 9].map((round) =>
+            ratioOf(part, `Body ${more ? `${round}-${round + more}` : round}:${from}-${to}`));
+          expect(low).toBeLessThan(1 / 1.5);
+          expect(high).toBeGreaterThan(1.5);
+        }
+      });
+    });
+  });
+
   /** A body with an open end and the front at stitch 1.
    *  @param {number} top */
   const body = (top) => ["piece Body", ...BALL.slice(0, 6), `top Body ${top}`, "front Body 7:1"];
