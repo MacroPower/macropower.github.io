@@ -14,7 +14,7 @@
  *   strand without grooves.
  * @property {number} pile How far the fibers stand out from a strand.
  * @property {readonly Detail[]} detail How finely to draw the yarn. Each
- *   piece takes the first row whose limit holds its stitches.
+ *   model takes the first row whose limit holds its stitches.
  *
  * @typedef {object} Detail
  * @property {number} limit

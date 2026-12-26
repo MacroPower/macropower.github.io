@@ -2,8 +2,10 @@
 // on every change, and the fragment of the URL keeps it. The pattern can
 // come from the link of a stranger, so the page never parses its text as
 // HTML. The page writes that text only as text, as form values, and as the
-// label of the canvas. viewer.js draws one piece of the pattern in 3D.
+// label of the canvas. viewer.js draws the whole toy or one of its pieces.
 
+import { assemble } from "./assembly.js";
+import { shapePiece } from "./geometry.js";
 import { hashToPattern, hashToYarn, LinkError, patternToHash } from "./link.js";
 import { parsePattern } from "./notation.js";
 import { createViewer, ZOOM_STEP } from "./viewer.js";
@@ -39,10 +41,13 @@ function start(root) {
   const views = /** @type {NodeListOf<HTMLButtonElement>} */ (root.querySelectorAll("[data-crochet-view]"));
   const example = text.defaultValue;
   const viewer = createViewer(canvas);
-  /** @type {Piece[]} */
+  /** @type {Pattern} */
+  let pattern = parsePattern("");
+  // The entries of the menu, where null stands for the whole toy.
+  /** @type {(Piece | null)[]} */
   let shown = [];
-  // The yarn and the piece on the canvas as JSON without line numbers, so that an
-  // edit to another part of the pattern does not build the model again.
+  // The yarn and the model on the canvas as JSON without line numbers, so
+  // that an edit to another part of the pattern does not build it again.
   let drawn = "";
   // The entry that the visitor picked, or null for the first one. An edit
   // can take the piece out of the pattern for a moment, so the select alone
@@ -67,7 +72,7 @@ function start(root) {
   });
   choice.addEventListener("change", () => {
     const piece = shown[choice.selectedIndex];
-    if (piece) picked = { name: choice.value, copy: piece.copy, line: piece.line };
+    picked = piece ? { name: choice.value, copy: piece.copy, line: piece.line } : null;
     showModel();
   });
   yarns.replaceChildren(...Object.entries(YARNS).map(([name, { label }]) => new Option(label, name)));
@@ -176,7 +181,7 @@ function start(root) {
 
   /** Checks the pattern and shows the result. */
   function show() {
-    const pattern = parsePattern(text.value);
+    pattern = parsePattern(text.value);
     const count = pattern.problems.length;
     summary.textContent = count > 0
       ? `${plural(count, "problem")} in the pattern.`
@@ -215,13 +220,13 @@ function start(root) {
     pieces.replaceChildren(...rows);
     const table = pieces.closest("table");
     if (table) table.hidden = rows.length === 0;
-    listModels(pattern);
+    listModels();
   }
 
-  /** Offers the pieces that the viewer can draw. Copies in the same
-   *  yarn share one entry.
-   *  @param {Pattern} pattern */
-  function listModels({ pieces: all }) {
+  /** Offers the whole toy, when a seam joins its pieces, and then each
+   *  piece. Copies in the same yarn share one entry. */
+  function listModels() {
+    const { pieces: all, seams } = pattern;
     /** @type {Map<string, Piece>} */
     const models = new Map();
     for (const piece of all) {
@@ -230,15 +235,17 @@ function start(root) {
       if (differs) models.set(`${piece.name}.${piece.copy}`, piece);
       else if (piece.copy === 1) models.set(piece.name, piece);
     }
-    shown = [...models.values()];
-    const names = [...models.keys()];
-    choice.replaceChildren(...names.map((name) => new Option(name, name)));
+    // A piece cannot have the empty name of the whole toy.
+    const toy = seams.length > 0;
+    shown = [...(toy ? [null] : []), ...models.values()];
+    const names = [...(toy ? [""] : []), ...models.keys()];
+    choice.replaceChildren(...names.map((name) => new Option(name || "Whole toy", name)));
     if (picked) {
       const { name, copy, line } = picked;
       let at = names.indexOf(name);
       // A new name leaves the piece on its line.
-      if (at < 0) at = shown.findIndex((piece) => piece.line === line && piece.copy === copy);
-      if (at < 0) at = shown.findIndex((piece) => piece.line === line);
+      if (at < 0) at = shown.findIndex((piece) => piece?.line === line && piece.copy === copy);
+      if (at < 0) at = shown.findIndex((piece) => piece?.line === line);
       const piece = shown[at];
       if (piece) {
         choice.selectedIndex = at;
@@ -248,23 +255,27 @@ function start(root) {
     showModel();
   }
 
-  /** Draws the chosen piece. */
+  /** Draws the whole toy or the chosen piece. */
   function showModel() {
-    const piece = shown[choice.selectedIndex] ?? null;
+    const piece = shown[choice.selectedIndex];
+    const { pieces: all, seams, top, front } = pattern;
     if (viewer) {
-      const next = JSON.stringify([yarn(), piece], (key, value) => key === "line" ? undefined : value);
-      if (next !== drawn) viewer.show(piece, yarn());
+      const source = piece === null ? { all, seams, top, front } : piece;
+      const next = JSON.stringify([yarn(), source], (key, value) => key === "line" ? undefined : value);
+      if (next !== drawn) viewer.show(piece === null ? assemble(pattern) : piece ? shapePiece(piece) : null, yarn());
       drawn = next;
     }
-    const visible = viewer !== null && piece !== null;
+    const visible = viewer !== null && piece !== undefined;
     canvas.hidden = !visible;
     choice.hidden = !visible;
     yarns.hidden = !visible;
     for (const button of views) button.hidden = !visible;
     note.hidden = visible;
-    if (piece && visible) {
-      const count = piece.rounds.reduce((sum, round) => sum + round.count, 0);
-      canvas.setAttribute("aria-label", `3D model of ${choice.value}, ${plural(piece.rounds.length, "round")}, ${plural(count, "stitch", "stitches")}`);
+    if (visible) {
+      const label = piece
+        ? `${choice.value}, ${plural(piece.rounds.length, "round")}, ${plural(piece.rounds.reduce((sum, round) => sum + round.count, 0), "stitch", "stitches")}`
+        : `the whole toy, ${plural(all.length, "piece")}, ${plural(pattern.stitches, "stitch", "stitches")}`;
+      canvas.setAttribute("aria-label", `3D model of ${label}`);
     } else {
       note.textContent = viewer
         ? "The model appears after the first round of a piece."

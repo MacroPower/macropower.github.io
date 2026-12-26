@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { shapePiece } from "./geometry.js";
+import { countSweeps, MODEL_STEPS, shapePiece } from "./geometry.js";
 import { MAX_STITCHES, parsePattern } from "./notation.js";
 
 /** @typedef {import("./geometry.js").Vec3} Vec3 */
@@ -264,9 +264,31 @@ describe("skin", () => {
   });
 });
 
+describe("a piece of a large model", () => {
+  const tube = /** @type {import("./notation.js").Piece} */ (parsePattern("piece A\n1: 6 sc in mc\n2-40: sc around").pieces[0]);
+
+  it("has a coarser skin", () => {
+    // Each round has two rings of vertices, and the start has a cap.
+    const [large, alone] = [{ pieces: 100, rounds: MAX_STITCHES }, undefined].map((model) => shapePiece(tube, model).skin.stitch.length);
+    expect(large).toBe(40 * 2 * 13 + 1);
+    expect(alone).toBe(40 * 2 * 49 + 1);
+  });
+
+  it("takes its share of the updates", () => {
+    for (const pieces of [1, 3, 100]) {
+      for (const rounds of [1, 7, 40, MAX_STITCHES / pieces].map(Math.floor)) {
+        const total = pieces * rounds * countSweeps(rounds, pieces);
+        // A piece never stops in the middle of a sweep.
+        expect(total).toBeLessThanOrEqual(MODEL_STEPS + pieces * rounds);
+      }
+    }
+    expect(countSweeps(200, 100)).toBeLessThan(countSweeps(200, 1) / 10);
+  });
+});
+
 it("gives the same shape for the same pattern", () => {
   const text = readFileSync(new URL("example.txt", import.meta.url), "utf8");
-  const shapes = () => parsePattern(text).pieces.map(shapePiece);
+  const shapes = () => parsePattern(text).pieces.map((piece) => shapePiece(piece));
   expect(shapes()).toEqual(shapes());
 });
 

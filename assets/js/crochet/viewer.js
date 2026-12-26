@@ -1,4 +1,4 @@
-// Draws one crocheted piece with Three.js and lets a visitor turn it. The
+// Draws a crocheted model with Three.js and lets a visitor turn it. The
 // viewer paints a frame only after a change, so a page at rest costs
 // nothing.
 
@@ -7,24 +7,23 @@ import {
   InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshLambertMaterial,
   MeshStandardMaterial, PerspectiveCamera, RepeatWrapping, RGBAFormat, Scene, Vector2, WebGLRenderer,
 } from "three";
-import { shapePiece } from "./geometry.js";
 import { PILE_CUT, pileMap, plyMap, stitchMesh, TEXTURE_SIZE, YARNS } from "./yarn.js";
 
 /**
  * @typedef {import("three").Material} Material
- * @typedef {import("./notation.js").Piece} Piece
+ * @typedef {import("./geometry.js").Model} Model
  * @typedef {import("./yarn.js").Detail} Detail
  * @typedef {import("./yarn.js").Yarn} Yarn
  * @typedef {import("./yarn.js").YarnName} YarnName
  */
 
-/** The view of the camera around the middle of the piece. Yaw and pitch
- *  are in radians, and zoom 1 fits the whole piece. */
+/** The view of the camera around the middle of the model. Yaw and pitch
+ *  are in radians, and zoom 1 fits the whole model. */
 const START = /** @type {Readonly<{ yaw: number, pitch: number, zoom: number }>} */ ({ yaw: 0.45, pitch: 0.42, zoom: 1 });
 const MAX_PITCH = 1.5;
 const MIN_ZOOM = 0.6;
 const MAX_ZOOM = 8;
-/** How far one arrow key turns the piece, in radians. The side in view
+/** How far one arrow key turns the model, in radians. The side in view
  *  follows the arrow, as it follows a drag. */
 const KEY_TURN = Math.PI / 18;
 /** How much one button or key press zooms. */
@@ -35,8 +34,8 @@ const FIELD_OF_VIEW = 28;
 
 /**
  * @typedef {object} Viewer
- * @property {(piece: Piece | null, yarn: YarnName) => void} show Draws the
- *   piece in the yarn and keeps the view, or clears the canvas.
+ * @property {(model: Model | null, yarn: YarnName) => void} show Draws the
+ *   model in the yarn and keeps the view, or clears the canvas.
  * @property {(factor: number) => void} zoomBy
  * @property {() => void} reset Returns to the first view.
  */
@@ -54,7 +53,7 @@ export function createViewer(canvas) {
   const camera = new PerspectiveCamera(FIELD_OF_VIEW);
   scene.add(camera);
   scene.add(new HemisphereLight(0xffffff, 0x8a7f78, 1.8));
-  // The lights move with the camera, so every side of the piece is lit.
+  // The lights move with the camera, so every side of the model is lit.
   const key = new DirectionalLight(0xfff6ea, 2.1);
   key.position.set(-0.7, 0.9, 0.8);
   const rim = new DirectionalLight(0xdfe8ff, 0.9);
@@ -69,7 +68,7 @@ export function createViewer(canvas) {
   const meshes = new Map();
 
   /** @type {{ stitches: InstancedMesh, skin: Mesh, center: readonly number[], radius: number } | null} */
-  let model = null;
+  let shown = null;
   let view = { ...START };
   let queued = false;
 
@@ -77,16 +76,16 @@ export function createViewer(canvas) {
   canvas.addEventListener("webglcontextrestored", draw);
   listen();
   return {
-    show(piece, yarn) {
-      if (model) {
-        scene.remove(model.stitches, model.skin);
-        model.stitches.dispose();
-        model.skin.geometry.dispose();
-        model = null;
+    show(model, yarn) {
+      if (shown) {
+        scene.remove(shown.stitches, shown.skin);
+        shown.stitches.dispose();
+        shown.skin.geometry.dispose();
+        shown = null;
       }
-      if (piece) {
-        model = build(piece, yarn);
-        scene.add(model.stitches, model.skin);
+      if (model) {
+        shown = build(model, yarn);
+        scene.add(shown.stitches, shown.skin);
       }
       draw();
     },
@@ -97,31 +96,30 @@ export function createViewer(canvas) {
     },
   };
 
-  /** @param {Piece} piece @param {YarnName} name */
-  function build(piece, name) {
+  /** @param {Model} model @param {YarnName} name */
+  function build(model, name) {
     /** @type {Yarn} */
     const yarn = YARNS[name];
-    const shape = shapePiece(piece);
-    const count = shape.colors.length;
+    const count = model.colors.length;
     const detail = /** @type {Detail} */ (yarn.detail.find((row) => count <= row.limit));
     const mesh = meshes.get(detail) ?? stitchGeometry(yarn, detail);
     meshes.set(detail, mesh);
     const material = materials.get(name) ?? yarnMaterials(yarn);
     materials.set(name, material);
     const stitches = new InstancedMesh(mesh, material, count);
-    stitches.instanceMatrix.array.set(shape.stitches);
-    // The whole piece is in view or none of it, so skip the bounds check.
+    stitches.instanceMatrix.array.set(model.stitches);
+    // The whole model is in view or none of it, so skip the bounds check.
     stitches.frustumCulled = false;
     /** @type {Map<string, Color>} */
     const known = new Map();
-    const colors = shape.colors.map((hex) => {
+    const colors = model.colors.map((hex) => {
       const color = known.get(hex) ?? new Color(hex);
       known.set(hex, color);
       return color;
     });
     for (const [i, color] of colors.entries()) stitches.setColorAt(i, color);
 
-    const { positions, normals, indices, stitch } = shape.skin;
+    const { positions, normals, indices, stitch } = model.skin;
     const geometry = new BufferGeometry();
     geometry.setAttribute("position", new BufferAttribute(positions, 3));
     geometry.setAttribute("normal", new BufferAttribute(normals, 3));
@@ -134,7 +132,7 @@ export function createViewer(canvas) {
     geometry.setAttribute("color", new BufferAttribute(shade, 3));
     const skin = new Mesh(geometry, fabric);
     skin.frustumCulled = false;
-    return { stitches, skin, center: shape.center, radius: shape.radius + yarn.pile };
+    return { stitches, skin, center: model.center, radius: model.radius + yarn.pile };
   }
 
   /** Paints the next frame. Several calls before it paint once. */
@@ -153,14 +151,14 @@ export function createViewer(canvas) {
     const ratio = Math.min(window.devicePixelRatio, 2);
     renderer.setPixelRatio(ratio);
     renderer.setSize(clientWidth, clientHeight, false);
-    if (model) {
-      const { center, radius } = model;
+    if (shown) {
+      const { center, radius } = shown;
       const [x = 0, y = 0, z = 0] = center;
       camera.aspect = clientWidth / clientHeight;
       const half = (FIELD_OF_VIEW * Math.PI) / 360;
       const narrow = Math.atan(Math.tan(half) * Math.min(1, camera.aspect));
       // Zoom changes the lens, not the distance, so the camera never
-      // enters the piece.
+      // enters the model.
       const distance = (1.06 * radius) / Math.sin(narrow);
       camera.zoom = view.zoom;
       camera.near = Math.max(distance - 1.1 * radius, 0.01);
@@ -210,7 +208,7 @@ export function createViewer(canvas) {
         if (before > 0) zoomBy(after / before);
         return;
       }
-      // A drag across the canvas turns the piece half around. A close view
+      // A drag across the canvas turns the model half around. A close view
       // turns more slowly.
       const speed = Math.PI / Math.min(canvas.clientWidth, canvas.clientHeight) / Math.max(1, view.zoom);
       turnBy((last.x - now.x) * speed, (now.y - last.y) * speed);

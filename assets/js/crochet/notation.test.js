@@ -87,7 +87,7 @@ describe("round problems", () => {
   it("reports each line that it cannot read, and does not blame the round after it", () => {
     expect(problems("piece A\n1: 6 sc in mc\n2: 6 foo\n3: 9 sc\nhello\n4: 9 sc")).toEqual([
       '3: The notation has no stitch named "foo". It has sc, hdc, dc, sl st, inc, and dec.',
-      '5: This line is not a color, a piece, a round such as "2: inc x6", or a seam.',
+      '5: This line is not a color, a piece, a round such as "2: inc x6", a seam, a top, or a front.',
     ]);
   });
 
@@ -206,8 +206,8 @@ describe("seams", () => {
     const { seams, problems: found } = parsePattern(`${body}sew Arm to Body 3-4:1-3, 3-4:11-2`);
     expect(found).toEqual([]);
     expect(seams).toEqual([
-      { line: 8, from: { piece: 1, rounds: [2, 2], stitches: null }, to: { piece: 0, rounds: [3, 4], stitches: [1, 3] } },
-      { line: 8, from: { piece: 2, rounds: [2, 2], stitches: null }, to: { piece: 0, rounds: [3, 4], stitches: [11, 2] } },
+      { line: 8, from: { piece: 1, rounds: [2, 2], stitches: null }, to: { piece: 0, rounds: [3, 4], stitches: [1, 3] }, pose: [] },
+      { line: 8, from: { piece: 2, rounds: [2, 2], stitches: null }, to: { piece: 0, rounds: [3, 4], stitches: [11, 2] }, pose: [] },
     ]);
   });
 
@@ -259,6 +259,40 @@ describe("seams", () => {
     expect(problems(body + seam)).toEqual([`8: ${message}`]);
   });
 
+  it.each([
+    ["Body 3", []],
+    ["Body 3:1-2 down 60", [["down", 60]]],
+    ["Body down", [["down", 180]]],
+    ["body 3 Down 60 FRONT 20 turn 90 up", [["down", 60], ["front", 20], ["turn", 90], ["up", 180]]],
+  ])("reads the pose of %s", (place, pose) => {
+    const { seams, problems: found } = parsePattern(`${body}sew Arm.1 to ${place}`);
+    expect(found).toEqual([]);
+    expect(seams[0]?.pose).toEqual(pose.map(([toward, degrees]) => ({ toward, degrees })));
+  });
+
+  it("gives each place its own pose", () => {
+    const { seams } = parsePattern(`${body}sew Arm to Body 3:1 left, 3:4`);
+    expect(seams.map((s) => s.pose.length)).toEqual([1, 0]);
+  });
+
+  it("reads a piece with the name of a direction", () => {
+    const { seams, problems: found } = parsePattern("piece Left\n1: 6 sc in mc\n2-3: sc around\npiece Eye x3\n1: 6 sc in mc\nsew Eye to Left, Left 3, Left left 30");
+    expect(found).toEqual([]);
+    expect(seams.map((s) => [s.to.rounds, s.pose])).toEqual([
+      [[3, 3], []], [[3, 3], []], [[3, 3], [{ toward: "left", degrees: 30 }]],
+    ]);
+  });
+
+  it.each([
+    ["sew Arm.1 to Body 3 turn", 'Give the turn in degrees, such as "turn 90".'],
+    ["sew Arm.1 to Body 3 down 181", '"down" takes 0 to 180 degrees, not 181.'],
+    ["sew Arm.1 to Body 3 turn 361", '"turn" takes 0 to 360 degrees, not 361.'],
+    ["sew Arm.1 to Body 3 over 20", '"Body 3 over 20" is not a place such as "Body 12:1-4".'],
+    ["sew Arm.1 to down 60", 'The pattern has no piece named "down".'],
+  ])("explains %s", (seam, message) => {
+    expect(problems(body + seam)).toEqual([`8: ${message}`]);
+  });
+
   it("does not blame a seam for a piece line that it cannot read", () => {
     const broken = "piece Body\n1: 6 sc in mc\npiece Arm @red x2\n1: 6 sc in mc\n";
     const { pieces, seams, problems: found } = parsePattern(
@@ -291,7 +325,7 @@ describe("seams", () => {
   it("lists the problems of seams in the order of their lines", () => {
     expect(problems("sew Q to R\nfoo")).toEqual([
       '1: The pattern has no piece named "Q".',
-      '2: This line is not a color, a piece, a round such as "2: inc x6", or a seam.',
+      '2: This line is not a color, a piece, a round such as "2: inc x6", a seam, a top, or a front.',
     ]);
   });
 
@@ -299,6 +333,41 @@ describe("seams", () => {
     const { seams, problems: found } = parsePattern("piece A\n1: 6 sc in mc\n2: foo\npiece B\n1: 6 sc in mc\nsew A to B\nsew B to A 1");
     expect(found.map((p) => p.line)).toEqual([3]);
     expect(seams.map((s) => s.line)).toEqual([7]);
+  });
+});
+
+describe("sides", () => {
+  const body = "piece Body\n1: 6 sc in mc\n2-3: sc around\npiece Arm x2\n1: 6 sc in mc\n";
+
+  it("reads the places that face up and the front", () => {
+    // A side can come before the piece that it names, as a seam can.
+    const { top, front, problems: found } = parsePattern(`front Arm.2 1:3\n${body}Top Body 3`);
+    expect(found).toEqual([]);
+    expect(top).toEqual({ piece: 0, rounds: [3, 3], stitches: null });
+    expect(front).toEqual({ piece: 2, rounds: [1, 1], stitches: [3, 3] });
+  });
+
+  it.each([
+    ["top", 'Name the place that faces up, such as "top Head 1".'],
+    ["front", 'Name the place that faces the front, such as "front Head 1".'],
+    ["top Leg", 'The pattern has no piece named "Leg".'],
+    ["top Body 9", "Body has no round 9."],
+    ["front Arm", "Arm has 2 copies. Name one, such as Arm.1."],
+    ["front 3", 'Name the piece of the place "3".'],
+  ])("explains %s", (side, message) => {
+    const { top, front, problems: found } = parsePattern(body + side);
+    expect(found).toEqual([{ line: 6, message }]);
+    expect([top, front]).toEqual([null, null]);
+  });
+
+  it("refuses a second top", () => {
+    expect(problems(`${body}top Body\nfront Body 1\ntop Arm.1`)).toEqual(["8: The pattern already names its top."]);
+  });
+
+  it("does not blame a side for a round that it cannot read", () => {
+    const { top, problems: found } = parsePattern("piece A\n1: foo\ntop A 1");
+    expect(found.map((p) => p.line)).toEqual([2]);
+    expect(top).toBeNull();
   });
 });
 
@@ -323,9 +392,10 @@ describe("limits", () => {
     expect(problems("piece A x100\n1: 900 sc in mc\n2: sc around\n3: 900 sc\nsew A to B")).toEqual([
       `2: The pattern has more than ${MAX_STITCHES} stitches.`,
     ]);
-    // The parser stops before it reads piece B, so the seam cannot find it.
-    expect(problems("piece A x100\nsew A to B\n1: 900 sc in mc\npiece B\n1: 6 sc in mc")).toEqual([
-      `3: The pattern has more than ${MAX_STITCHES} stitches.`,
+    // The parser stops before it reads piece B, so the seam and the top
+    // cannot find it.
+    expect(problems("piece A x100\nsew A to B\ntop B\n1: 900 sc in mc\npiece B\n1: 6 sc in mc")).toEqual([
+      `4: The pattern has more than ${MAX_STITCHES} stitches.`,
     ]);
   });
 
@@ -355,7 +425,7 @@ describe("limits", () => {
 });
 
 it("reads an empty pattern", () => {
-  expect(parsePattern("\r\n // nothing\r\n")).toEqual({ pieces: [], seams: [], stitches: 0, problems: [] });
+  expect(parsePattern("\r\n // nothing\r\n")).toEqual({ pieces: [], seams: [], top: null, front: null, stitches: 0, problems: [] });
 });
 
 it("reads tabs and every kind of line end", () => {

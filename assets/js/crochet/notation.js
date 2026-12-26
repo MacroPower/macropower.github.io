@@ -56,10 +56,21 @@ export const DEFAULT_COLOR = "#e8dcc8";
  *   `rounds`, counted from 1. A range that ends before it starts passes
  *   the end of the round. Null stands for the whole round.
  *
+ * @typedef {"up" | "down" | "front" | "back" | "left" | "right"} Direction
+ *   A direction of the finished toy. Left and right are the sides that a
+ *   person sees from the front.
+ *
+ * @typedef {object} Pose A step that turns the piece that a seam adds.
+ * @property {Direction | "turn"} toward The direction that the piece leans
+ *   toward, or "turn" to spin it around its own axis.
+ * @property {number} degrees A lean stops when the piece points in its
+ *   direction, so 180 always reaches it.
+ *
  * @typedef {object} Seam
  * @property {number} line
  * @property {Place} from
  * @property {Place} to
+ * @property {Pose[]} pose In the order of the pattern.
  *
  * @typedef {object} Problem
  * @property {number} line The line of the pattern, from 1.
@@ -68,6 +79,9 @@ export const DEFAULT_COLOR = "#e8dcc8";
  * @typedef {object} Pattern
  * @property {Piece[]} pieces
  * @property {Seam[]} seams
+ * @property {Place | null} top The place that faces up on the finished
+ *   toy, or null when the pattern does not name one.
+ * @property {Place | null} front The place that faces the front.
  * @property {number} stitches The stitches of every round of every piece.
  * @property {Problem[]} problems In the order of their lines. The pieces
  *   and the seams leave out what the parser cannot read.
@@ -84,6 +98,9 @@ const STITCHES = {
   dec: { uses: 2, makes: 1 },
 };
 
+/** Where a line that names a side of the toy makes its place face. */
+const SIDES = /** @type {const} */ ({ top: "up", front: "the front" });
+
 const NAME = "[a-z][a-z0-9_-]*";
 // Each pattern matches a line whose runs of whitespace are single spaces,
 // so no pattern backtracks over a long run.
@@ -91,6 +108,7 @@ const COLOR_LINE = new RegExp(`^color (${NAME}) (#\\S+)$`, "i");
 const PIECE_LINE = new RegExp(`^piece (${NAME})(?= |$)(.*)$`, "i");
 const ROUND_LINE = /^(?:r|rnd|round)? ?(\d{1,5})(?: ?- ?(\d{1,5}))? ?:(.*)$/i;
 const SEW_LINE = /^sew (.+?) to (.+)$/i;
+const POSE = /^(?:up|down|front|back|left|right|turn)$/;
 const PLACE = new RegExp(`^(?:(${NAME})(?:\\.(\\d{1,5}))?)?(?:(?:^| )(\\d{1,5})(?: ?- ?(\\d{1,5}))?(?: ?: ?(\\d{1,5})(?: ?- ?(\\d{1,5}))?)?)?$`, "i");
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
@@ -138,7 +156,7 @@ class PatternError extends Error {}
 export function parsePattern(text) {
   if (text.length > MAX_TEXT) {
     const message = `The pattern is longer than ${MAX_TEXT} characters.`;
-    return { pieces: [], seams: [], stitches: 0, problems: [{ line: 1, message }] };
+    return { pieces: [], seams: [], top: null, front: null, stitches: 0, problems: [{ line: 1, message }] };
   }
   /** @type {Problem[]} */
   const problems = [];
@@ -150,6 +168,8 @@ export function parsePattern(text) {
   const drafts = [];
   /** @type {{ line: number, from: string, to: string }[]} */
   const sewing = [];
+  /** @type {{ line: number, side: "top" | "front", text: string }[]} */
+  const facing = [];
   /** @type {Draft | null} */
   let draft = null;
   const budget = { stitches: MAX_STITCHES };
@@ -198,12 +218,17 @@ export function parsePattern(text) {
         const [, from, to] = SEW_LINE.exec(source) ?? [];
         if (!from || !to) throw new PatternError('Write a seam as two places, such as "sew Arm to Body 12:1-4".');
         sewing.push({ line, from, to });
+      } else if (keyword === "top" || keyword === "front") {
+        const text = source.slice(keyword.length + 1);
+        if (!text) throw new PatternError(`Name the place that faces ${SIDES[keyword]}, such as "${keyword} Head 1".`);
+        if (facing.some(({ side }) => side === keyword)) throw new PatternError(`The pattern already names its ${keyword}.`);
+        facing.push({ line, side: keyword, text });
       } else if (round) {
         const [, first = "", last = first, body = ""] = round;
         if (!draft) throw new PatternError('Start a piece before its rounds, such as "piece Head".');
         readRounds(draft, line, Number(first), Number(last), body, colors, budget);
       } else {
-        throw new PatternError('This line is not a color, a piece, a round such as "2: inc x6", or a seam.');
+        throw new PatternError('This line is not a color, a piece, a round such as "2: inc x6", a seam, a top, or a front.');
       }
     });
   }
@@ -226,12 +251,21 @@ export function parsePattern(text) {
   }
   /** @type {Seam[]} */
   const seams = [];
-  if (budget.stitches < 0) sewing.length = 0;
+  /** @type {{ top: Place | null, front: Place | null }} */
+  const faces = { top: null, front: null };
+  if (budget.stitches < 0) sewing.length = facing.length = 0;
   for (const { line, from, to } of sewing) attempt(line, () => seams.push(...readSeam(line, from, to, named)));
+  for (const { line, side, text } of facing) {
+    attempt(line, () => {
+      const place = readPlace(text, null, named);
+      needCopy(place);
+      if (place.rounds) faces[side] = toPlace(place, place.rounds, 0);
+    });
+  }
 
   const stitches = pieces.reduce((sum, p) => p.rounds.reduce((n, r) => n + r.count, sum), 0);
   problems.sort((a, b) => a.line - b.line);
-  return { pieces, seams, stitches, problems };
+  return { pieces, seams, ...faces, stitches, problems };
 }
 
 /** Starts a piece, which is broken until the rest of its line is read.
@@ -582,9 +616,12 @@ class RoundReader {
  */
 function readSeam(line, from, to, named) {
   const source = readPlace(from, null, named);
-  /** @type {ReturnType<typeof readPlace>[]} */
+  /** @type {(Side & { pose: Pose[] })[]} */
   const targets = [];
-  for (const text of to.split(",")) targets.push(readPlace(text.trim(), targets.at(-1) ?? null, named));
+  for (const text of to.split(",")) {
+    const { place, pose } = splitPose(text.trim());
+    targets.push({ ...readPlace(place, targets.at(-1) ?? null, named), pose });
+  }
   // The parser reported the broken piece on its own line.
   if ([source, ...targets].some((side) => side.draft.broken)) return [];
   const copies = source.copy === null ? source.draft.copies : 1;
@@ -594,32 +631,61 @@ function readSeam(line, from, to, named) {
   /** @type {Seam[]} */
   const seams = [];
   for (const [i, target] of targets.entries()) {
-    if (target.copy === null && target.draft.copies > 1) {
-      throw new PatternError(`${target.draft.name} has ${target.draft.copies} copies. Name one, such as ${target.draft.name}.1.`);
-    }
-    const seam = { line, from: place(source, i), to: place(target, 0) };
+    needCopy(target);
+    const seam = { line, from: toPlace(source, source.rounds ?? [0, 0], i), to: toPlace(target, target.rounds ?? [0, 0], 0), pose: target.pose };
     if (seam.from.piece === seam.to.piece) throw new PatternError(`The seam joins ${target.draft.name} to itself.`);
     // The parser reported the round that it cannot read on its own line.
     if (source.rounds && target.rounds) seams.push(seam);
   }
   return seams;
+}
 
-  /** @param {ReturnType<typeof readPlace>} side @param {number} turn @returns {Place} */
-  function place(side, turn) {
-    return {
-      piece: side.draft.index + (side.copy === null ? turn : side.copy - 1),
-      rounds: side.rounds ?? [0, 0],
-      stitches: side.stitches,
-    };
+/** Splits the steps of a pose, such as "down 60 turn 90", from the end of a
+ *  place. A piece can have the name of a direction, so the first word always
+ *  belongs to the place.
+ *  @param {string} text @returns {{ place: string, pose: Pose[] }} */
+function splitPose(text) {
+  const words = text.split(" ");
+  /** @type {Pose[]} */
+  const pose = [];
+  for (;;) {
+    const degrees = /^\d{1,3}$/.test(words.at(-1) ?? "") ? Number(words.at(-1)) : null;
+    const size = degrees === null ? 1 : 2;
+    const word = words.at(-size)?.toLowerCase() ?? "";
+    if (words.length <= size || !POSE.test(word)) break;
+    const toward = /** @type {Pose["toward"]} */ (word);
+    if (toward === "turn" && degrees === null) throw new PatternError('Give the turn in degrees, such as "turn 90".');
+    const most = toward === "turn" ? 360 : 180;
+    if (degrees !== null && degrees > most) throw new PatternError(`"${toward}" takes 0 to ${most} degrees, not ${degrees}.`);
+    pose.push({ toward, degrees: degrees ?? 180 });
+    words.length -= size;
   }
+  return { place: words.join(" "), pose: pose.reverse() };
+}
+
+/** Refuses a place that does not tell which copy of its piece it means.
+ *  @param {Side} side */
+function needCopy({ draft, copy }) {
+  if (draft.broken || copy !== null || draft.copies === 1) return;
+  throw new PatternError(`${draft.name} has ${draft.copies} copies. Name one, such as ${draft.name}.1.`);
+}
+
+/** @param {Side} side @param {Range} rounds
+ *  @param {number} turn The copy, from 0, for a side that does not name one.
+ *  @returns {Place} */
+function toPlace({ draft, copy, stitches }, rounds, turn) {
+  return { piece: draft.index + (copy === null ? turn : copy - 1), rounds, stitches };
 }
 
 /**
+ * A place as the pattern writes it.
+ * @typedef {{ draft: Draft, copy: number | null, rounds: Range | null, stitches: Range | null }} Side
+ *
  * @param {string} text
  * @param {{ draft: Draft, copy: number | null } | null} previous The place
  *   whose piece and copy a place without a name takes.
  * @param {Map<string, Draft>} named
- * @returns {{ draft: Draft, copy: number | null, rounds: Range | null, stitches: Range | null }}
+ * @returns {Side}
  *   The rounds are null when the place needs a round that the parser
  *   cannot read, or a broken piece.
  */

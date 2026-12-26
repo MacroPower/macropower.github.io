@@ -34,4 +34,4 @@ The root `package.json` is an npm workspace over the theme, and the npm commands
 
 ## Crochet
 
-[jacobcolvin.com/crochet](https://jacobcolvin.com/crochet/) checks a crochet pattern in a short notation and keeps it in the address, so a link shares it. It also draws each piece in 3D from its stitch counts, in a choice of yarns. The scripts are plain JavaScript under `assets/js/crochet/`, and [Three.js](https://threejs.org/) draws the model. [content/crochet.md](content/crochet.md) documents the notation and is the guide on the page.
+[jacobcolvin.com/crochet](https://jacobcolvin.com/crochet/) checks a crochet pattern in a short notation and keeps it in the address, so a link shares it. It also draws the sewn toy and each piece in 3D from the stitch counts, in a choice of yarns. The scripts are plain JavaScript under `assets/js/crochet/`, and [Three.js](https://threejs.org/) draws the model. [content/crochet.md](content/crochet.md) documents the notation and is the guide on the page.

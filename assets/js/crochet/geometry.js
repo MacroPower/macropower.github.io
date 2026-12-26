@@ -4,10 +4,12 @@
 // not use random numbers, so the same piece always gives the same shape. It
 // does not touch the DOM or Three.js, so its tests run in Node.
 
+import { cross, scale, subtract, unit } from "./vector.js";
+
 /**
  * @typedef {import("./notation.js").Piece} Piece
  * @typedef {import("./notation.js").StitchType} StitchType
- * @typedef {[x: number, y: number, z: number]} Vec3
+ * @typedef {import("./vector.js").Vec3} Vec3
  *
  * @typedef {object} Ring The upper edge of a round. Lengths are in widths
  *   of a single crochet.
@@ -16,9 +18,7 @@
  * @property {number} width The extent of the ring along x.
  * @property {number} depth The extent of the ring along z.
  *
- * @typedef {object} Shape
- * @property {Ring[]} rings Ring 0 is the start of the piece, and ring 1
- *   and later are the rounds in their order.
+ * @typedef {object} Model What the viewer draws.
  * @property {Float32Array} stitches One affine matrix of 16 numbers for each
  *   stitch in the order of work, in columns. It places a stitch that is 1 wide along x, that
  *   rises from the round before it at y = 0 to its own round at y = 1, and
@@ -30,7 +30,15 @@
  *   gaps between them.
  * @property {Vec3} center
  * @property {number} radius The radius around the center that holds the
- *   whole piece.
+ *   whole model.
+ *
+ * @typedef {object} Surface Where the rounds of a piece lie. Ring 0 is the
+ *   start of the piece, and ring 1 and later are the rounds in their order.
+ * @property {Ring[]} rings
+ * @property {Section[]} sections The outline of each ring.
+ * @property {number[]} offsets Where stitch 1 of each ring starts, in turns.
+ *
+ * @typedef {Model & Surface} Shape
  *
  * @typedef {object} Skin A mesh of triangles.
  * @property {Float32Array} positions
@@ -69,18 +77,25 @@ const SAMPLES = 64;
 /** The most updates of a ring before the profile of a piece settles. They
  *  take about a tenth of a second. */
 const MAX_STEPS = 1_000_000;
+/** The most updates for all pieces of a model. */
+export const MODEL_STEPS = 3_000_000;
+/** The most rounds of a model whose skin follows each ring closely. */
+const FINE_ROUNDS = 500;
 
 const COS = Array.from({ length: SAMPLES + 1 }, (_, i) => Math.cos((TAU * i) / SAMPLES));
 const SIN = Array.from({ length: SAMPLES + 1 }, (_, i) => Math.sin((TAU * i) / SAMPLES));
 
 /**
  * @param {Piece} piece A piece with at least one round.
+ * @param {{ pieces: number, rounds: number }} [model] The size of the model
+ *   that the piece belongs to. The pieces of a large model share the limits
+ *   on the time and the memory that one model can take.
  * @returns {Shape}
  */
-export function shapePiece(piece) {
-  const { radii, heights } = settle(piece);
+export function shapePiece(piece, { pieces, rounds } = { pieces: 1, rounds: piece.rounds.length }) {
+  const { radii, heights } = settle(piece, countSweeps(piece.rounds.length, pieces));
   const sections = outlines(piece, radii, heights);
-  const { stitches, colors, offsets } = placeStitches(piece, sections);
+  const { stitches, offsets } = placeStitches(piece, sections);
   return {
     rings: sections.map(({ y, outline }, i) => ({
       radius: radii[i] ?? 0,
@@ -88,11 +103,22 @@ export function shapePiece(piece) {
       width: 2 * (outline[0] ?? 0),
       depth: 2 * Math.abs(outline[3 * (SAMPLES / 4) + 1] ?? 0),
     })),
+    sections,
+    offsets,
     stitches,
-    colors,
-    skin: buildSkin(piece, sections, offsets),
+    colors: stitchColors(piece),
+    skin: buildSkin(piece, sections, offsets, rounds > FINE_ROUNDS ? 12 : 48),
     ...bounds(sections),
   };
+}
+
+/** How often the profile of a piece updates each of its rings. Every piece
+ *  updates each ring at least one time.
+ *  @param {number} rounds The rounds of the piece.
+ *  @param {number} pieces The pieces of the model. */
+export function countSweeps(rounds, pieces) {
+  const steps = Math.min(MAX_STEPS, MODEL_STEPS / pieces);
+  return Math.ceil(Math.min(40 + 4 * rounds * rounds, steps / rounds));
 }
 
 /** Whether the yarn tail draws the last round closed.
@@ -102,15 +128,30 @@ function drawnClosed({ rounds }) {
   return last <= DRAWN && last < (rounds.at(-2)?.count ?? 0);
 }
 
+/** How many loops lie along the last edge of a piece.
+ *  @param {Piece} piece */
+function edgeLoops(piece) {
+  const last = piece.rounds.at(-1)?.count ?? 0;
+  return last < 2 || drawnClosed(piece) ? 0 : last;
+}
+
+/** The yarn of each matrix of a Shape, as `#rrggbb`.
+ *  @param {Piece} piece @returns {string[]} */
+export function stitchColors(piece) {
+  const colors = piece.rounds.flatMap(({ stitches }) =>
+    stitches.flatMap(({ type, color }) => type === "inc" ? [color, color] : [color]));
+  return colors.concat(colors.slice(colors.length - edgeLoops(piece)));
+}
+
 /**
  * Finds the radius of every ring and its distance below the top, from ring 0
  * on. The loop pulls each ring toward the length of its stitches and each
  * pair of neighbors toward the height of the stitches between them. The stuffing pushes the surface
  * outward, so the flat disc at the start of a ball turns into a dome.
- * @param {Piece} piece
+ * @param {Piece} piece @param {number} sweeps How often to update each ring.
  * @returns {{ radii: Float64Array, heights: Float64Array }}
  */
-function settle(piece) {
+function settle(piece, sweeps) {
   const { rounds, stuffing, chain } = piece;
   const n = rounds.length;
   const rest = new Float64Array(n + 1);
@@ -145,7 +186,6 @@ function settle(piece) {
   // limit. The push follows that rule, so stuffing stretches every size of
   // piece alike.
   const push = 0.2 * stuffing * Math.min(1 / widest, widest / 3);
-  const sweeps = Math.ceil(Math.min(40 + 4 * n * n, MAX_STEPS / n));
   for (let sweep = 0; sweep < sweeps; sweep++) {
     for (let i = 0; i <= n; i++) {
       const a = Math.max(i - 1, 0);
@@ -245,7 +285,7 @@ function section(radius, depth, soft, y) {
  * @param {number} turn How far along the ring, where 1 is a whole turn.
  * @returns {Vec3}
  */
-function pointOn({ y, outline, length }, turn) {
+export function pointOn({ y, outline, length }, turn) {
   const target = (turn - Math.floor(turn)) * length;
   let low = 0;
   let high = SAMPLES;
@@ -266,18 +306,16 @@ function pointOn({ y, outline, length }, turn) {
  * round share its ring evenly, and the round turns so that its stitches
  * lean as little as possible.
  * @param {Piece} piece @param {Section[]} sections
- * @returns {{ stitches: Float32Array, colors: string[], offsets: number[] }}
+ * @returns {{ stitches: Float32Array, offsets: number[] }}
  *   The offsets hold where stitch 1 of each ring starts, in turns.
  */
 function placeStitches(piece, sections) {
   const { rounds } = piece;
   const total = rounds.reduce((sum, round) => sum + round.count, 0);
-  const last = rounds.at(-1)?.count ?? 0;
-  const edge = last < 2 || drawnClosed(piece) ? 0 : last;
+  const edge = edgeLoops(piece);
   const stitches = new Float32Array(16 * (total + edge));
-  /** @type {string[]} */
-  const colors = [];
   const offsets = [0];
+  let first = 0;
   for (const [i, round] of rounds.entries()) {
     const below = /** @type {Section} */ (sections[i]);
     const ring = /** @type {Section} */ (sections[i + 1]);
@@ -287,14 +325,12 @@ function placeStitches(piece, sections) {
     /** @type {{ root: number, takes: number }[]} */
     const feet = [];
     let used = 0;
-    for (const { type, color } of round.stitches) {
+    for (const { type } of round.stitches) {
       if (type === "inc") {
         feet.push({ root: used + 0.3, takes: 0.5 }, { root: used + 0.7, takes: 0.5 });
-        colors.push(color, color);
       } else {
         const takes = type === "dec" ? 2 : 1;
         feet.push({ root: used + takes / 2, takes });
-        colors.push(color);
       }
       used += type === "dec" ? 2 : 1;
     }
@@ -305,7 +341,6 @@ function placeStitches(piece, sections) {
 
     const width = ring.length / round.count;
     const step = Math.min(0.5 / round.count, 0.02);
-    const first = colors.length - round.count;
     for (const [j, { root, takes }] of feet.entries()) {
       const at = offset + (j + 0.5) / round.count;
       const foot = pointOn(below, i === 0 ? at : start + root / uses);
@@ -321,9 +356,9 @@ function placeStitches(piece, sections) {
         put(total + j, from, scale(out, -0.7), subtract(pointOn(ring, at + 0.5 / round.count), from), unit(up), 0.7 * width);
       }
     }
+    first += round.count;
   }
-  if (edge) colors.push(...colors.slice(total - edge));
-  return { stitches, colors, offsets };
+  return { stitches, offsets };
 
   /** Writes the matrix of a stitch.
    *  @param {number} index @param {Vec3} foot @param {Vec3} side
@@ -338,11 +373,11 @@ function placeStitches(piece, sections) {
  * Spans the rings with triangles, a band for each round, so that a change
  * of yarn between two rounds keeps a sharp edge.
  * @param {Piece} piece @param {Section[]} sections @param {number[]} offsets
+ * @param {number} columns The quads around each ring.
  * @returns {Skin}
  */
-function buildSkin(piece, sections, offsets) {
+function buildSkin(piece, sections, offsets, columns) {
   const { rounds } = piece;
-  const columns = rounds.length > 500 ? 12 : 48;
   /** @type {number[]} */
   const positions = [];
   /** @type {number[]} */
@@ -419,27 +454,7 @@ function bounds(sections) {
 }
 
 /** @param {number} from @param {number} to @param {number} x */
-function smoothstep(from, to, x) {
+export function smoothstep(from, to, x) {
   const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
   return t * t * (3 - 2 * t);
-}
-
-/** @param {Vec3} a @param {Vec3} b @returns {Vec3} */
-function subtract(a, b) {
-  return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-}
-
-/** @param {Vec3} a @param {Vec3} b @returns {Vec3} */
-function cross(a, b) {
-  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-}
-
-/** @param {Vec3} a @param {number} by @returns {Vec3} */
-function scale(a, by) {
-  return [a[0] * by, a[1] * by, a[2] * by];
-}
-
-/** @param {Vec3} a @returns {Vec3} */
-function unit(a) {
-  return scale(a, 1 / (Math.hypot(...a) || 1));
 }

@@ -225,6 +225,40 @@ test("the page draws the chosen piece in its colors", async ({ page }) => {
   await expect(piece).toHaveValue("Cone");
 });
 
+test("the page draws the whole toy when a seam joins its pieces", async ({ page }) => {
+  await page.goto(address());
+  const piece = page.getByLabel("Piece", { exact: true });
+  await expect(piece.locator("option")).toHaveText(["Whole toy", "Stem", "Cap", "Spot"]);
+  await expect(piece.locator("option:checked")).toHaveText("Whole toy");
+  await expect(page.getByRole("application", { name: "3D model of the whole toy, 5 pieces, 474 stitches" })).toBeVisible();
+
+  // The ball is red, and the cone on it is blue.
+  const toy = `${TWO_COLORS.replace("3: @#1010e0 sc", "3: sc")}sew Cone to Ball 1 up`;
+  await page.getByLabel("Pattern").fill(toy);
+  await expect.poll(async () => {
+    const { red, blue } = await modelPixels(page);
+    return red > 1000 && blue > 1000;
+  }).toBe(true);
+  await piece.selectOption("Ball");
+  await expect.poll(async () => (await modelPixels(page)).blue).toBe(0);
+  await expect(page.getByRole("application", { name: "3D model of Ball" })).toBeVisible();
+  await piece.selectOption("Whole toy");
+  await expect.poll(async () => (await modelPixels(page)).blue).toBeGreaterThan(1000);
+
+  // The toy returns after an edit that breaks its seam for a moment.
+  const canvas = page.locator("[data-crochet-canvas]");
+  await typeAfter(page, "sew Cone to Ball", " x");
+  await expect(piece).toHaveValue("Ball");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Backspace");
+  await expect(piece.locator("option:checked")).toHaveText("Whole toy");
+
+  // A pose moves the cone.
+  const before = await canvas.screenshot();
+  await typeAfter(page, "Ball 1 up", " right 80");
+  await expect.poll(async () => before.equals(await canvas.screenshot())).toBe(false);
+});
+
 test("the yarn changes the model, and the link keeps it", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto(address());
