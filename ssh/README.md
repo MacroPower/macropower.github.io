@@ -16,7 +16,7 @@ Then connect from another terminal. Any user name works, and the server asks for
 ssh -p 2222 127.0.0.1
 ```
 
-Press `?` in the app for its keys, and `q` to quit.
+Press `?` in the app for its keys, and `q` to quit. After you quit, a line in your terminal shows the length of your visit, the number of posts that you opened, and the command to come back.
 
 `task ssh` and `task test-ssh` run the server and its checks from the root of the repository.
 
@@ -41,7 +41,7 @@ Keep the host key file. Visitors get a warning from their SSH client when the ke
 
 ## Access
 
-Every session runs the app. The server refuses commands, SFTP, and the forwarding of ports, agents, and X11. It closes a connection that has no session for 30 seconds. Its logs hold neither the addresses nor the user names of visitors.
+Every session runs the app. The server refuses commands, SFTP, and the forwarding of ports, agents, and X11. It closes a connection that has no session for 30 seconds. Its logs hold neither the addresses nor the user names of visitors, nor what they read.
 
 In a window of at least 76 by 28, the header shows each visitor the facts of their own connection. These are the user name, the SSH client, the terminal, the key exchange, and the round-trip time. The server measures that time once per connection, when the first session starts. The header leaves out a fact that the client does not supply.
 

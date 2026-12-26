@@ -1,5 +1,5 @@
 // Package visitor describes the visitor of a session. The server fills in the
-// [Facts], and the app shows them only to that visitor.
+// [Facts], and only that visitor sees them.
 package visitor
 
 import (

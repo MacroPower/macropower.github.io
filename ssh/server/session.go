@@ -16,6 +16,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	bm "charm.land/wish/v2/bubbletea"
 	uv "github.com/charmbracelet/ultraviolet"
+
+	"github.com/MacroPower/macropower.github.io/ssh/visitor"
 )
 
 // A client can claim any window size and change it at any rate, and the app
@@ -116,14 +118,18 @@ func (s *Server) handle(sess ssh.Session) {
 		slog.Int("height", pty.Window.Height),
 	)
 
+	facts := factsOf(sess, pty.Term)
 	start := time.Now()
-	err = s.run(sess, resize)
-	log = log.With(slog.Duration("duration", time.Since(start).Round(time.Millisecond)))
+	posts, err := s.run(sess, facts, resize)
+	took := time.Since(start)
+	log = log.With(slog.Duration("duration", took.Round(time.Millisecond)))
 
 	// The terminal is back to normal here, so the message remains on it.
 	switch {
 	case err == nil:
 		log.Info("session ended", slog.String("reason", "quit"))
+		tell(sess, farewell(facts.User, took, posts))
+
 	case errors.Is(err, errStopped):
 		log.Info("session ended", slog.Any("reason", err))
 		tell(sess, msgStopping)
@@ -146,9 +152,10 @@ func (s *Server) handle(sess ssh.Session) {
 	_ = sess.Exit(0)
 }
 
-// run runs the app until the visitor quits, which returns nil, or until
-// something else ends the session.
-func (s *Server) run(sess ssh.Session, resize chan<- *tea.Program) error {
+// run runs the app until the visitor quits, or until something else ends the
+// session, which returns an error. It returns how many posts a visitor who quit
+// read.
+func (s *Server) run(sess ssh.Session, facts visitor.Facts, resize chan<- *tea.Program) (int, error) {
 	ctx, end := context.WithCancelCause(sess.Context())
 	defer end(nil)
 	defer context.AfterFunc(s.stopping, func() { end(errStopped) })()
@@ -168,9 +175,11 @@ func (s *Server) run(sess ssh.Session, resize chan<- *tea.Program) error {
 	size := clamp(pty.Window)
 	begin := time.Now()
 
+	model := newPacedModel(s.newModel(facts))
+
 	var p *tea.Program
 
-	p = tea.NewProgram(newPacedModel(s.newModel(factsOf(sess, pty.Term))), append(bm.MakeOptions(sess),
+	p = tea.NewProgram(model, append(bm.MakeOptions(sess),
 		tea.WithContext(ctx),
 		tea.WithoutSignalHandler(),
 		tea.WithWindowSize(size.Width, size.Height),
@@ -213,19 +222,19 @@ func (s *Server) run(sess ssh.Session, resize chan<- *tea.Program) error {
 	}
 
 	if err == nil || errors.Is(err, tea.ErrInterrupted) {
-		return nil
+		return postsRead(model.app), nil
 	}
 
 	if errors.Is(err, tea.ErrProgramPanic) {
-		return fmt.Errorf("run app: %w", err)
+		return 0, fmt.Errorf("run app: %w", err)
 	}
 
 	cause := context.Cause(ctx)
 	if cause != nil {
-		return cause //nolint:wrapcheck // The log shows the cause as the reason.
+		return 0, cause //nolint:wrapcheck // The log shows the cause as the reason.
 	}
 
-	return fmt.Errorf("run app: %w", err)
+	return 0, fmt.Errorf("run app: %w", err)
 }
 
 // blockingReader is the input of a program that gets its events from

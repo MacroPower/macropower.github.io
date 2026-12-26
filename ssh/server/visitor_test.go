@@ -63,6 +63,7 @@ func TestVisitor(t *testing.T) {
 		s.shows(t, "true.")
 		s.press(t, "q")
 		assert.Equal(t, 0, s.exit(t))
+		assert.Contains(t, s.out.String(), "Thanks for visiting, secret-[2Juser. ")
 	}
 
 	srv.stop()

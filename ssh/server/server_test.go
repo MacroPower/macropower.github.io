@@ -205,7 +205,14 @@ func TestSession(t *testing.T) {
 	s.shows(t, "Z")
 	s.press(t, "q")
 	assert.Equal(t, 0, s.exit(t))
-	assert.Contains(t, s.out.String(), leaveAltScreen)
+
+	_, after, ok := strings.Cut(s.out.String(), leaveAltScreen)
+	require.True(t, ok, "the terminal is not restored: %q", s.out)
+	assert.Regexp(
+		t,
+		`Thanks for visiting, secret-user\. \d+s\. Come back any time: ssh tui\.jacobcolvin\.com\r?\n$`,
+		after,
+	)
 
 	srv.stop()
 
@@ -564,6 +571,7 @@ func TestTimeouts(t *testing.T) {
 			_, after, ok := strings.Cut(s.out.String(), leaveAltScreen)
 			require.True(t, ok, "the terminal is not restored: %q", s.out)
 			assert.Contains(t, after, tc.want)
+			assert.NotContains(t, after, "Thanks")
 		})
 	}
 }
@@ -614,6 +622,7 @@ func TestPanic(t *testing.T) {
 
 				assert.Equal(t, 1, s.exit(t))
 				assert.Contains(t, s.out.String(), "had a problem")
+				assert.NotContains(t, s.out.String(), "Thanks")
 			}
 
 			srv.stop()
@@ -638,6 +647,7 @@ func TestShutdown(t *testing.T) {
 	_, after, ok := strings.Cut(s.out.String(), leaveAltScreen)
 	require.True(t, ok, "the terminal is not restored: %q", s.out)
 	assert.Contains(t, after, "The server is restarting")
+	assert.NotContains(t, after, "Thanks")
 
 	_, err := new(net.Dialer).DialContext(t.Context(), "tcp", srv.addr)
 	require.Error(t, err)
@@ -699,7 +709,10 @@ func TestQuitWaitsForTheTerminal(t *testing.T) {
 	assert.NotContains(t, srv.logs.String(), "session ended")
 	s.press(t, "\x1b[?2026;2$y"+reply)
 	assert.Equal(t, 0, s.exit(t))
-	assert.True(t, strings.HasSuffix(s.out.String(), query))
+
+	// The farewell follows the answer, and it is the last output.
+	_, after, _ := strings.Cut(s.out.String(), query)
+	assert.Regexp(t, `^Thanks for visiting[^\x1b]+$`, after)
 }
 
 func TestHostKey(t *testing.T) {

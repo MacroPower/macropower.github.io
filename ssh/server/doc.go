@@ -10,6 +10,9 @@
 // timeout, a panic in the app, and a shutdown of the server. A session that
 // the server refuses gets one line that says why and a nonzero exit status.
 //
+// A visitor who quits gets one line in the normal screen, with the length of
+// the visit and the number of posts from a [PostCounter].
+//
 // Each app gets the [visitor.Facts] of its own session. Logs hold neither the
-// addresses nor the user names of visitors.
+// addresses nor the user names of visitors, nor what they read.
 package server

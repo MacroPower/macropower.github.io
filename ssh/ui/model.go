@@ -64,7 +64,8 @@ type model struct {
 	visitor visitor.Facts
 	facts   []fact // see [headerFacts]
 	stack   []screen
-	areas   []area // what the pointer can click, from the last draw
+	read    map[*content.Post]bool // the posts that the visitor opened
+	areas   []area                 // what the pointer can click, from the last draw
 
 	w, h     int
 	flashID  int
@@ -84,6 +85,7 @@ type flashDone int
 // New returns a function that creates the [tea.Model] of the session of one
 // visitor. The sessions share the site, which they do not change, and the posts
 // that they render. The model shows a [visitor.RoundTrip] when it gets one.
+// Its PostsRead method returns how many posts the visitor read.
 func New(site *content.Site) func(visitor.Facts) tea.Model {
 	books, encores := newLibrary(), newEncores()
 
@@ -99,7 +101,10 @@ func New(site *content.Site) func(visitor.Facts) tea.Model {
 func newModel(site *content.Site, books *library, now time.Time) *model {
 	home := newDashboard(site, now)
 
-	m := &model{site: site, now: now, home: home, books: books, stack: []screen{home}, encores: newEncores()}
+	m := &model{
+		site: site, now: now, home: home, books: books, stack: []screen{home}, encores: newEncores(),
+		read: map[*content.Post]bool{},
+	}
 	m.setProfile(colorprofile.TrueColor)
 	m.meet(visitor.Facts{})
 
@@ -110,6 +115,9 @@ func newModel(site *content.Site, books *library, now time.Time) *model {
 func (m *model) meet(v visitor.Facts) { m.visitor, m.facts = v, headerFacts(m.site, v, 0) }
 
 func (m *model) setProfile(p colorprofile.Profile) { m.profile, m.reduce = p, reducer(p) }
+
+// PostsRead returns how many different posts the visitor opened to read.
+func (m *model) PostsRead() int { return len(m.read) }
 
 // Init implements [tea.Model].
 func (m *model) Init() tea.Cmd { return nil }
@@ -338,7 +346,9 @@ func (m *model) openFiltered(view, filter string) tea.Cmd {
 func (m *model) show(r *resource) tea.Cmd {
 	switch {
 	case r.post != nil:
+		m.read[r.post] = true
 		m.push(postReader(m.books, r))
+
 	case r.project != nil:
 		m.push(describeReader(r))
 	case r.view() == "cv":
