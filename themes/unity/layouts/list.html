@@ -10,7 +10,9 @@
       {{- $children = $children | append (dict
           "url" .RelPermalink
           "title" (partial "unity/page-title.html" .)
-          "description" (or .Description .Summary | plainify | htmlUnescape | strings.TrimSpace | truncate 160 | htmlUnescape)) -}}
+          "description" (partial "unity/ui/truncate.html" (dict
+              "text" (or .Description .Summary | plainify | htmlUnescape | strings.TrimSpace)
+              "max" 160))) -}}
     {{- end -}}
     {{ partial "unity/ui/page.html" (dict "title" (partial "unity/page-title.html" .) "content" .Content "children" $children) }}
   {{- end -}}

@@ -54,7 +54,7 @@
 <meta name="robots" content="noindex, nofollow">
 {{- end }}
 {{- with $description }}
-<meta name="description" content="{{ truncate 200 . | htmlUnescape }}">
+<meta name="description" content="{{ partial "unity/ui/truncate.html" (dict "text" . "max" 200) }}">
 {{- end }}
 <link rel="canonical" href="{{ .Params.canonicalURL | default .Permalink }}">
 {{- if .IsTranslated }}

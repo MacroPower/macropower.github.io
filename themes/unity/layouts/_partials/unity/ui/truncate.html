@@ -1,0 +1,14 @@
+{{- /*
+  Text cut to a length, as plain text that the caller's template escapes.
+  Before Hugo 0.171.0, truncate returned a string as escaped HTML, so this
+  partial undoes that escaping there. Cut plain text through here, never
+  through truncate, because a htmlUnescape after truncate decodes the
+  entities that the text itself shows on later versions.
+
+  Arg: dict with
+    text  the plain text
+    max   the most characters to keep
+*/ -}}
+{{- $text := truncate .max .text -}}
+{{- if lt hugo.Version "0.171.0" }}{{ $text = htmlUnescape $text }}{{ end -}}
+{{- return $text -}}

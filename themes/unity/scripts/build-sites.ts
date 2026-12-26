@@ -605,12 +605,17 @@ enableRobotsTXT = true
       "content/posts/one.md": page("One"),
       "content/notes/_index.md": page("Notes"),
       "content/notes/first.md": page("First note", "description = 'A short note.'\n"),
+      // Text that shows an entity, as a post on HTML does.
+      "content/notes/second.md": page("Second note", "description = 'Write &amp;lt; for a sign.'\n"),
     },
     check: (out) => {
       const list = read(join(out, "notes/index.html"));
       return [
         list.includes("data-blog-kind") && "notes/index.html renders as the blog",
         !list.includes("A short note.") && "notes/index.html omits a page's description",
+        !list.includes("Write &amp;lt; for a sign.") && "notes/index.html decodes an entity that a description shows",
+        !read(join(out, "notes/second/index.html")).includes('name="description" content="Write &amp;lt; for a sign."')
+          && "notes/second/index.html's description decodes an entity that the page shows",
       ];
     },
   },
