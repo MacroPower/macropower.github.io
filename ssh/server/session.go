@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"runtime/debug"
+	"sync/atomic"
 	"time"
 
 	"charm.land/ssh"
@@ -177,16 +178,16 @@ func (s *Server) run(sess ssh.Session, facts visitor.Facts, resize chan<- *tea.P
 
 	defer time.AfterFunc(left, func() { end(errTimeout) }).Stop()
 
-	idle := time.AfterFunc(s.idleTimeout, func() { end(errIdle) })
-
-	defer idle.Stop()
-
 	// The measurement starts before the app draws, so that the first screen
 	// does not delay the answer.
 	trip := stateOf(sess.Context()).roundTrip(connOf(sess.Context()))
 	pty, _, _ := sess.Pty()
 	size := clamp(pty.Window)
-	begin := time.Now()
+
+	// When the program last asked the terminal a question, in nanoseconds.
+	var asked atomic.Int64
+
+	asked.Store(time.Now().UnixNano())
 
 	model := newPacedModel(s.newModel(facts))
 
@@ -216,10 +217,19 @@ func (s *Server) run(sess ssh.Session, facts visitor.Facts, resize chan<- *tea.P
 
 	resize <- p
 
+	idle := newIdleTimer(s.idleTimeout,
+		func(left time.Duration) {
+			asked.Store(time.Now().UnixNano())
+			p.Send(evictionNotice(left)())
+		},
+		func() { end(errIdle) },
+	)
+	defer idle.stop()
+
 	answered := make(chan struct{}, 1)
 
 	go func() {
-		forwardInput(&activityReader{r: sess, active: func() { idle.Reset(s.idleTimeout) }}, pty.Term, p, answered)
+		forwardInput(sess, pty.Term, p, idle.reset, answered)
 		end(errClosed)
 	}()
 	go askTrueColor(p)
@@ -230,7 +240,7 @@ func (s *Server) run(sess ssh.Session, facts visitor.Facts, resize chan<- *tea.P
 	}()
 
 	_, err := p.Run()
-	if ctx.Err() == nil && time.Since(begin) < replyWindow {
+	if ctx.Err() == nil && time.Since(time.Unix(0, asked.Load())) < replyWindow {
 		discardReplies(ctx, sess, answered)
 	}
 
@@ -264,9 +274,9 @@ func (r blockingReader) Read([]byte) (int, error) {
 
 // forwardInput sends the input of a session to p until the client closes it.
 // The reader of Bubble Tea blocks forever on input that arrives as the program
-// ends, but this one discards it. An answer to [discardReplies] sends to
-// answered.
-func forwardInput(in io.Reader, term string, p *tea.Program, answered chan<- struct{}) {
+// ends, but this one discards it. It calls active for each event that
+// [isActivity] accepts. An answer to [discardReplies] sends to answered.
+func forwardInput(in io.Reader, term string, p *tea.Program, active func(), answered chan<- struct{}) {
 	events := make(chan uv.Event)
 	go func() {
 		defer close(events)
@@ -276,6 +286,10 @@ func forwardInput(in io.Reader, term string, p *tea.Program, answered chan<- str
 	}()
 
 	for ev := range events {
+		if isActivity(ev) {
+			active()
+		}
+
 		switch ev.(type) {
 		case uv.WindowSizeEvent:
 			// A report in the input would avoid the limits on the size.
@@ -291,9 +305,9 @@ func forwardInput(in io.Reader, term string, p *tea.Program, answered chan<- str
 	}
 }
 
-// A terminal answers the questions that the program asks at its start. After
-// replyWindow the answers have arrived, and drainTimeout is how long to wait
-// for them when the program ends earlier.
+// A terminal answers the questions that the program asks at its start and with
+// the notice of the idle timeout. After replyWindow the answers have arrived,
+// and drainTimeout is how long to wait for them when the program ends earlier.
 const (
 	replyWindow  = time.Second
 	drainTimeout = 500 * time.Millisecond
@@ -376,20 +390,4 @@ func refuse(sess ssh.Session, msg string) {
 	tell(sess.Stderr(), msg)
 
 	_ = sess.Exit(1)
-}
-
-// activityReader calls active after each read that returns input.
-type activityReader struct {
-	r      io.Reader
-	active func()
-}
-
-// Read implements [io.Reader].
-func (a *activityReader) Read(p []byte) (int, error) {
-	n, err := a.r.Read(p)
-	if n > 0 {
-		a.active()
-	}
-
-	return n, err //nolint:wrapcheck // Readers compare the error with io.EOF.
 }

@@ -701,3 +701,18 @@ func TestEmptySite(t *testing.T) {
 		press(m, "esc")
 	}
 }
+
+// The server needs the focus of the window for its notice of the idle timeout.
+func TestReportsFocus(t *testing.T) {
+	t.Parallel()
+
+	m := start(t, 0, 0)
+	assert.True(t, m.View().ReportFocus)
+	resize(m, 40, 10)
+	assert.True(t, m.View().ReportFocus)
+	resize(m, 120, 36)
+	assert.True(t, m.View().ReportFocus)
+	press(m, ":", "rr", "enter")
+	require.NotNil(t, m.encore)
+	assert.True(t, m.View().ReportFocus, "while the clip plays")
+}

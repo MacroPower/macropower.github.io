@@ -85,6 +85,7 @@ func (m *model) View() tea.View {
 	v := tea.NewView("")
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
+	v.ReportFocus = true // for the notice that the server sends before the idle timeout
 	v.BackgroundColor = lipgloss.Color(ground)
 	v.ForegroundColor = lipgloss.Color(text)
 	v.WindowTitle = m.site.Host + " " + m.top().crumb()

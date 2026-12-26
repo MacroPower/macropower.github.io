@@ -76,6 +76,10 @@ The server refuses SFTP, and the forwarding of ports, agents, and X11. It closes
 
 In a window of at least 76 by 28, the header shows each visitor the facts of their own connection. These are the user name, the SSH client, the terminal, the key exchange, and the round-trip time. The server measures that time once per connection, when the app starts for the first time. The header leaves out a fact that the client does not supply.
 
+## Idle sessions
+
+A key, a mouse event, a paste, or a return to the window of the session starts the idle time again. One minute before `-idle-timeout` ends the session, the server sends a desktop notification to a visitor who looks at another window. When `-idle-timeout` is shorter than two minutes, the notification comes at half of it. The notification shows only in a terminal that supports notifications, and not when the SSH client runs in `tmux`.
+
 ## Deployment
 
 [worker/README.md](worker/README.md) covers the Cloudflare Worker that runs the server in a container. [Dockerfile](Dockerfile) builds the image, which holds only the server and the files that it reads. Build it from the root of the repository:

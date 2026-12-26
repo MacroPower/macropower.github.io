@@ -57,6 +57,7 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (a app) View() tea.View {
 	v := tea.NewView("key=" + a.key + ".\n" + lipgloss.NewStyle().Foreground(lipgloss.Color("#61afef")).Render("blue"))
 	v.AltScreen = true
+	v.ReportFocus = true
 
 	return v
 }
@@ -141,13 +142,19 @@ type session struct {
 	out *buffer
 }
 
-func open(t *testing.T, client *gossh.Client) session {
+// open starts a session. Each env has the form NAME=value.
+func open(t *testing.T, client *gossh.Client, env ...string) session {
 	t.Helper()
 
 	sess, err := client.NewSession()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sess.Close() })
 	require.NoError(t, sess.RequestPty("xterm-256color", 24, 80, nil))
+
+	for _, e := range env {
+		name, value, _ := strings.Cut(e, "=")
+		require.NoError(t, sess.Setenv(name, value))
+	}
 
 	in, err := sess.StdinPipe()
 	require.NoError(t, err)
@@ -742,6 +749,73 @@ func TestIdleTimeoutResets(t *testing.T) {
 	assert.Greater(t, time.Since(begin), 2500*time.Millisecond)
 }
 
+func TestIdleNotice(t *testing.T) {
+	t.Parallel()
+
+	const (
+		iTerm  = "LC_TERMINAL=iTerm2" // which the SSH clients of many systems send
+		notice = "\x1b]9;Pod eviction in 1 second: Press a key"
+
+		focus, blur = "\x1b[I", "\x1b[O"
+
+		// What Bubble Tea asks a terminal that it does not know, the answer of
+		// one that supports notifications, and the start of the title in base64.
+		query  = "\x1b]99;i=bubbletea:p=?;"
+		answer = "\x1b]99;i=bubbletea:p=?;a=focus:p=title,body\x1b\\"
+		title  = "UG9kIGV2aWN0aW9u"
+	)
+
+	begin := func(t *testing.T, env ...string) session {
+		t.Helper()
+
+		srv := start(t, newApp, server.WithIdleTimeout(2*time.Second))
+		s := open(t, dial(t, srv.addr), env...)
+		s.shows(t, "key=.")
+
+		return s
+	}
+
+	t.Run("notifies again after input", func(t *testing.T) {
+		t.Parallel()
+
+		s := begin(t, iTerm)
+		s.press(t, blur)
+		s.shows(t, notice)
+		s.press(t, "x")
+		assert.Equal(t, 0, s.exit(t))
+		assert.Equal(t, 2, strings.Count(s.out.String(), notice))
+	})
+	t.Run("does not notify a visitor who looks at the app", func(t *testing.T) {
+		t.Parallel()
+
+		s := begin(t, iTerm)
+		s.press(t, focus)
+		assert.Equal(t, 0, s.exit(t))
+		assert.NotContains(t, s.out.String(), notice)
+	})
+	t.Run("asks an unknown terminal", func(t *testing.T) {
+		t.Parallel()
+
+		s := begin(t)
+		s.shows(t, query)
+		assert.NotContains(t, s.out.String(), title)
+		s.press(t, answer)
+		s.shows(t, title)
+		assert.Equal(t, 0, s.exit(t))
+		// The answer is not activity, so the timer does not start again.
+		assert.Equal(t, 1, strings.Count(s.out.String(), title))
+	})
+	t.Run("prints nothing without support", func(t *testing.T) {
+		t.Parallel()
+
+		s := begin(t)
+		assert.Equal(t, 0, s.exit(t))
+		assert.Contains(t, s.out.String(), query)
+		assert.NotContains(t, s.out.String(), "eviction")
+		assert.NotContains(t, s.out.String(), title)
+	})
+}
+
 func TestPanic(t *testing.T) {
 	t.Parallel()
 
@@ -853,6 +927,29 @@ func TestQuitWaitsForTheTerminal(t *testing.T) {
 	s.shows(t, query)
 	assert.NotContains(t, srv.logs.String(), "session ended")
 	s.press(t, "\x1b[?2026;2$y"+reply)
+	assert.Equal(t, 0, s.exit(t))
+
+	// The farewell follows the answer, and it is the last output.
+	_, after, _ := strings.Cut(s.out.String(), query)
+	assert.Regexp(t, `^Thanks for visiting[^\x1b]+$`, after)
+}
+
+// The notice of the idle timeout asks an unknown terminal a question in the
+// middle of a session.
+func TestQuitAfterNoticeWaitsForTheTerminal(t *testing.T) {
+	t.Parallel()
+
+	const query, reply = "\x1b[c", "\x1b[?62;22c"
+
+	// The notice comes 2 seconds after the start, so the questions of the start
+	// do not cause the wait.
+	srv := start(t, newApp, server.WithIdleTimeout(4*time.Second))
+	s := open(t, dial(t, srv.addr))
+	s.shows(t, "\x1b]99;i=bubbletea:p=?;")
+	s.press(t, "q")
+	s.shows(t, query)
+	assert.NotContains(t, srv.logs.String(), "session ended")
+	s.press(t, "\x1b]99;i=bubbletea:p=?;a=focus:p=title,body\x1b\\"+reply)
 	assert.Equal(t, 0, s.exit(t))
 
 	// The farewell follows the answer, and it is the last output.
