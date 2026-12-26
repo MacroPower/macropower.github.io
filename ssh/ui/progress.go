@@ -28,13 +28,17 @@ var progressTerminals = map[string][]int{
 
 // readsProgress reports whether the terminal of an XTVERSION reply, such as
 // "ghostty 1.2.0" or "kitty(0.39.0)", reads the progress sequence.
-func readsProgress(reply string) bool {
+func readsProgress(reply string) bool { return atLeast(progressTerminals, reply) }
+
+// atLeast reports whether terminals holds the terminal of an XTVERSION reply in
+// the version of the reply or in an earlier one.
+func atLeast(terminals map[string][]int, reply string) bool {
 	at := strings.IndexAny(reply, " (")
 	if at < 0 {
 		return false
 	}
 
-	least, ok := progressTerminals[reply[:at]]
+	least, ok := terminals[reply[:at]]
 	if !ok {
 		return false
 	}

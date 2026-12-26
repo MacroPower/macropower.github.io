@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -21,6 +22,7 @@ func BenchmarkKey(b *testing.B) {
 		"posts":    {"1"},
 		"projects": {"2"},
 		"post":     shortPost,
+		"pictures": append(slices.Clone(kat), "space"),
 		"help":     {"?"},
 		"pods":     {":pods", "enter"},
 		"shell":    {":pods", "enter", "down", "down", "s", "cat posts/nix-everything.md", "enter"},

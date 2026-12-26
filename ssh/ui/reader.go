@@ -53,6 +53,7 @@ type reader struct {
 	// Build renders the text at a width. A diagram can use up to room columns.
 	build func(width, room int) page
 	page  page
+	sharp map[int]bool // the pictures of page that the terminal shows in full, see [model.sharpen]
 
 	filter string
 	marks  map[int][]lipgloss.Range // the matches in each line
@@ -75,9 +76,10 @@ type reader struct {
 
 // page is the text of a reader at one width.
 type page struct {
-	lines []string
-	heads []markdown.Heading
-	index index
+	lines    []string
+	heads    []markdown.Heading
+	pictures []picture
+	index    index
 }
 
 func newPage(lines []string, heads []markdown.Heading) page {
@@ -114,6 +116,15 @@ func (r *reader) layout(w, h, bar int) {
 	r.scroll(0)
 }
 
+// lead counts the rows of the frame before the first line of the text.
+func (r *reader) lead() int {
+	if r.tall {
+		return 2
+	}
+
+	return 1
+}
+
 // readInset is the inset of a text to read in a window of w columns.
 func readInset(w int) int {
 	if w >= measure+6 {
@@ -143,6 +154,10 @@ func windowFor(n int) int {
 func (r *reader) resize(width, room int) {
 	if width == r.width && room == r.room {
 		return
+	}
+
+	if width != r.width {
+		r.sharp = nil
 	}
 
 	old := r.page
@@ -307,6 +322,18 @@ func (r *reader) showMatch() {
 		r.top = l
 		r.scroll(-r.rows / 3)
 	}
+}
+
+// hides reports whether a picture that the terminal shows in full is on line i.
+// Its half blocks would only cost time then.
+func (r *reader) hides(i int) bool {
+	for n := range r.sharp {
+		if r.page.pictures[n].covers(i) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // line returns line i with the matches of the search marked.
@@ -512,7 +539,7 @@ func (r *reader) draw(m *model, y int) []string {
 
 	for i := range r.rows {
 		l := ""
-		if r.top+i < len(r.page.lines) {
+		if r.top+i < len(r.page.lines) && (m.top() != r || !r.hides(r.top+i)) {
 			l = blanks(r.inset-1) + r.line(r.top+i)
 		}
 

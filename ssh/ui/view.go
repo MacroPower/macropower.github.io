@@ -90,6 +90,7 @@ func (m *model) View() tea.View {
 	v.ForegroundColor = lipgloss.Color(text)
 	v.WindowTitle = m.host() + " " + m.top().crumb()
 	v.ProgressBar = m.progressBar()
+	v.Images = m.images()
 	m.areas = m.areas[:0]
 
 	if m.w <= 0 || m.h <= 0 {

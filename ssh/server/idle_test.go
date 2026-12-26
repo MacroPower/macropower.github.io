@@ -94,6 +94,9 @@ func TestIsActivity(t *testing.T) {
 		"version answer":      {input: "\x1bP>|WezTerm 20240203\x1b\\"},
 		"device attributes":   {input: "\x1b[?62;4c"},
 		"capability":          {input: "\x1bP1+r524742\x1b\\"},
+		"picture answer":      {input: "\x1b_Gi=7577;OK\x1b\\"},
+		"cell size":           {input: "\x1b[6;20;10t"},
+		"status":              {input: "\x1b[0n"},
 	}
 	for name, tc := range tcs {
 		t.Run(name, func(t *testing.T) {

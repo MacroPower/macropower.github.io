@@ -22,6 +22,7 @@ var (
 	listItem  = regexp.MustCompile(`^\s*([-*+]|\d+\.)\s`)
 	bullet    = regexp.MustCompile(`^\s*(•|\d+\.) `)
 	bareURL   = regexp.MustCompile(`(^|\s)(https?://[^\s<>]*[^\s<>.,;:!?)])`)
+	loneLink  = regexp.MustCompile(`^\s*\[[^\]]*\]\(([^)\s]+)\)\s*$`)
 	linkDef   = regexp.MustCompile(`^\s*\[[^\]]+\]:`)
 	comment   = regexp.MustCompile(`^\s*(#|//) ?`)
 	tableRule = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$`)

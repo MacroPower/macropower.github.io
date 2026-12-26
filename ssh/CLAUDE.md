@@ -16,6 +16,27 @@ go run ./scripts/clip -start 43.64s -length 17s video.mp4 > /tmp/encore.bin && m
 
 One play sends several megabytes, and Cloudflare Spectrum bills for traffic, so all visitors together share the limit in `newEncores`.
 
+## Pictures
+
+`ui/pictures/` holds a still picture for each image in the posts, and the binary embeds them. `pictureFile` in `ui/pictures.go` makes the name of the file from the URL of the image. The tests name the file that is missing, and each file that no post uses. To make a picture from a PNG or JPEG image, run ImageMagick in this directory:
+
+```sh
+magick image.png -background white -alpha remove -resize 760 -dither None -colors 64 -strip PNG8:ui/pictures/<name>
+```
+
+- A width of 760 pixels is 10 pixels for each column of the text, which is the size that Bubble Tea sends. Few colors make the traffic smaller.
+- For a GIF, first save one frame with `ffmpeg -ss <seconds> -i image.gif -frames:v 1 image.png`. ImageMagick reads only the part of a frame that changed.
+- For an SVG, take a screenshot in a browser. Other converters do not draw the labels of diagrams.net in full.
+- When the license of an image asks for its text in each copy, add the text beside the picture as `<name>.LICENSE`.
+
+Only the terminals in `sharpTerminals` get pictures through `View.Images`. For every other terminal, the page itself holds half blocks, for these reasons:
+
+- The first view with an image makes Bubble Tea ask the terminal about Kitty graphics. Some terminals, such as Terminal.app and urxvt, print that question as text.
+- Without the variable `TMUX`, which SSH clients do not send, Bubble Tea sends Sixel to a tmux that supports it. When the terminal around tmux does not support Sixel, tmux prints a placeholder text.
+- With Sixel and the iTerm2 protocol, Bubble Tea sends the whole picture again after each scrolled line. With the Kitty protocol, it sends the picture one time.
+
+A picture costs 30 to 142 KB of traffic and up to 1.6 MB of memory in the session that shows it. `gallery` limits both for all visitors together. In a container with 256 MiB, 20 sessions of 300 by 100 that scrolled through a post took at most 218 MiB with 6 full pictures, 237 MiB with 12, and 211 MiB without pictures. So measure the peak before you raise `mostSharp`. `server/session.go` drops the reports of the size of a cell, because Bubble Tea allocates a picture for the size that the client claims.
+
 ## Refused changes
 
 `ui/access.go` answers `ctrl-k`, `:delete`, `:edit`, and `:scale` for the content of the site. These jokes must never change the `content.Site`, because all sessions share it. The second replica that `:scale` adds to the CV exists only in the `model` of one session.

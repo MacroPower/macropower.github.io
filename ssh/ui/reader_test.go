@@ -242,7 +242,7 @@ func TestWideDiagrams(t *testing.T) {
 	require.GreaterOrEqual(t, i, 0)
 
 	for w, wide := range map[int]bool{60: false, 80: false, 97: false, 98: true, 120: true} {
-		r := postReader(newLibrary(), postResource(&site.Posts[i], today))
+		r := postReader(newLibrary(), postResource(&site.Posts[i], today), false)
 		r.layout(w, 30, 0)
 
 		text := plainText(strings.Join(r.page.lines, "\n"))

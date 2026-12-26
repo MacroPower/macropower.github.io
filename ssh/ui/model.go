@@ -53,6 +53,7 @@ type searcher interface {
 type model struct {
 	encore  *encore       // nil when no clip plays
 	encores *rate.Limiter // shared by the sessions
+	gallery *gallery      // shared by the sessions
 
 	site    *content.Site
 	now     time.Time
@@ -70,10 +71,13 @@ type model struct {
 
 	w, h     int
 	flashID  int
+	held     int // how many places in the gallery this session has
 	flashBad bool
 	tmux     bool // whether the terminal is tmux
 	scaled   bool // whether the CV has a second replica, see [model.scale]
 	progress bool // whether the terminal gets a progress bar
+	nested   bool // whether the environment names tmux or GNU screen
+	sharp    bool // whether the terminal shows pictures in full
 	profile  colorprofile.Profile
 }
 
@@ -93,19 +97,21 @@ type App struct {
 	site    *content.Site
 	books   *library
 	encores *rate.Limiter
+	gallery *gallery
 }
 
 // New creates a new [App] that shows site.
 func New(site *content.Site) *App {
-	return &App{site: site, books: newLibrary(), encores: newEncores()}
+	return &App{site: site, books: newLibrary(), encores: newEncores(), gallery: newGallery()}
 }
 
 // Model returns the [tea.Model] of a new session of the visitor that v
 // describes. The model shows a [visitor.RoundTrip] when it gets one. Its
-// PostsRead method returns how many posts the visitor read.
+// PostsRead method returns how many posts the visitor read. Call its Close
+// method when the session ends.
 func (a *App) Model(v visitor.Facts) tea.Model {
 	m := newModel(a.site, a.books, time.Now())
-	m.encores = a.encores
+	m.encores, m.gallery = a.encores, a.gallery
 	m.meet(v)
 
 	return m
@@ -115,8 +121,9 @@ func newModel(site *content.Site, books *library, now time.Time) *model {
 	home := newDashboard(site, now)
 
 	m := &model{
-		site: site, now: now, home: home, books: books, stack: []screen{home}, encores: newEncores(),
-		kube: newCluster(now), read: map[*content.Post]bool{},
+		site: site, now: now, home: home, books: books, stack: []screen{home},
+		encores: newEncores(), gallery: newGallery(), kube: newCluster(now),
+		read: map[*content.Post]bool{},
 	}
 	m.setProfile(colorprofile.TrueColor)
 	m.meet(visitor.Facts{})
@@ -133,7 +140,7 @@ func (m *model) setProfile(p colorprofile.Profile) { m.profile, m.reduce = p, re
 func (m *model) PostsRead() int { return len(m.read) }
 
 // Init implements [tea.Model]. It asks for the name of the terminal, which
-// decides whether the terminal gets a progress bar.
+// decides whether the terminal gets a progress bar and sharp pictures.
 func (m *model) Init() tea.Cmd { return tea.RequestTerminalVersion }
 
 // Update implements [tea.Model].
@@ -141,6 +148,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.handle(msg)
 	m.syncPods()
 	m.layout()
+	m.sharpen()
 
 	return m, cmd
 }
@@ -155,6 +163,19 @@ func (m *model) handle(msg tea.Msg) tea.Cmd {
 
 	case tea.TerminalVersionMsg:
 		m.progress = readsProgress(msg.Name)
+
+		// Inside tmux, Bubble Tea can start a tmux process to find out more.
+		if atLeast(sharpTerminals, msg.Name) && !m.nested {
+			return tea.RequestImageSupport
+		}
+
+		return nil
+
+	case tea.ImageSupportMsg:
+		m.sharp = msg.Protocol == tea.ImageProtocolKitty
+		if !m.sharp {
+			m.blur()
+		}
 
 		return nil
 
@@ -175,6 +196,7 @@ func (m *model) handle(msg tea.Msg) tea.Cmd {
 
 	case tea.EnvMsg:
 		m.tmux = strings.HasPrefix(msg.Getenv("TERM"), "tmux")
+		m.nested = msg.Getenv("TMUX") != "" || msg.Getenv("STY") != ""
 
 	case flashDone:
 		if int(msg) == m.flashID {
@@ -397,7 +419,7 @@ func (m *model) show(r *resource) tea.Cmd {
 	switch {
 	case r.post != nil:
 		m.read[r.post] = true
-		m.push(postReader(m.books, r))
+		m.push(postReader(m.books, r, m.profile >= colorprofile.ANSI))
 
 	case r.project != nil, r.kind == secretKind:
 		m.push(describeReader(r))

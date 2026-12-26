@@ -9,10 +9,11 @@ import (
 	"github.com/MacroPower/macropower.github.io/ssh/markdown"
 )
 
-func postReader(l *library, r *resource) *reader {
+// postReader shows a post. With pictured, half blocks draw its images.
+func postReader(l *library, r *resource, pictured bool) *reader {
 	return &reader{
 		kind: readKind, title: title{kind: "post", scope: r.name, count: -1}, name: r.name, res: r,
-		build: l.article(r.title, r.sub, r.post.Body, r.url),
+		build: l.article(r.title, r.sub, r.post.Body, r.url, pictured),
 	}
 }
 
@@ -22,7 +23,7 @@ func cvReader(l *library, s *content.Site, now time.Time) *reader {
 		kind: readKind, title: title{kind: "cv", scope: r.name, count: -1}, name: r.name, res: r,
 		labels: map[string]string{},
 		build: l.article(s.Name, []string{s.JobTitle, s.CV.Company.Name, s.CV.Company.Location, s.CV.Company.Dates},
-			cvText(s, now), r.url),
+			cvText(s, now), r.url, false),
 	}
 
 	for _, x := range roleResources(s, now) {
@@ -68,21 +69,43 @@ func cvText(s *content.Site, now time.Time) string {
 }
 
 // article renders a title, a line of facts, and the markdown of the web page at
-// url.
-func (l *library) article(name string, facts []string, body, url string) func(int, int) page {
+// url. With pictured, each image shows above its link.
+func (l *library) article(name string, facts []string, body, url string, pictured bool) func(int, int) page {
 	render := func(k pageKey) page {
 		lines := styled(sStrong, wrap(name, k.width))
 		lines = append(lines, styled(sText, wrapParts(facts, k.width))...)
 		lines = append(lines, "")
 
-		d := markdown.Render(k.body, markdown.Options{
-			Width: k.width, Room: k.room, Palette: palette, WideDiagram: wideNote(k.url),
-		})
+		o := markdown.Options{Width: k.width, Room: k.room, Palette: palette, WideDiagram: wideNote(k.url)}
+
+		var shown []picture
+
+		if k.pictures {
+			o.Image = func(url string) []string {
+				p, ok := newPicture(url, k.width)
+				if !ok {
+					return nil
+				}
+
+				shown = append(shown, p)
+
+				return p.halfBlocks()
+			}
+		}
+
+		d := markdown.Render(k.body, o)
 		for i := range d.Headings {
 			d.Headings[i].Line += len(lines)
 		}
 
-		return newPage(append(lines, d.Lines...), d.Headings)
+		for i := range shown {
+			shown[i].line = d.Images[i] + len(lines)
+		}
+
+		p := newPage(append(lines, d.Lines...), d.Headings)
+		p.pictures = shown
+
+		return p
 	}
 	diagram := markdown.DiagramWidth(body)
 
@@ -90,7 +113,7 @@ func (l *library) article(name string, facts []string, body, url string) func(in
 		// More room than the widest diagram needs does not change the page.
 		room = min(room, max(w, diagram))
 
-		return l.page(pageKey{url: url, body: body, width: w, room: room}, render)
+		return l.page(pageKey{url: url, body: body, width: w, room: room, pictures: pictured}, render)
 	}
 }
 

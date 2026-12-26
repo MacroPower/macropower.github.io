@@ -12,7 +12,6 @@ import (
 
 	"charm.land/ssh"
 	"github.com/charmbracelet/colorprofile"
-	"github.com/charmbracelet/x/ansi"
 
 	tea "charm.land/bubbletea/v2"
 	bm "charm.land/wish/v2/bubbletea"
@@ -190,6 +189,7 @@ func (s *Server) run(sess ssh.Session, facts visitor.Facts, resize chan<- *tea.P
 	asked.Store(time.Now().UnixNano())
 
 	model := newPacedModel(s.newModel(facts))
+	defer closeApp(model)
 
 	var p *tea.Program
 
@@ -209,6 +209,11 @@ func (s *Server) run(sess ssh.Session, facts visitor.Facts, resize chan<- *tea.P
 				if msg.Profile == colorprofile.TrueColor {
 					go p.Send(tea.ClearScreen())
 				}
+
+			case tea.WindowSizeMsg:
+				// After the check for pictures, Bubble Tea asks for the size of
+				// a cell with every new size.
+				asked.Store(time.Now().UnixNano())
 			}
 
 			return msg
@@ -260,6 +265,13 @@ func (s *Server) run(sess ssh.Session, facts visitor.Facts, resize chan<- *tea.P
 	return 0, fmt.Errorf("run app: %w", err)
 }
 
+// closeApp closes an app that implements [io.Closer].
+func closeApp(m *pacedModel) {
+	if c, ok := m.app.(io.Closer); ok {
+		_ = c.Close() //nolint:errcheck // The session has ended.
+	}
+}
+
 // blockingReader is the input of a program that gets its events from
 // [forwardInput]. Bubble Tea asks the terminal about its features only when the
 // program has an input.
@@ -285,15 +297,38 @@ func forwardInput(in io.Reader, term string, p *tea.Program, active func(), answ
 		_ = uv.NewTerminalReader(in, term).StreamEvents(context.Background(), events)
 	}()
 
+	var name string
+
 	for ev := range events {
 		if isActivity(ev) {
 			active()
 		}
 
-		switch ev.(type) {
+		switch ev := ev.(type) {
 		case uv.WindowSizeEvent:
 			// A report in the input would avoid the limits on the size.
-		case uv.PrimaryDeviceAttributesEvent:
+		case uv.CellSizeEvent, uv.PixelSizeEvent:
+			// Bubble Tea draws a picture with as many pixels as these reports
+			// give, so a client could make it use all of the memory. Without
+			// them, it takes a cell as 10 by 20 pixels.
+		case uv.TerminalVersionEvent:
+			// A terminal has one name. With a changed name, a client could switch
+			// the protocol of the pictures and get one again after each key.
+			if name == "" {
+				name = ev.Name
+			}
+
+			if ev.Name == name {
+				p.Send(ev)
+			}
+
+		case uv.UnknownCsiEvent:
+			if ev != lastReply {
+				p.Send(ev)
+
+				continue
+			}
+
 			select {
 			case answered <- struct{}{}:
 			default:
@@ -305,20 +340,29 @@ func forwardInput(in io.Reader, term string, p *tea.Program, active func(), answ
 	}
 }
 
-// A terminal answers the questions that the program asks at its start and with
-// the notice of the idle timeout. After replyWindow the answers have arrived,
-// and drainTimeout is how long to wait for them when the program ends earlier.
+// The last question to the terminal is for its status. Bubble Tea never asks
+// it, so no answer to an earlier question looks the same.
 const (
-	replyWindow  = time.Second
+	lastQuestion = "\x1b[5n"
+	lastReply    = "\x1b[0n"
+)
+
+// A terminal answers the questions that the program asks at its start, with the
+// notice of the idle timeout, and after a change of the window size. After
+// replyWindow the answers have arrived, also those to the check for pictures,
+// which starts after the first answer. DrainTimeout is how long to wait for them
+// when the program ends earlier.
+const (
+	replyWindow  = 2 * time.Second
 	drainTimeout = 500 * time.Millisecond
 )
 
 // discardReplies waits for the answers that are still on their way, because the
 // terminal types them into the shell of the visitor when they arrive after the
-// session. It asks one more question. Terminals answer in order, so that answer
-// is the last one.
+// session. It asks lastQuestion. Terminals answer in order, so that answer is
+// the last one.
 func discardReplies(ctx context.Context, sess io.Writer, answered <-chan struct{}) {
-	_, err := io.WriteString(sess, ansi.RequestPrimaryDeviceAttributes)
+	_, err := io.WriteString(sess, lastQuestion)
 	if err != nil {
 		return
 	}

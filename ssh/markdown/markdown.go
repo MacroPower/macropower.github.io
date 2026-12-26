@@ -28,6 +28,7 @@ type Palette struct {
 type Doc struct {
 	Lines    []string // styled
 	Headings []Heading
+	Images   []int // the line that each image of [Options] Image starts on
 }
 
 // Heading is a section heading.
@@ -42,6 +43,11 @@ type Options struct {
 	// WideDiagram returns the markdown to show in place of a diagram that
 	// needs more than Room columns. When it is nil, [Render] cuts the diagram.
 	WideDiagram func(columns int) string
+
+	// Image returns the lines to show above a link to url that has a paragraph
+	// of its own, or nothing when the link is all there is to show. When it is
+	// nil, [Render] shows only links.
+	Image func(url string) []string
 
 	Palette Palette
 	Width   int // the most columns of a line of text
@@ -71,6 +77,13 @@ func Render(src string, o Options) Doc {
 		x := reflow(glam(strings.Join(b, "\n")+"\n\n"+defs, long, p), width, room, p)
 		if len(d.Lines) > 0 {
 			d.Lines = append(d.Lines, "")
+		}
+
+		if m := loneLink.FindStringSubmatch(strings.Join(b, "\n")); m != nil && o.Image != nil {
+			if img := o.Image(m[1]); len(img) > 0 {
+				d.Images = append(d.Images, len(d.Lines))
+				d.Lines = append(d.Lines, img...)
+			}
 		}
 
 		for _, h := range x.Headings {

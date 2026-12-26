@@ -343,7 +343,7 @@ func TestNoLeaks(t *testing.T) { //nolint:paralleltest // see above
 		require.NoError(t, err)
 		require.NoError(t, sess.Shell())
 
-		_, err = io.WriteString(in, "q"+strings.Repeat("j", 100)+"\x1b[?62c")
+		_, err = io.WriteString(in, "q"+strings.Repeat("j", 100)+lastReply)
 		require.NoError(t, err)
 		require.NoError(t, sess.Wait())
 	}

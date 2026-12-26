@@ -918,7 +918,7 @@ func TestClosedSessionFreesItsSlot(t *testing.T) {
 func TestQuitWaitsForTheTerminal(t *testing.T) {
 	t.Parallel()
 
-	const query, reply = "\x1b[c", "\x1b[?62;22c"
+	const query, reply = "\x1b[5n", "\x1b[0n"
 
 	srv := start(t, newApp)
 	s := open(t, dial(t, srv.addr))
@@ -939,11 +939,11 @@ func TestQuitWaitsForTheTerminal(t *testing.T) {
 func TestQuitAfterNoticeWaitsForTheTerminal(t *testing.T) {
 	t.Parallel()
 
-	const query, reply = "\x1b[c", "\x1b[?62;22c"
+	const query, reply = "\x1b[5n", "\x1b[0n"
 
-	// The notice comes 2 seconds after the start, so the questions of the start
+	// The notice comes 3 seconds after the start, so the questions of the start
 	// do not cause the wait.
-	srv := start(t, newApp, server.WithIdleTimeout(4*time.Second))
+	srv := start(t, newApp, server.WithIdleTimeout(6*time.Second))
 	s := open(t, dial(t, srv.addr))
 	s.shows(t, "\x1b]99;i=bubbletea:p=?;")
 	s.press(t, "q")

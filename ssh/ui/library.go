@@ -23,6 +23,7 @@ type library struct {
 type pageKey struct {
 	url, body   string
 	width, room int
+	pictures    bool
 }
 
 func newLibrary() *library { return &library{pages: map[pageKey]func() page{}} }

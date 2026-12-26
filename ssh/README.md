@@ -22,6 +22,8 @@ The app reports how far you are in a post or the CV as terminal progress. Depend
 
 Some terminals, such as Ghostty and iTerm2, hide the progress after 15 seconds without a change. It returns when you scroll.
 
+Posts show their images above the links to them, as still pictures. Kitty 0.28 and later and Ghostty show the pictures in full. Other terminals show them as colored half blocks, also when tmux or GNU screen runs inside Kitty or Ghostty. A terminal without color shows only the links. At most 6 pictures show in full at the same time in all sessions together, and further ones show as half blocks.
+
 Visitors cannot change the site. `ctrl-k` and the commands `:delete`, `:edit`, and `:scale` answer with the error that Kubernetes gives to a user without the right to do so. The one exception is `:scale` on the CV, which adds a second replica to the CV table of that session.
 
 `:pods` lists the pods of a simulated `kube-system` namespace, where visitors can delete the pods. Each session has its own namespace, and its changes end with the session. No real cluster is behind it, and no pod stands for a visitor. One of the pods crashes, and the app holds the clues to repair it with `:helm`.
@@ -102,6 +104,7 @@ The server reads the files of the Hugo site once, when it starts. Restart it to 
 | ---------------------- | --------------------------------------------------- |
 | Name, email, and links | `hugo.toml`                                         |
 | Posts                  | `content/posts/`                                    |
+| Images of posts        | `ui/pictures/`, which the binary holds              |
 | Projects               | `data/projects.yaml`, from `task populate-projects` |
 | Sponsors               | `data/sponsors.yaml`, from `task populate-sponsors` |
 | CV                     | `data/cv.yaml`, from `task populate-cv`             |
@@ -111,5 +114,7 @@ The server reads the files of the Hugo site once, when it starts. Restart it to 
 The app shows the posts that a production Hugo build publishes, so it leaves out drafts and posts whose date has not come. After that date, the website needs a build and this server needs a restart to show the post.
 
 Hugo shortcodes in a post need a conversion in [content/clean.go](content/clean.go). The server does not start, and its tests fail, when a published post uses one without a conversion.
+
+Each image of a post needs a picture in [ui/pictures](ui/pictures), because the server does not fetch images. [CLAUDE.md](CLAUDE.md) covers how to make one. The tests fail when a published post has an image without a picture.
 
 The website shows the CV as a PDF. `task populate-cv` reads the text of that PDF with `pdftotext` and writes `data/cv.yaml`. It stops with an error, and does not change the file, when it finds a line in the PDF that it does not recognize. To support a new layout, change [scripts/cvyaml](scripts/cvyaml/main.go).

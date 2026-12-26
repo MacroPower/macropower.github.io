@@ -115,7 +115,7 @@ func (a *App) print(req request, w int, colors colorprofile.Profile, now time.Ti
 	case req.name == "":
 		return article(cvReader(a.books, a.site, now).build(text, room), colors), true
 	case rows[0].res.post != nil:
-		return article(postReader(a.books, rows[0].res).build(text, room), colors), true
+		return article(postReader(a.books, rows[0].res, false).build(text, room), colors), true
 	default:
 		return rows[0].res.describe(text), true
 	}

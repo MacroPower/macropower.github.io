@@ -106,6 +106,28 @@ func TestRenderColors(t *testing.T) {
 	assert.Contains(t, all, "38;2;7;8;9")
 }
 
+func TestImages(t *testing.T) {
+	t.Parallel()
+
+	d := markdown.Render(
+		"one\n\n[a](https://a.io/1.png)\n\n[b](https://b.io) two\n\n[c](https://c.io)\n\n## Name",
+		markdown.Options{
+			Width: 40, Room: 40,
+			Image: func(url string) []string {
+				if url != "https://a.io/1.png" {
+					return nil
+				}
+
+				return []string{"##", "##"}
+			},
+		},
+	)
+	assert.Equal(t, []string{"one", "", "##", "##", "a", "", "b two", "", "c", "", "Name"}, plain(d))
+	assert.Equal(t, []int{2}, d.Images)
+	require.Len(t, d.Headings, 1)
+	assert.Equal(t, 10, d.Headings[0].Line)
+}
+
 func TestHeadings(t *testing.T) {
 	t.Parallel()
 

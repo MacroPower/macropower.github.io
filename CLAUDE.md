@@ -18,7 +18,7 @@ Hugo site for jacobcolvin.com, deployed to GitHub Pages from `main`. The only th
 ## Rules
 
 - Load the `prose` skill before writing any prose, including docs, comments, and commit messages.
-- `ssh/` is a Go module that reads `hugo.toml`, `content/posts/`, `data/`, and `static/files/ColvinJacobCV.pdf`. Hugo reads none of `ssh/` and does not use `data/cv.yaml`. A published post with a shortcode that `ssh/content/clean.go` does not convert fails the tests of `ssh/`, so add its conversion there.
+- `ssh/` is a Go module that reads `hugo.toml`, `content/posts/`, `data/`, and `static/files/ColvinJacobCV.pdf`. Hugo reads none of `ssh/` and does not use `data/cv.yaml`. A published post with a shortcode that `ssh/content/clean.go` does not convert fails the tests of `ssh/`, so add its conversion there. A published post with an image that has no picture in `ssh/ui/pictures/` also fails them, and `ssh/CLAUDE.md` covers how to make one.
 - `ssh/Dockerfile` copies only what `.dockerignore` allows, so a new file that the server reads needs an entry in both.
 - `devbox.json`, `ssh/Dockerfile`, and `.github/workflows/ssh.yml` all pin the Go version. The `go` line in `ssh/go.mod` must not be newer than that version.
 - `devbox.json` and `.github/workflows/ssh.yml` both pin the golangci-lint version.
