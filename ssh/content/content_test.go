@@ -298,7 +298,7 @@ func TestLoadMissingFiles(t *testing.T) {
 	assert.ErrorContains(t, err, "hugo.toml")
 }
 
-// The expected URLs come from a build with Hugo 0.166.0.
+// The expected URLs come from a build with Hugo 0.172.3.
 func TestPostURL(t *testing.T) {
 	t.Parallel()
 
@@ -307,7 +307,7 @@ func TestPostURL(t *testing.T) {
 		"HTB Challenge - Reversing - Baby RE": "htb-challenge-reversing-baby-re",
 		"Rickroll your friends (or enemies)":  "rickroll-your-friends-or-enemies",
 		"Introducing kat: A TUI":              "introducing-kat-a-tui",
-		"C# & C++, in 100% Go!":               "c%23-c-in-100-go",
+		"C# & C++, in 100% Go!":               "c-c-in-100-go",
 		"CI/CD and A\\B":                      "ci-cd-and-a-b",
 		"Café \u2013 déjà vu":                 "caf%C3%A9-d%C3%A9j%C3%A0-vu",
 		"Go 1.27: what's new?":                "go-1.27-whats-new",
@@ -323,7 +323,7 @@ func TestPostURL(t *testing.T) {
 		"-lead":                               "-lead",
 		"\"Quoted\" & 'single'":               "quoted-single",
 		"...dots":                             "...dots",
-		"a#b/c":                               "a%23b-c",
+		"a#b/c":                               "ab-c",
 	}
 	for title, want := range tcs {
 		t.Run(title, func(t *testing.T) {

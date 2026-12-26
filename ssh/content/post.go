@@ -195,7 +195,7 @@ func allowedInPath(rest string, r rune) bool {
 	if r == '%' {
 		return len(rest) > 2 && isHex(rest[1]) && isHex(rest[2])
 	}
-	return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) || strings.ContainsRune("._#+~-@", r)
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) || strings.ContainsRune("._+~-@", r)
 }
 
 func isHex(c byte) bool {
