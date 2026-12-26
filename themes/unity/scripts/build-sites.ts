@@ -31,7 +31,9 @@ const page = (title: string, front = ""): string => `+++\ntitle = '${title}'\n${
 // returns a failure message for each failed check and false for each
 // passed one. A site with warns builds with warnings allowed. Each of its
 // patterns must match a warning, and each warning must match one of its
-// patterns. A files site with prepare runs Hugo with those arguments
+// patterns. inline does the same for the inline scripts and styles that
+// the site's own content or hooks render, and a site without it must not
+// render any. A files site with prepare runs Hugo with those arguments
 // against its fresh source before the build, and its check reads what
 // that run wrote from the source. A reproducible site builds a second
 // time and must write the same files byte for byte. A site that gives
@@ -41,6 +43,7 @@ const page = (title: string, front = ""): string => `+++\ntitle = '${title}'\n${
 type SiteSpec = ({ source: string; flags?: string[] } | { files: Record<string, string | Uint8Array>; prepare?: string[] }) & {
   check?: (out: string, source: string) => (string | false)[];
   warns?: RegExp[];
+  inline?: RegExp[];
   reproducible?: boolean;
   hosts?: Record<string, string>;
 };
@@ -138,15 +141,10 @@ const SITES: Record<string, SiteSpec> = {
         // The home's social links, which Mastodon and IndieAuth read.
         !home.includes('<link rel="me" href="https://github.com/jane">') && "index.html's head lacks a rel=me GitHub link",
         !home.includes('<a href="https://github.com/jane" rel="me">') && "index.html's GitHub link lacks rel=me",
-        // Nothing a Content Security Policy without 'unsafe-inline' blocks.
         ...htmlFiles(out).flatMap((file) => {
           const html = read(file);
           const name = relative(out, file);
           return [
-            /<[a-z][^>]*\sstyle="/.test(html) && `${name} has a style attribute`,
-            /<style[\s>]/.test(html) && `${name} has a style element`,
-            /<[a-z][^>]*\son[a-z]+=/.test(html) && `${name} has an inline event handler`,
-            /<script(?![^>]*\ssrc=)(?![^>]*\stype="application\/(?:ld\+)?json")[^>]*>/.test(html) && `${name} has an inline script`,
             // Each aria-labelledby names one element, and each sidebar
             // label names the group its section forms.
             ...[...html.matchAll(/\saria-labelledby="([^"]+)"/g)]
@@ -936,7 +934,6 @@ copyright = "[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) & Jane"
       const watch = "https://www.youtube.com/watch?v=0RKpf3rK57I";
       const src = "https://www.youtube-nocookie.com/embed/0RKpf3rK57I";
       return [
-        /<[a-z][^>]*\sstyle="/.test(html) && "posts/video/index.html has a style attribute",
         !/<div class="up-embed">\s*<iframe allow="[^"]*; fullscreen"/.test(html)
           && "posts/video/index.html's default player lacks the up-embed box or full screen",
         !html.includes(`src="${src}?autoplay=0&amp;controls=1&amp;end=0&amp;loop=0&amp;mute=0&amp;start=0" title="YouTube video">`)
@@ -952,6 +949,45 @@ copyright = "[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) & Jane"
         feed.includes("<iframe") && "index.xml carries a YouTube player",
       ];
     },
+  },
+  // A site whose own content and hooks render inline scripts and styles,
+  // as an analytics tag, raw HTML, and Hugo's default highlighter do. The
+  // scan must report each one, however the site quotes its attributes.
+  // It must skip JSON data, scripts with a src, and code that a comment,
+  // a script, a text, or an attribute value only mentions.
+  inline: {
+    files: {
+      "hugo.toml": `${BARE}[markup.goldmark.renderer]\n  unsafe = true\n`,
+      "content/raw.md": `${page("Raw")}
+<p style="color: red">Quoted</p>
+<P STYLE=color:red>Unquoted</P>
+<button title='>' onClick = 'go()'>Go</button>
+<p class="a"style="color: blue"onclick="go()">Adjacent</p>
+<style media="print">p { color: red }</style>
+<script type="module">document.title = '<p style="color:red">';</script>
+`,
+      "content/code.md": `${page("Code")}\n\`\`\`go\nfunc main() {}\n\`\`\`\n`,
+      "content/clean.md": `${page("Clean")}
+<!-- <p style="color:red" onclick="go()"> -->
+<p title=' style="color:red" onclick="go()"'>A style="color:red" attribute</p>
+<script type="application/json">{"html": "<style></style>"}</script>
+<script src="/site.js"></script>
+`,
+      "layouts/_partials/extend-head.html": `{{ if eq .Path "/hooked" }}<script>window.analytics = [];</script>{{ end }}\n`,
+      "content/hooked.md": page("Hooked"),
+      "static/site.js": "",
+    },
+    inline: [
+      /^raw\/index\.html has a style attribute: <p style="color: red">$/,
+      /^raw\/index\.html has a style attribute: <p STYLE=color:red>$/,
+      /^raw\/index\.html has an onclick handler: <button /,
+      /^raw\/index\.html has a style attribute: <p class="a"style=/,
+      /^raw\/index\.html has an onclick handler: <p class="a"style=/,
+      /^raw\/index\.html has a style element: <style media="print">$/,
+      /^raw\/index\.html has an inline script: <script type="module">$/,
+      /^code\/index\.html has a style attribute: <(?:pre|span) /,
+      /^hooked\/index\.html has an inline script: <script>$/,
+    ],
   },
   // Posts in a nested section.
   nested: {
@@ -1267,6 +1303,8 @@ other = "{{ .Login }}：このターミナルには JavaScript が必要です�
       "hugo.toml": `${BARE}defaultContentLanguage = "ar"
 mainSections = ["posts"]
 ignoreLogs = ["unity-i18n-missing"]
+[markup]
+  _merge = "deep"
 [languages.ar]
   direction = "rtl"
 [[menu.main]]
@@ -2079,11 +2117,11 @@ function panelAriaProblems(name: string, html: string): string[] {
 
 // The elements of a page's markup in document order. Each one comes
 // with its attributes as written and the elements still open around
-// it, outermost first. The walk skips comments, scripts, and styles,
-// and it never opens a void or self-closed tag. An end tag closes
-// every element back to its start tag, so it also closes the elements
-// inside that a minifier left open. Minified files drop the quotes
-// around a plain attribute value.
+// it, outermost first. The walk skips comments and the text of scripts
+// and styles, and it never opens a void or self-closed tag. An end tag
+// closes every element back to its start tag, so it also closes the
+// elements inside that a minifier left open. Minified files drop the
+// quotes around a plain attribute value.
 type Element = { tag: string; attrs: string };
 const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
 function* elements(html: string): Generator<Element & { ancestors: Element[] }> {
@@ -2100,6 +2138,14 @@ function* elements(html: string): Generator<Element & { ancestors: Element[] }> 
     yield { tag, attrs, ancestors: [...open] };
     if (!VOID.has(tag) && !attrs.endsWith("/")) open.push({ tag, attrs });
   }
+}
+
+// The attributes of an element, each with its name in lowercase and its
+// value as written, or "" for an attribute without one. Browsers also
+// accept an attribute that directly follows a quoted value.
+function attributes({ attrs }: Element): [name: string, value: string][] {
+  return [...attrs.matchAll(/([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)]
+    .map(([, name, ...value]) => [name!.toLowerCase(), value.find((v) => v !== undefined) ?? ""]);
 }
 
 // Every SVG on a page decorates a control that names itself. Each one
@@ -2196,9 +2242,10 @@ function bundleMismatches(name: string, html: string): string[] {
   });
 }
 
-// A page's HTML without its comments, scripts, and styles.
+// A page's HTML without its comments and the text of its scripts and
+// styles.
 function markup(html: string): string {
-  return html.replace(/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1>/g, "");
+  return html.replace(/<!--[\s\S]*?-->|(<(script|style)\b(?:[^>"']|"[^"]*"|'[^']*')*>)[\s\S]*?(<\/\2>)/gi, "$1$3");
 }
 
 // The files that differ between two builds of one site, as paths from
@@ -2285,12 +2332,36 @@ function nestedArticles(out: string): string[] {
 // template can write such a link. The check fails on each one in any
 // page of any site.
 function emptyHrefs(out: string): string[] {
-  const empty = (attrs: string): boolean =>
-    attrs.matchAll(/\s([a-zA-Z][\w-]*)(?:=(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)
-      .some(([, attr, ...value]) => attr!.toLowerCase() === "href" && !value.some((v) => v?.trim()));
   return htmlFiles(out).flatMap((file) => [...elements(read(file))]
-    .filter((e) => e.tag === "a" && empty(e.attrs))
+    .filter((e) => e.tag === "a" && attributes(e).some(([name, value]) => name === "href" && !value.trim()))
     .map((e) => `${relative(out, file)} renders <a${e.attrs.slice(0, 60)}> with an empty href`));
+}
+
+// The inline scripts, event handlers, style elements, and style
+// attributes on a site's pages. A Content Security Policy without
+// 'unsafe-inline' blocks each of them. It allows a JSON data block, which
+// runs nothing.
+function inlineCode(out: string): string[] {
+  return htmlFiles(out).flatMap((file) => [...elements(read(file))].flatMap((e) => {
+    const attrs = new Map(attributes(e));
+    const data = /^application\/(?:ld\+)?json$/.test(attrs.get("type") ?? "");
+    return [
+      e.tag === "script" && !attrs.has("src") && !data && "an inline script",
+      e.tag === "style" && "a style element",
+      ...[...attrs.keys()].map((name) =>
+        name === "style" ? "a style attribute" : /^on[a-z]/.test(name) && `an ${name} handler`),
+    ].filter((what) => what !== false)
+      .map((what) => `${relative(out, file)} has ${what}: <${e.tag}${e.attrs.slice(0, 60)}>`);
+  }));
+}
+
+// Returns a problem for each pattern that matches no line and for each
+// line that matches no pattern. kind names what the lines hold.
+function mismatches(kind: string, lines: string[], patterns: RegExp[]): string[] {
+  return [
+    ...patterns.filter((p) => !lines.some((line) => p.test(line))).map((p) => `no ${kind} matches ${p}`),
+    ...lines.filter((line) => !patterns.some((p) => p.test(line))).map((line) => `unexpected ${kind}: ${line}`),
+  ];
 }
 
 function htmlFiles(dir: string): string[] {
@@ -2517,14 +2588,9 @@ for (const [name, site] of Object.entries(SITES)) {
     : brokenLinks(out, siteBaseURL(source, flags));
   const problems = [...(site.check?.(out, source) ?? []), ...links, ...blankTitles(out), ...nestedArticles(out)]
     .filter((p) => p !== false);
-  problems.push(...emptyHrefs(out));
-  const warns = site.warns;
-  if (warns) {
-    const warnings = run.log.split("\n").filter((line) => line.startsWith("WARN"));
-    problems.push(
-      ...warns.filter((p) => !warnings.some((w) => p.test(w))).map((p) => `no warning matches ${p}`),
-      ...warnings.filter((w) => !warns.some((p) => p.test(w))).map((w) => `unexpected warning: ${w}`),
-    );
+  problems.push(...emptyHrefs(out), ...mismatches("inline code", inlineCode(out), site.inline ?? []));
+  if (site.warns) {
+    problems.push(...mismatches("warning", run.log.split("\n").filter((line) => line.startsWith("WARN")), site.warns));
   }
   if (site.reproducible) {
     const again = join(work, `${name}-again`);
