@@ -21,12 +21,13 @@ jobs:
         with:
           persist-credentials: false
 
-      # Keep hugo-version in sync with devbox.json. The standard edition
-      # proves the theme builds without extended-only features.
+      # Keep hugo-version in sync with devbox.json. Hugo 0.170.0 and
+      # later come in one edition, so only the theme-floor job proves that
+      # the theme builds without extended-only features.
       - name: Setup Hugo
         uses: peaceiris/actions-hugo@v3
         with:
-          hugo-version: '0.166.0'
+          hugo-version: '0.172.3'
           extended: false
 
       # Keep node-version in sync with devbox.json (nodejs@22). The committed
@@ -81,7 +82,7 @@ jobs:
       - name: Setup Hugo
         uses: peaceiris/actions-hugo@v3
         with:
-          hugo-version: '0.166.0'
+          hugo-version: '0.172.3'
           extended: false
 
       - uses: actions/setup-node@v7
