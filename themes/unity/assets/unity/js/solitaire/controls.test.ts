@@ -3,14 +3,13 @@
 // shows nowhere on the page.
 
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 import { TOOLBAR_ACTIONS, isToolbarAction } from "./controls";
 
-const here = dirname(fileURLToPath(import.meta.url));
+const here = import.meta.dirname;
 const partial = join(here, "..", "..", "..", "..", "layouts", "_partials", "unity", "page", "solitaire.html");
 
 describe("toolbar", () => {

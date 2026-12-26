@@ -213,7 +213,7 @@ function surfaceColors(value: string, props: ReadonlyMap<string, string>): (numb
 // True when a value reads a custom property whose name matches `name`,
 // directly or through the internal tokens that the :root blocks declare.
 function reads(value: string, name: RegExp, depth = 0): boolean {
-  return [...value.matchAll(/var\((--up-[\w-]+)\)/g)].some((m) => {
+  return value.matchAll(/var\((--up-[\w-]+)\)/g).some((m) => {
     if (name.test(m[1]!)) return true;
     const next = rootProps.get(m[1]!);
     return depth < 4 && next !== undefined && reads(next, name, depth + 1);
@@ -235,7 +235,7 @@ const CONTENT_SURFACES: readonly string[] = ["--up-content-bg", "--up-content-ra
 // The rules that paint a page, without the :root blocks that declare the
 // tokens and without the frames of an animation.
 const declaresTokens = (r: Rule): boolean =>
-  r.selector.startsWith(":root") && [...r.decls.keys()].every((prop) => prop.startsWith("--"));
+  r.selector.startsWith(":root") && r.decls.keys().every((prop) => prop.startsWith("--"));
 const painting = screen.filter((r) => !declaresTokens(r) && !r.media.includes("@keyframes"));
 
 // The values that a rule paints its accent with: its text color, each
@@ -272,7 +272,7 @@ function paintsLiteral(value: string): boolean {
   for (let depth = 0; depth < 4; depth++) v = v.replace(/var\((--up-[\w-]+)\)/g, (m: string, name: string) => rootProps.get(name) ?? m);
   v = v.replace(/color-mix\(in srgb,[^()]*transparent\)/g, "");
   if (/#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{6}ff)\b|\b(white|black)\b/i.test(v)) return true;
-  return [...v.matchAll(/rgba?\(([^)]*)\)/g)].some((m) => {
+  return v.matchAll(/rgba?\(([^)]*)\)/g).some((m) => {
     const alpha = m[1]!.split(/[\s,/]+/).filter(Boolean)[3];
     return alpha === undefined || Number(alpha) === 1;
   });
@@ -477,7 +477,7 @@ describe("contrast", () => {
     // slider, paints the shade through a custom property. A bar's fill
     // paints it through a recipe token.
     const lighter = painting
-      .filter((r) => [...r.decls].some(([prop, value]) =>
+      .filter((r) => r.decls.entries().some(([prop, value]) =>
         (prop === "color" || prop.startsWith("--") || prop.startsWith("background")) && reads(value, LIGHTER)))
       .map((r) => r.selector);
     expect(lighter).toEqual(expect.arrayContaining([...ON_DARK.keys()]));

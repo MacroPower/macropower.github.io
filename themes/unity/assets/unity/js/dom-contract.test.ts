@@ -6,12 +6,11 @@
 // passes, so a rename still calls for a grep of the scripts.
 
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-const here = dirname(fileURLToPath(import.meta.url));
+const here = import.meta.dirname;
 const theme = join(here, "..", "..", "..");
 
 // A string literal, or one static part of a template literal.
@@ -185,7 +184,7 @@ function names(files: readonly { name: string; text: string }[]): Names {
     if (!balanced) found.unbalanced.push(name);
     const where = (at: number): string => `${name}:${text.slice(0, at).split("\n").length}`;
     const read = (key: string, at: number): void => {
-      found.reads.set(key, [...(found.reads.get(key) ?? []), where(at)]);
+      found.reads.getOrInsertComputed(key, () => []).push(where(at));
     };
     for (const lit of literals) {
       const cut = (m: RegExpExecArray): boolean => lit.open && m.index + m[0].length === lit.text.length;
@@ -204,7 +203,7 @@ function names(files: readonly { name: string; text: string }[]): Names {
       }
     }
     const aliases = [...code.matchAll(/\b(?:const|let)\s+([\w$]+)\s*=\s*[\w$.?]+\.dataset\s*;/g)].map((m) => m[1]!);
-    const owner = ["\\.dataset", ...aliases.map((a) => `(?<![\\w$.])${a.replace(/\$/g, "\\$")}`)].join("|");
+    const owner = ["\\.dataset", ...aliases.map((a) => `(?<![\\w$.])${RegExp.escape(a)}`)].join("|");
     const access = new RegExp(`(?:${owner})\\??\\.([\\w$]+)(\\s*(?:\\?\\?|\\|\\||&&)?=(?!=))?`, "g");
     for (const m of code.matchAll(access)) {
       const key = `data-${m[1]!.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;

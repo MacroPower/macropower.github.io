@@ -1,6 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,7 +7,7 @@ import { installTitlebarDrag } from "./drag";
 import { followSystemMotion, isReduceMotion, scrollBehavior, setReduceMotion } from "./prefs";
 import { installDesktop } from "./projects-desktop";
 
-const here = dirname(fileURLToPath(import.meta.url));
+const here = import.meta.dirname;
 const scripts = readdirSync(here, { recursive: true, encoding: "utf8" })
   .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"));
 

@@ -1,6 +1,11 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    // The tests run in Node, so they use the target and the libraries of
+    // tsconfig.node.json. tsconfig.json holds the sources to the older
+    // libraries that the browser targets support.
+    "target": "es2025",
+    "lib": ["es2025", "es2026.collection", "esnext.disposable", "dom"],
     "types": ["node"],
     // tsconfig.json checks the theme's own .d.ts files. This config adds
     // only the Vitest, Playwright, and @types/node typings, which the theme

@@ -1,37 +1,31 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempDisposableSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
 import { afterEach, describe, expect, expectTypeOf, it } from "vitest";
 
 import { EN_TOML, KEYS_TS, readCatalog, renderKeys } from "../../../scripts/i18n-types";
 import { isolate, t, tn } from "./i18n";
 
-const here = dirname(fileURLToPath(import.meta.url));
+const here = import.meta.dirname;
 const catalog = readCatalog(readFileSync(EN_TOML, "utf8"));
 
-function sources(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    const path = join(dir, e.name);
-    if (e.isDirectory()) return sources(path);
-    return e.name.endsWith(".ts") && !e.name.endsWith(".test.ts") && e.name !== "i18n.ts" ? [path] : [];
-  });
-}
+const sources = readdirSync(here, { encoding: "utf8", recursive: true })
+  .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && f !== "i18n.ts");
 
 // The key of every t()/tn() call in the bundles. The check cannot follow
 // a key that is not a string literal, so it reports such calls as dynamic.
 function calls(): { keys: Set<string>; dynamic: string[] } {
   const keys = new Set<string>();
   const dynamic: string[] = [];
-  for (const file of sources(here)) {
-    const text = readFileSync(file, "utf8")
+  for (const file of sources) {
+    const text = readFileSync(join(here, file), "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/(^|[^:])\/\/.*$/gm, "$1");
     for (const m of text.matchAll(/(?<![\w$.])(tn?)\(\s*(["'`])?([^"'`,)\s]*)/g)) {
       if (m[2] !== '"' || !m[3]!.startsWith("js_")) {
-        dynamic.push(`${file.slice(here.length + 1)}: ${m[0]}`);
+        dynamic.push(`${file}: ${m[0]}`);
         continue;
       }
       keys.add(m[3]!);
@@ -43,8 +37,8 @@ function calls(): { keys: Set<string>; dynamic: string[] } {
 // The argument text of each call to `key`, with the file it sits in.
 function argsOf(key: string): string[] {
   const found: string[] = [];
-  for (const file of sources(here)) {
-    const text = readFileSync(file, "utf8");
+  for (const file of sources) {
+    const text = readFileSync(join(here, file), "utf8");
     for (const m of text.matchAll(new RegExp(`(?<![\\w$.])tn?\\(\\s*"${key}"`, "g"))) {
       const start = m.index + m[0].length;
       let depth = 1;
@@ -54,7 +48,7 @@ function argsOf(key: string): string[] {
         else if (text[end] === ")") depth--;
         end++;
       }
-      found.push(`${file.slice(here.length + 1)}: ${text.slice(start, end - 1).replace(/\s+/g, " ").replace(/^ ?, /, "")}`);
+      found.push(`${file}: ${text.slice(start, end - 1).replace(/\s+/g, " ").replace(/^ ?, /, "")}`);
     }
   }
   return found;
@@ -85,7 +79,7 @@ const SITE_NAMES: Readonly<Record<string, string>> = {
 // tsc checks each key and its placeholders against i18n-keys.ts, so these
 // checks cover only what the types cannot see.
 describe("runtime strings", () => {
-  const english = new Map([...catalog].filter(([key]) => key.startsWith("js_")));
+  const english = new Map(catalog.entries().filter(([key]) => key.startsWith("js_")));
   const used = calls();
 
   it("matches the generated key types", () => {
@@ -96,19 +90,16 @@ describe("runtime strings", () => {
   // reads the committed file. Node starts it through a symlink, because a
   // site can link the theme in.
   it("regenerates the key types when Node runs the generator", () => {
-    const root = mkdtempSync(join(tmpdir(), "up-i18n-"));
-    try {
-      const theme = join(root, "theme");
-      for (const dir of ["scripts", "i18n", "assets/unity/js"]) mkdirSync(join(theme, dir), { recursive: true });
-      writeFileSync(join(theme, "package.json"), '{ "type": "module" }\n');
-      copyFileSync(join(here, "..", "..", "..", "scripts", "i18n-types.ts"), join(theme, "scripts", "i18n-types.ts"));
-      copyFileSync(EN_TOML, join(theme, "i18n", "en.toml"));
-      symlinkSync(theme, join(root, "link"), "dir");
-      execFileSync(process.execPath, [join(root, "link", "scripts", "i18n-types.ts")], { stdio: "pipe" });
-      expect(readFileSync(join(theme, "assets", "unity", "js", "i18n-keys.ts"), "utf8")).toBe(renderKeys(catalog));
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
+    using temp = mkdtempDisposableSync(join(tmpdir(), "up-i18n-"));
+    const root = temp.path;
+    const theme = join(root, "theme");
+    for (const dir of ["scripts", "i18n", "assets/unity/js"]) mkdirSync(join(theme, dir), { recursive: true });
+    writeFileSync(join(theme, "package.json"), '{ "type": "module" }\n');
+    copyFileSync(join(here, "..", "..", "..", "scripts", "i18n-types.ts"), join(theme, "scripts", "i18n-types.ts"));
+    copyFileSync(EN_TOML, join(theme, "i18n", "en.toml"));
+    symlinkSync(theme, join(root, "link"), "dir");
+    execFileSync(process.execPath, [join(root, "link", "scripts", "i18n-types.ts")], { stdio: "pipe" });
+    expect(readFileSync(join(theme, "assets", "unity", "js", "i18n-keys.ts"), "utf8")).toBe(renderKeys(catalog));
   });
 
   it("passes every key as a string literal", () => {
@@ -242,20 +233,14 @@ describe("key and placeholder types", () => {
   });
 });
 
-function templates(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    const path = join(dir, e.name);
-    if (e.isDirectory()) return templates(path);
-    return /\.(html|xml|txt)$/.test(e.name) ? [path] : [];
-  });
-}
-
 describe("template strings", () => {
   const layouts = join(here, "..", "..", "..", "layouts");
-  const files = templates(layouts).map((path) => ({
-    name: path.slice(layouts.length + 1),
-    text: readFileSync(path, "utf8").replace(/\{\{-?\s*\/\*[\s\S]*?\*\/\s*-?\}\}/g, ""),
-  }));
+  const files = readdirSync(layouts, { encoding: "utf8", recursive: true })
+    .filter((name) => /\.(html|xml|txt)$/.test(name))
+    .map((name) => ({
+      name,
+      text: readFileSync(join(layouts, name), "utf8").replace(/\{\{-?\s*\/\*[\s\S]*?\*\/\s*-?\}\}/g, ""),
+    }));
 
   // A direct call of T or of its aliases i18n and lang.Translate, with
   // the function's name before its argument or after a pipe. The
@@ -322,7 +307,7 @@ describe("template strings", () => {
 
   it("use every key en.toml defines outside js_", () => {
     const unused = keys.filter((k) =>
-      !k.startsWith("js_") && !used.has(k) && ![...prefixes].some((p) => k.startsWith(p)));
+      !k.startsWith("js_") && !used.has(k) && !prefixes.values().some((p) => k.startsWith(p)));
     expect(unused).toEqual([]);
   });
 

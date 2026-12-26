@@ -7,17 +7,17 @@
 // link check fails on any link to a file that a site's build lacks. Run
 // it with `npm run test:sites`. It needs only Hugo on PATH.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempDisposableSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, posix, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { runInNewContext } from "node:vm";
 import { crc32, deflateSync } from "node:zlib";
 
-const theme = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const theme = resolve(import.meta.dirname, "..");
 const themesDir = dirname(theme);
-const work = mkdtempSync(join(tmpdir(), "unity-sites-"));
+using temp = mkdtempDisposableSync(join(tmpdir(), "unity-sites-"));
+const work = temp.path;
 
 const config = (baseURL = "https://example.org/"): string => `baseURL = "${baseURL}"
 theme = "unity"
@@ -882,7 +882,7 @@ copyright = "[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) & Jane"
     check: (out) => {
       const html = read(join(out, "posts/shots/index.html"));
       // Each image's attributes after src, keyed by the original's name.
-      const attrs = new Map([...html.matchAll(/<img src="\/posts\/shots\/(\w+)\.png"([^>]*)>/g)].map((m) => [m[1]!, m[2]!]));
+      const attrs = new Map(html.matchAll(/<img src="\/posts\/shots\/(\w+)\.png"([^>]*)>/g).map((m) => [m[1]!, m[2]!]));
       const attr = (name: string, key: string): string => new RegExp(`\\s${key}="([^"]*)"`).exec(attrs.get(name) ?? "")?.[1] ?? "";
       const urls = [...attrs.keys()].flatMap((name) => attr(name, "srcset").split(", ").filter(Boolean).map((c) => c.split(" ")[0]!));
       const want: Record<string, [srcset: string, sizes: boolean]> = {
@@ -2207,7 +2207,7 @@ function differences(a: string, b: string): string[] {
   const files = (dir: string): Set<string> =>
     new Set(readdirSync(dir, { encoding: "utf8", recursive: true }).filter((f) => statSync(join(dir, f)).isFile()));
   const [left, right] = [files(a), files(b)];
-  return [...new Set([...left, ...right])].sort()
+  return [...left.union(right)].sort()
     .filter((f) => !left.has(f) || !right.has(f) || !readFileSync(join(a, f)).equals(readFileSync(join(b, f))));
 }
 
@@ -2286,7 +2286,7 @@ function nestedArticles(out: string): string[] {
 // page of any site.
 function emptyHrefs(out: string): string[] {
   const empty = (attrs: string): boolean =>
-    [...attrs.matchAll(/\s([a-zA-Z][\w-]*)(?:=(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)]
+    attrs.matchAll(/\s([a-zA-Z][\w-]*)(?:=(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)
       .some(([, attr, ...value]) => attr!.toLowerCase() === "href" && !value.some((v) => v?.trim()));
   return htmlFiles(out).flatMap((file) => [...elements(read(file))]
     .filter((e) => e.tag === "a" && empty(e.attrs))
@@ -2327,8 +2327,8 @@ function brokenLinks(out: string, baseURL: string): string[] {
   const found = (path: string): boolean =>
     path.startsWith(base.pathname)
     && [path, posix.join(path, "index.html")].some((p) => files.has(p.slice(base.pathname.length)));
-  const onOrigin = new RegExp(`${base.origin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:/[^\\s"'\`<>()\\\\&]*)?`, "g");
-  const missing = new Map<string, string[]>();
+  const onOrigin = new RegExp(`${RegExp.escape(base.origin)}(?:/[^\\s"'\`<>()\\\\&]*)?`, "g");
+  const missing = new Map<string, Set<string>>();
   for (const name of files) {
     if (!LINKING.test(name)) continue;
     const text = read(join(out, name));
@@ -2339,13 +2339,12 @@ function brokenLinks(out: string, baseURL: string): string[] {
     for (const link of links) {
       const url = URL.parse(link, at);
       if (url?.origin !== base.origin || found(decodePath(url.pathname))) continue;
-      const from = missing.get(url.pathname) ?? [];
-      if (!from.includes(name)) missing.set(url.pathname, [...from, name]);
+      missing.getOrInsertComputed(url.pathname, () => new Set()).add(name);
     }
   }
-  return [...missing].map(([path, from]) =>
+  return [...missing].map(([path, [first, ...more]]) =>
     `${path} ${path.startsWith(base.pathname) ? "is missing from the build" : `lies outside ${base.pathname}`}`
-    + `, linked from ${from[0]}${from.length > 1 ? ` and ${from.length - 1} more files` : ""}`);
+    + `, linked from ${first}${more.length ? ` and ${more.length} more files` : ""}`);
 }
 
 // Hugo percent-encodes the paths it links but writes each file under its
@@ -2487,57 +2486,53 @@ function jsonld(html: string): LdNode {
 }
 
 let failed = false;
-try {
-  for (const [name, site] of Object.entries(SITES)) {
-    let source: string;
-    let flags: string[] = [];
-    let prepare: string[] | undefined;
-    if ("source" in site) {
-      source = site.source;
-      flags = site.flags ?? [];
-    } else {
-      source = join(work, name);
-      prepare = site.prepare;
-      for (const [path, body] of Object.entries(site.files)) {
-        mkdirSync(dirname(join(source, path)), { recursive: true });
-        writeFileSync(join(source, path), body);
-      }
+for (const [name, site] of Object.entries(SITES)) {
+  let source: string;
+  let flags: string[] = [];
+  let prepare: string[] | undefined;
+  if ("source" in site) {
+    source = site.source;
+    flags = site.flags ?? [];
+  } else {
+    source = join(work, name);
+    prepare = site.prepare;
+    for (const [path, body] of Object.entries(site.files)) {
+      mkdirSync(dirname(join(source, path)), { recursive: true });
+      writeFileSync(join(source, path), body);
     }
-    const out = join(work, `${name}-public`);
-    const args = (dest: string): string[] => ["--source", source, "--destination", dest,
-      "--printPathWarnings", ...(site.warns ? [] : ["--quiet", "--panicOnWarning"]), ...flags];
-    const prep = prepare ? hugo([...prepare, "--source", source]) : undefined;
-    const run = prep?.ok === false ? prep : hugo(args(out));
-    if (!run.ok) {
-      process.stderr.write(run.log);
-      console.error(`FAIL ${name}`);
-      failed = true;
-      continue;
-    }
-    const links = site.hosts
-      ? Object.entries(site.hosts).flatMap(([dir, url]) => brokenLinks(join(out, dir), url).map((p) => `${dir}/: ${p}`))
-      : brokenLinks(out, siteBaseURL(source, flags));
-    const problems = [...(site.check?.(out, source) ?? []), ...links, ...blankTitles(out), ...nestedArticles(out)]
-      .filter((p) => p !== false);
-    problems.push(...emptyHrefs(out));
-    const warns = site.warns;
-    if (warns) {
-      const warnings = run.log.split("\n").filter((line) => line.startsWith("WARN"));
-      problems.push(
-        ...warns.filter((p) => !warnings.some((w) => p.test(w))).map((p) => `no warning matches ${p}`),
-        ...warnings.filter((w) => !warns.some((p) => p.test(w))).map((w) => `unexpected warning: ${w}`),
-      );
-    }
-    if (site.reproducible) {
-      const again = join(work, `${name}-again`);
-      if (!hugo(args(again)).ok) problems.push("the second build failed");
-      else problems.push(...differences(out, again).map((f) => `${f} differs between two builds`));
-    }
-    for (const p of problems) console.error(`     ${name}: ${p}`);
-    console.log(`${problems.length ? "FAIL" : "ok  "} ${name}`);
-    failed ||= problems.length > 0;
   }
-} finally {
-  rmSync(work, { recursive: true, force: true });
+  const out = join(work, `${name}-public`);
+  const args = (dest: string): string[] => ["--source", source, "--destination", dest,
+    "--printPathWarnings", ...(site.warns ? [] : ["--quiet", "--panicOnWarning"]), ...flags];
+  const prep = prepare ? hugo([...prepare, "--source", source]) : undefined;
+  const run = prep?.ok === false ? prep : hugo(args(out));
+  if (!run.ok) {
+    process.stderr.write(run.log);
+    console.error(`FAIL ${name}`);
+    failed = true;
+    continue;
+  }
+  const links = site.hosts
+    ? Object.entries(site.hosts).flatMap(([dir, url]) => brokenLinks(join(out, dir), url).map((p) => `${dir}/: ${p}`))
+    : brokenLinks(out, siteBaseURL(source, flags));
+  const problems = [...(site.check?.(out, source) ?? []), ...links, ...blankTitles(out), ...nestedArticles(out)]
+    .filter((p) => p !== false);
+  problems.push(...emptyHrefs(out));
+  const warns = site.warns;
+  if (warns) {
+    const warnings = run.log.split("\n").filter((line) => line.startsWith("WARN"));
+    problems.push(
+      ...warns.filter((p) => !warnings.some((w) => p.test(w))).map((p) => `no warning matches ${p}`),
+      ...warnings.filter((w) => !warns.some((p) => p.test(w))).map((w) => `unexpected warning: ${w}`),
+    );
+  }
+  if (site.reproducible) {
+    const again = join(work, `${name}-again`);
+    if (!hugo(args(again)).ok) problems.push("the second build failed");
+    else problems.push(...differences(out, again).map((f) => `${f} differs between two builds`));
+  }
+  for (const p of problems) console.error(`     ${name}: ${p}`);
+  console.log(`${problems.length ? "FAIL" : "ok  "} ${name}`);
+  failed ||= problems.length > 0;
 }
-process.exit(failed ? 1 : 0);
+process.exitCode = failed ? 1 : 0;

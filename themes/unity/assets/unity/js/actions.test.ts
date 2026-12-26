@@ -1,6 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, sep } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
@@ -8,15 +7,9 @@ import {
   NAMED_ACTIONS, VOLUME_CONTROLS, isVolumeControl, parseAction, parseDashAction,
 } from "./actions";
 
-const layouts = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "layouts");
+const layouts = join(import.meta.dirname, "..", "..", "..", "layouts");
 
-function templates(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    const path = join(dir, e.name);
-    if (e.isDirectory()) return templates(path);
-    return e.name.endsWith(".html") ? [path] : [];
-  });
-}
+const templates = readdirSync(layouts, { encoding: "utf8", recursive: true }).filter((f) => f.endsWith(".html"));
 
 // A printf format or an attribute's template action stands for every
 // value it prints. The scan fills each one with this sample, which every
@@ -33,9 +26,9 @@ function scan(): { panel: Map<string, string>; dash: Map<string, string>; unread
   const panel = new Map<string, string>();
   const dash = new Map<string, string>();
   const unread: string[] = [];
-  for (const file of templates(layouts)) {
-    const name = relative(layouts, file).split(sep).join("/");
-    const text = readFileSync(file, "utf8").replace(/\{\{-?\s*\/\*[\s\S]*?\*\/\s*-?\}\}/g, "");
+  for (const file of templates) {
+    const name = file.split(sep).join("/");
+    const text = readFileSync(join(layouts, file), "utf8").replace(/\{\{-?\s*\/\*[\s\S]*?\*\/\s*-?\}\}/g, "");
     const dictTarget = /^_partials\/unity\/dash(\.html$|\/)/.test(name) ? dash : panel;
     for (const m of text.matchAll(/"action"\s+(?:"([^"]*)"|\(printf\s+"([^"]*)"|(\S+))/g)) {
       const [, literal, format, other] = m;

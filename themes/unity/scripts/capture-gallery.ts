@@ -9,14 +9,13 @@
 // needs Hugo on PATH and the Chromium that `npx playwright install chromium`
 // downloads.
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { mkdtempDisposableSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, normalize, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { type Browser, chromium, type Route } from "@playwright/test";
 
-const theme = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const theme = resolve(import.meta.dirname, "..");
 
 // The baseURL that exampleSite/hugo.toml sets.
 const ORIGIN = "https://example.org";
@@ -38,18 +37,13 @@ const SHOTS = [
   { file: "tn.png", width: 1125, height: 750, scale: 0.8 },
 ] as const;
 
-const out = mkdtempSync(join(tmpdir(), "unity-gallery-"));
-let browser: Browser | undefined;
-try {
-  build();
-  browser = await chromium.launch();
-  for (const shot of SHOTS) {
-    const size = await capture(browser, shot.file, shot.width, shot.height, shot.scale);
-    console.log(`wrote images/${shot.file} at ${size}`);
-  }
-} finally {
-  await browser?.close();
-  rmSync(out, { recursive: true, force: true });
+using temp = mkdtempDisposableSync(join(tmpdir(), "unity-gallery-"));
+const out = temp.path;
+build();
+await using browser = await chromium.launch();
+for (const shot of SHOTS) {
+  const size = await capture(browser, shot.file, shot.width, shot.height, shot.scale);
+  console.log(`wrote images/${shot.file} at ${size}`);
 }
 
 function build(): void {
@@ -69,28 +63,24 @@ function build(): void {
 // Writes the home page to images/<file> and returns the image's size.
 async function capture(browser: Browser, file: string, width: number, height: number, scale: number): Promise<string> {
   // Under reduced motion, the desktop starts without its animations.
-  const context = await browser.newContext({
+  await using context = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: scale,
     locale: "en-US",
     timezoneId: "UTC",
     reducedMotion: "reduce",
   });
-  try {
-    const page = await context.newPage();
-    await page.clock.setFixedTime(NOW);
-    await page.route(() => true, serve);
-    await page.goto(`${ORIGIN}/`);
-    await page.locator(READY).waitFor({ state: "attached" });
-    // The terminal prints its banner and then the prompt.
-    await page.getByText(`user@${new URL(ORIGIN).host}:~$`).waitFor();
-    await page.evaluate("document.fonts.ready");
-    const png = await page.screenshot({ path: join(theme, "images", file), animations: "disabled" });
-    // A PNG's header holds its width and height at bytes 16 and 20.
-    return `${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`;
-  } finally {
-    await context.close();
-  }
+  const page = await context.newPage();
+  await page.clock.setFixedTime(NOW);
+  await page.route(() => true, serve);
+  await page.goto(`${ORIGIN}/`);
+  await page.locator(READY).waitFor({ state: "attached" });
+  // The terminal prints its banner and then the prompt.
+  await page.getByText(`user@${new URL(ORIGIN).host}:~$`).waitFor();
+  await page.evaluate("document.fonts.ready");
+  const png = await page.screenshot({ path: join(theme, "images", file), animations: "disabled" });
+  // A PNG's header holds its width and height at bytes 16 and 20.
+  return `${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`;
 }
 
 // Answers a request for the site's host from the build, the way a static host

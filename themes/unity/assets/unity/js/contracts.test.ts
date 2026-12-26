@@ -9,7 +9,6 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -18,7 +17,7 @@ import { parseShellIsland, type ShellIsland } from "./shell/island";
 import { makeShell, type TestShell } from "./shell/testkit";
 import type { UPAccent, UPI18n, UPSite } from "./types";
 
-const theme = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+const theme = resolve(import.meta.dirname, "..", "..", "..");
 const example = join(theme, "exampleSite");
 const hugo = spawnSync("hugo", ["version"]).status === 0;
 

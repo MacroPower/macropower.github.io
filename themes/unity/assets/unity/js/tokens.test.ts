@@ -1,12 +1,11 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 import { accentPresets, css, declarations, siteTokens as tokens } from "./testkit";
 
-const here = dirname(fileURLToPath(import.meta.url));
+const here = import.meta.dirname;
 
 const readme = readFileSync(join(here, "..", "..", "..", "README.md"), "utf8");
 const scripts = readdirSync(here, { encoding: "utf8", recursive: true })
@@ -22,14 +21,14 @@ describe("tokens", () => {
   });
 
   it("reads every custom property main.css declares", () => {
-    const declared = new Set([...css.matchAll(/(--up-[\w-]+)\s*:/g)].map((m) => m[1]!));
+    const declared = new Set(css.matchAll(/(--up-[\w-]+)\s*:/g).map((m) => m[1]!));
     const unread = [...declared].filter((name) =>
       !new RegExp(`var\\(\\s*${name}\\s*[,)]`).test(css) && !scripts.includes(`"${name}"`));
     expect(unread).toEqual([]);
   });
 
   it("declares or sets every custom property main.css reads", () => {
-    const read = new Set([...css.matchAll(/var\((--up-[\w-]+)/g)].map((m) => m[1]!));
+    const read = new Set(css.matchAll(/var\((--up-[\w-]+)/g).map((m) => m[1]!));
     const unset = [...read].filter((name) => !new RegExp(`${name}\\s*:`).test(css) && !scripts.includes(`"${name}"`));
     expect(unset).toEqual([]);
   });

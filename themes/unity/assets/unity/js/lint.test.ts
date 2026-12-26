@@ -11,12 +11,11 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, relative, resolve } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-const theme = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+const theme = resolve(import.meta.dirname, "..", "..", "..");
 const biome = createRequire(import.meta.url).resolve("@biomejs/biome/bin/biome");
 
 const FIXTURES: Readonly<Record<string, string>> = {

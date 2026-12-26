@@ -6,8 +6,7 @@
 // types only, so the suite loads none of the DOM modules it names.
 
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
 import { describe, expect, expectTypeOf, it } from "vitest";
 
@@ -64,7 +63,7 @@ describe("getParams", () => {
 // `readonly`, `Readonly<`, `ReadonlyArray<`, `ReadonlySet<`, or
 // `ReadonlyMap<`, directly or through a type alias in the same file.
 
-const here = dirname(fileURLToPath(import.meta.url));
+const here = import.meta.dirname;
 
 const CONSTANT = /^(?:export )?const ([A-Z][A-Z0-9_]*)\s*(:)?/gm;
 const LITERAL = /^(?:\[|\{|new (?:Set|Map)\b[^(]*\()/;
@@ -107,7 +106,7 @@ function seek(src: string, from: number, stop: (i: number, depth: number) => boo
 /** Names each capitalized module-level const in `src` whose value is a
  *  table literal without a read-only type, with its line. */
 function mutableTables(src: string): string[] {
-  const aliases = new Map(Array.from(src.matchAll(ALIAS), (m) => [m[1] ?? "", (m[2] ?? "").trim()]));
+  const aliases = new Map(src.matchAll(ALIAS).map((m) => [m[1] ?? "", (m[2] ?? "").trim()]));
   const found: string[] = [];
   for (const m of src.matchAll(CONSTANT)) {
     const name = m[1] ?? "";

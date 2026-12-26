@@ -1,25 +1,23 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 import { declarations } from "./testkit";
 
-const layouts = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "layouts");
+const layouts = join(import.meta.dirname, "..", "..", "..", "layouts");
 
 // Each rule's own declarations, keyed by the selectors of the rules
 // around it, such as "@media (scripting: none) .up-shell".
 const rules = new Map<string, Map<string, string>>();
 for (const { path, prop, value } of declarations) {
-  if (!rules.has(path)) rules.set(path, new Map());
-  rules.get(path)!.set(prop, value);
+  rules.getOrInsertComputed(path, () => new Map()).set(prop, value);
 }
 
 // The first value main.css gives each custom property.
 const props = new Map<string, string>();
 for (const decls of rules.values()) {
-  for (const [name, value] of decls) if (name.startsWith("--") && !props.has(name)) props.set(name, value);
+  for (const [name, value] of decls) if (name.startsWith("--")) props.getOrInsert(name, value);
 }
 
 // The first mostly opaque color in a background value, after var()

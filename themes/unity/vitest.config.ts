@@ -1,6 +1,3 @@
-import { dirname } from "node:path";
-import { fileURLToPath } from "node:url";
-
 import { defineConfig } from "vitest/config";
 
 // The shell core is renderer-agnostic (every module imports ./terminal as a
@@ -14,7 +11,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "node",
-    dir: dirname(fileURLToPath(import.meta.url)),
+    dir: import.meta.dirname,
     // The shell core plus any other DOM-free module with tests beside it
     // (midi.ts's parser/tempo-warp suite lives at assets/unity/js/midi.test.ts).
     include: ["assets/unity/js/**/*.test.ts"],

@@ -12,26 +12,22 @@
 // only difference from upstream. Sites publish the worker as its own
 // file, so the script copies it unchanged.
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempDisposableSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
 const VERSION = "6.5.438";
 
-const dest = join(dirname(fileURLToPath(import.meta.url)), "..", "assets", "unity", "third_party", "pdf-js");
-const work = mkdtempSync(join(tmpdir(), "vendor-pdfjs-"));
+const dest = join(import.meta.dirname, "..", "assets", "unity", "third_party", "pdf-js");
+using temp = mkdtempDisposableSync(join(tmpdir(), "vendor-pdfjs-"));
+const work = temp.path;
 
-try {
-  const tarball = execFileSync("npm", ["pack", `pdfjs-dist@${VERSION}`, "--silent"], { cwd: work, encoding: "utf8" }).trim();
-  execFileSync("tar", ["-xzf", join(work, tarball), "-C", work]);
-  const build = join(work, "package", "legacy", "build");
+const tarball = execFileSync("npm", ["pack", `pdfjs-dist@${VERSION}`, "--silent"], { cwd: work, encoding: "utf8" }).trim();
+execFileSync("tar", ["-xzf", join(work, tarball), "-C", work]);
+const build = join(work, "package", "legacy", "build");
 
-  const lib = readFileSync(join(build, "pdf.min.mjs"), "utf8");
-  if (!lib.startsWith("/**\n * @licstart")) throw new Error("pdf.min.mjs does not open with its licence header");
-  writeFileSync(join(dest, "pdf.min.mjs"), `/*!${lib.slice(3)}`);
-  copyFileSync(join(build, "pdf.worker.min.mjs"), join(dest, "pdf.worker.min.mjs"));
-  copyFileSync(join(work, "package", "LICENSE"), join(dest, "LICENSE"));
-} finally {
-  rmSync(work, { recursive: true, force: true });
-}
+const lib = readFileSync(join(build, "pdf.min.mjs"), "utf8");
+if (!lib.startsWith("/**\n * @licstart")) throw new Error("pdf.min.mjs does not open with its licence header");
+writeFileSync(join(dest, "pdf.min.mjs"), `/*!${lib.slice(3)}`);
+copyFileSync(join(build, "pdf.worker.min.mjs"), join(dest, "pdf.worker.min.mjs"));
+copyFileSync(join(work, "package", "LICENSE"), join(dest, "LICENSE"));

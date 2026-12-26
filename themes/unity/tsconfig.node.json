@@ -1,7 +1,9 @@
 {
   "compilerOptions": {
-    "target": "es2023",
-    "lib": ["es2023"],
+    // Node 26 also ships Map.prototype.getOrInsert and `using` from the
+    // editions after ES2025, so `lib` names those two.
+    "target": "es2025",
+    "lib": ["es2025", "es2026.collection", "esnext.disposable"],
     "types": ["node"],
     "module": "nodenext",
     "moduleResolution": "nodenext",

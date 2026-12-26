@@ -95,7 +95,7 @@ describe("forced colors", () => {
     ];
     const states = screen
       .filter((r) => STATE.test(r.selector) && !/:hover|:active\b/.test(r.selector) && r.decls.size > 0)
-      .filter((r) => [...r.decls.keys()].every((p) => COLOR_ONLY.has(p)))
+      .filter((r) => r.decls.keys().every((p) => COLOR_ONLY.has(p)))
       .map((r) => r.selector)
       .filter((s) => !skip.some((prefix) => s.startsWith(prefix)));
     expect(states).toEqual(expect.arrayContaining([
@@ -155,7 +155,7 @@ describe("forced colors", () => {
     const outlined = screen
       .filter((r) => !STATE.test(r.selector) && !r.selector.includes(":"))
       .filter((r) => /(?:^|,)\s*0 0 0 [\d.]+px(?![^,]*inset)/.test(r.decls.get("box-shadow") ?? ""))
-      .filter((r) => ![...r.decls.keys()].some((p) => p.startsWith("border") && !p.includes("radius")))
+      .filter((r) => !r.decls.keys().some((p) => p.startsWith("border") && !p.includes("radius")))
       .map((r) => r.selector);
     expect(outlined).toEqual(expect.arrayContaining([".up-window-chrome", ".up-docv-sheet"]));
     const bare = outlined.filter((s) =>

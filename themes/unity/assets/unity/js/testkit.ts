@@ -6,19 +6,18 @@
 // is not a *.test.ts file.
 
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
 import { parse as parseToml, TomlDate, type TomlTable, type TomlValue } from "smol-toml";
 
-const here = dirname(fileURLToPath(import.meta.url));
+const here = import.meta.dirname;
 
 // main.css without its comments.
 export const css = readFileSync(join(here, "..", "css", "main.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
 // The tokens that a site sets, from the first :root block, by name.
 export const siteTokens: ReadonlyMap<string, string> = new Map(
-  [...(/^:root\s*\{([^}]*)\}/m.exec(css)?.[1] ?? "").matchAll(/(--up-[\w-]+)\s*:([^;]+);/g)]
+  (/^:root\s*\{([^}]*)\}/m.exec(css)?.[1] ?? "").matchAll(/(--up-[\w-]+)\s*:([^;]+);/g)
     .map((m) => [m[1]!, m[2]!.trim()]),
 );
 
