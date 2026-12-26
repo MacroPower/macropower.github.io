@@ -137,7 +137,7 @@ func (m *model) View() tea.View {
 		lines = append(lines, m.message())
 	}
 
-	v.Content = m.reduce(strings.Join(lines, "\n"))
+	v.Content = m.trail.limit(m.reduce(strings.Join(lines, "\n")))
 
 	return v
 }

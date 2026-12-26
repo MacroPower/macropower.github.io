@@ -72,6 +72,7 @@ All visitors share one container with 1 vCPU and 256 MiB of memory, which `worke
 - The first render of a long post costs 10 to 20 ms. Sessions share the rendered articles through `library` in `ui/library.go`, so never change a `page`.
 - `server/pace.go` limits each session to 30 draws a second. Without it, a held key or a trackpad queues draws, and the screen keeps scrolling for seconds after the release. The app still gets every event.
 - `Update` runs for every event without a limit, so keep it cheap. Render posts and other long text only when the width changes, as `reader.resize` does.
+- Bubble Tea draws only the rows that changed. Each other row keeps the whole text of the screen that drew it in memory, which is up to 50 KB in a large window. `trail` in `ui/trail.go` limits how many screens the rows keep. So give the text of a full screen to `trail.limit`, as `View` does.
 - `View` can run up to 33 ms after `Update`, and not once per event. Do not count on a draw between two events.
 - Do not add animations or fast ticks, because each tick costs a draw in every open session. The clip in `ui/encore.go` ticks only in the session that plays it, and it sends its frames with `tea.Raw`, which skips the renderer.
 

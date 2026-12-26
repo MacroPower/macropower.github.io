@@ -68,6 +68,7 @@ type model struct {
 	stack   []screen
 	read    map[*content.Post]bool // the posts that the visitor opened
 	areas   []area                 // what the pointer can click, from the last draw
+	trail   trail                  // the earlier screens in memory
 
 	w, h     int
 	flashID  int
