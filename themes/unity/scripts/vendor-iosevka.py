@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["fonttools==4.68.0", "brotli==1.2.1", "certifi"]
+# dependencies = ["fonttools==4.69.1", "brotli==1.2.1", "certifi"]
 # ///
 """Rebuild the Ubuntu Mono symbols faces from Iosevka Fixed.
 
@@ -23,7 +23,7 @@ import certifi
 from fontTools import subset
 from fontTools.ttLib import TTFont
 
-VERSION = "34.9.0"
+VERSION = "34.9.2"
 RELEASE = f"https://github.com/be5invis/Iosevka/releases/download/v{VERSION}/PkgTTF-IosevkaFixed-{VERSION}.zip"
 LICENSE = f"https://raw.githubusercontent.com/be5invis/Iosevka/v{VERSION}/LICENSE.md"
 
