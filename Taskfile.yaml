@@ -8,6 +8,41 @@ tasks:
       - task: typecheck
       - task: build
 
+  check:
+    desc: Run every check of the site and of ssh/ in parallel, and print only the output of those that fail
+    silent: true
+    cmds:
+      # The output style applies to a whole run of Task, so the checks have
+      # a run of their own. The other tasks then still print as they go.
+      - >-
+        "{{.TASK_EXE}}" --silent
+        --output group --output-group-error-only
+        --output-group-begin '{{`FAILED {{.TASK}}`}}'
+        install check-parts
+
+  # The check task runs this one through the command line, where Task refuses
+  # internal tasks. Without a description, it is not in the list of tasks.
+  check-parts:
+    deps:
+      - lint-ssh
+      - race-ssh
+      - typecheck
+      - lint
+      - test
+      - build
+      - test-sites
+      - test-browser
+
+  install:
+    desc: Install the npm packages, unless they match the package files
+    cmds:
+      - npm ci --no-audit --no-fund
+    status:
+      # npm writes this file at the end of an installation.
+      - test node_modules/.package-lock.json -nt package-lock.json
+      - test node_modules/.package-lock.json -nt package.json
+      - test node_modules/.package-lock.json -nt themes/unity/package.json
+
   serve:
     desc: Run the Hugo dev server with drafts enabled and live reload
     cmds:
@@ -31,6 +66,21 @@ tasks:
     cmds:
       - npm test
 
+  lint:
+    desc: Lint the theme's sources and the site's scripts with Biome
+    cmds:
+      - npm run lint
+
+  test-sites:
+    desc: Build the theme's example site and small test sites, and check their output
+    cmds:
+      - npm run test:sites
+
+  test-browser:
+    desc: Test the theme's example site and the crochet page in Chromium
+    cmds:
+      - npm run test:browser
+
   ssh:
     desc: Serve the site over SSH on 127.0.0.1:2222 (flags after --, such as -- -addr :2223)
     dir: ssh
@@ -39,9 +89,14 @@ tasks:
 
   test-ssh:
     desc: Check and test the SSH site (matches CI)
-    dir: ssh
     cmds:
       - task: lint-ssh
+      - task: race-ssh
+
+  race-ssh:
+    desc: Test the SSH site with the race detector
+    dir: ssh
+    cmds:
       - go test -race ./...
 
   lint-ssh:

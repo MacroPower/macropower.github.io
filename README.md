@@ -21,16 +21,20 @@ ssh -p 2222 127.0.0.1        # open it from another terminal
 ## Checks
 
 ```sh
+task check             # every check below in parallel, prints only failures
 npm test               # Vitest suites of the theme and the site
 npm run typecheck      # production sources, and the site's scripts
 npm run typecheck:test # test sources
 npm run typecheck:node # dev scripts and Vitest config
+npm run lint           # Biome over the theme and the site's scripts
 npm run test:sites     # theme example and bare sites, warnings fatal
 npm run test:browser   # theme example pages and the crochet page in Chromium
 task test-ssh          # SSH site: golangci-lint and tests
 ```
 
-The root `package.json` is an npm workspace over the theme, and the npm commands use the theme's dev dependencies. `npm test`, `npm run typecheck`, and `npm run test:browser` also check the site's own scripts under `assets/js/`.
+`task check` also builds the site, and it installs the npm packages when they do not match the package files. Its browser tests need Chromium, so run `npx playwright install chromium` once.
+
+The root `package.json` is an npm workspace over the theme, and the npm commands use the theme's dev dependencies. `npm test`, `npm run typecheck`, `npm run lint`, and `npm run test:browser` also check the site's own scripts under `assets/js/`.
 
 ## Crochet
 
