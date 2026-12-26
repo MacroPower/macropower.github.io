@@ -50,12 +50,12 @@ jobs:
           go-version: '1.27'
           cache-dependency-path: ssh/go.sum
 
-      # gofmt lists the files to format but exits 0, so test its output.
-      - name: Format
-        run: test -z "$(gofmt -l . | tee /dev/stderr)"
-
-      - name: Vet
-        run: go vet ./...
+      # Keep version in sync with devbox.json.
+      - name: Lint
+        uses: golangci/golangci-lint-action@v10
+        with:
+          version: v2.16.0
+          working-directory: ssh
 
       - name: Test
         run: go test -race ./...

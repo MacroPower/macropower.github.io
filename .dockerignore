@@ -6,5 +6,6 @@
 !ssh
 ssh/.ssh
 ssh/worker
+ssh/.golangci.yaml
 **/*_test.go
 **/.DS_Store

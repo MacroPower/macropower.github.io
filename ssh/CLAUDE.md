@@ -3,7 +3,7 @@
 Terminal version of the site, built with Bubble Tea and Wish. `README.md` covers the flags and the limits, and `worker/README.md` covers the Cloudflare deploy.
 
 - `content/` loads the Hugo files, `markdown/` renders posts, `ui/` is the app, and `server/` runs one app per SSH session.
-- `task test-ssh` runs the checks. `task ssh` serves the app on 127.0.0.1:2222.
+- `task test-ssh` runs golangci-lint and the tests. `task lint-ssh -- --fix` applies the automatic fixes. `task ssh` serves the app on 127.0.0.1:2222.
 
 ## Performance
 

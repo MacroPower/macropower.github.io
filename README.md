@@ -26,7 +26,7 @@ npm run typecheck:test # test sources
 npm run typecheck:node # dev scripts and Vitest config
 npm run test:sites     # theme example and bare sites, warnings fatal
 npm run test:browser   # theme example pages in Chromium
-task test-ssh          # SSH site: gofmt, vet, and tests
+task test-ssh          # SSH site: golangci-lint and tests
 ```
 
 The root `package.json` is an npm workspace over the theme, so these run the theme's own scripts and dev dependencies.

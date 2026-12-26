@@ -8,7 +8,8 @@
     "jq@latest",
     "yq-go@latest",
     "go@1.27",
-    "poppler-utils@latest"
+    "poppler-utils@latest",
+    "golangci-lint@2.16.0"
   ],
   "shell": {
     "init_hook": [

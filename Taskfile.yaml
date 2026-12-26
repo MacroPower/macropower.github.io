@@ -40,10 +40,14 @@ tasks:
     desc: Check and test the SSH site (matches CI)
     dir: ssh
     cmds:
-      # gofmt lists the files to format but exits 0, so test its output.
-      - test -z "$(gofmt -l . | tee /dev/stderr)"
-      - go vet ./...
+      - task: lint-ssh
       - go test -race ./...
+
+  lint-ssh:
+    desc: Lint the SSH site with golangci-lint (flags after --, such as -- --fix)
+    dir: ssh
+    cmds:
+      - golangci-lint run {{.CLI_ARGS}} ./...
 
   ssh-deploy-secrets:
     desc: Create the Cloudflare token that deploys the SSH site and store it in GitHub (--force replaces it)

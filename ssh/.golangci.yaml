@@ -1,0 +1,255 @@
+version: "2"
+run:
+  # Timeout for analysis, e.g. 30s, 5m.
+  timeout: 5m
+  allow-parallel-runners: true
+
+output:
+  show-stats: true
+
+formatters:
+  enable:
+    - gci
+    - gofmt
+    - gofumpt
+    - golines
+  settings:
+    gci:
+      sections:
+        - standard
+        - default
+        - blank
+        - dot
+        - alias
+        - localmodule
+    gofmt:
+      simplify: true
+      rewrite-rules:
+        - pattern: "interface{}"
+          replacement: "any"
+    gofumpt:
+      extra:
+        group-params: true
+        clothe-returns: true
+        balance-calls: true
+    golines:
+      reformat-tags: false
+      max-len: 120
+
+linters:
+  default: none
+  enable:
+    - asasalint
+    - asciicheck
+    - bidichk
+    - bodyclose
+    - canonicalheader
+    - contextcheck
+    - depguard
+    - dupl
+    - durationcheck
+    - errcheck
+    - errchkjson
+    - errname
+    - errorlint
+    - exhaustive
+    - exptostd
+    - fatcontext
+    - forcetypeassert
+    - gocheckcompilerdirectives
+    - goconst
+    - gocritic
+    - godoclint
+    - godot
+    - goprintffuncname
+    - gosec
+    - gosmopolitan
+    - govet
+    - grouper
+    - iface
+    - importas
+    - inamedparam
+    - ineffassign
+    - intrange
+    - iotamixing
+    # - ireturn
+    - makezero
+    - mirror
+    - misspell
+    - modernize
+    - musttag
+    - nakedret
+    - nestif
+    - nilerr
+    - nilnesserr
+    - nilnil
+    - noctx
+    - noinlineerr
+    # - nolintlint
+    - nonamedreturns
+    - nosprintfhostport
+    - paralleltest
+    # - perfsprint
+    # - prealloc
+    - predeclared
+    - reassign
+    - recvcheck
+    # - revive
+    - sloglint
+    - staticcheck
+    - tagalign
+    - testableexamples
+    - testifylint
+    # The tests of ui, server, and content reach unexported code.
+    # - testpackage
+    - thelper
+    - tparallel
+    - unconvert
+    - unparam
+    - unused
+    - usestdlibvars
+    - usetesting
+    - wastedassign
+    - wrapcheck
+    - wsl_v5
+
+  settings:
+    misspell:
+      locale: US
+      mode: default
+
+    exhaustive:
+      default-signifies-exhaustive: true
+
+    recvcheck:
+      # Bubble Tea requires value receivers on tea.Model methods, while the
+      # rest of a model mutates through a pointer.
+      exclusions:
+        - "*.Init"
+        - "*.Update"
+        - "*.View"
+
+    wsl_v5:
+      allow-whole-block: true
+      case-max-lines: 2
+      default: all
+      disable:
+        - assign-exclusive
+        - if
+
+    unused:
+      field-writes-are-uses: false
+      exported-fields-are-used: false
+      local-variables-are-used: false
+
+    govet:
+      enable-all: true
+      disable:
+        - shadow
+
+    usetesting:
+      os-temp-dir: true
+      context-background: true
+      context-todo: true
+
+    testifylint:
+      enable-all: true
+      expected-actual:
+        pattern: ^want
+
+    sloglint:
+      attr-only: true
+      static-msg: true
+      args-on-sep-lines: true
+      key-naming-case: snake
+      context: scope
+      forbidden-keys:
+        - time
+        - level
+        - msg
+
+    gocritic:
+      enable-all: true
+      disabled-checks:
+        - unnamedResult
+        - singleCaseSwitch
+      settings:
+        # A lipgloss.Style is larger than 512 bytes, and lipgloss passes it
+        # by value.
+        hugeParam:
+          sizeThreshold: 1024
+        rangeValCopy:
+          sizeThreshold: 1024
+
+    godoclint:
+      default: all
+      disable:
+        - require-pkg-doc
+      options:
+        max-len:
+          length: 88
+
+    godot:
+      scope: noinline
+      period: true
+      capital: true
+
+    errcheck:
+      check-type-assertions: true
+      check-blank: true
+      exclude-functions:
+        - io/ioutil.ReadFile
+        - io.Copy(*bytes.Buffer)
+        - io.Copy(os.Stdout)
+        - os.Remove
+        - os.RemoveAll
+        # The lipgloss counterparts of the fmt functions errcheck skips.
+        - charm.land/lipgloss/v2.Print
+        - charm.land/lipgloss/v2.Printf
+        - charm.land/lipgloss/v2.Println
+        # These fail when the other side is gone, which leaves nothing to do.
+        - (net.Conn).Close
+        - (net.Listener).Close
+        - (charm.land/ssh.Session).Exit
+        - (*charm.land/ssh.Server).Close
+        - (golang.org/x/crypto/ssh.Conn).Close
+        - (*golang.org/x/crypto/ssh.Session).Close
+        - (golang.org/x/crypto/ssh.NewChannel).Reject
+        - (*golang.org/x/crypto/ssh.Request).Reply
+
+    grouper:
+      import-require-single-import: true
+      var-require-single-var: true
+
+    depguard:
+      rules:
+        main:
+          deny:
+            - pkg: "golang.org/x/exp/slog"
+              desc: use log/slog
+            - pkg: "github.com/pkg/errors"
+              desc: use errors
+
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - dupl
+          - promlinter
+          - goconst
+          - gosec
+          - gosmopolitan
+          - godoclint
+      - path: _test\.go
+        text: "fieldalignment:"
+      - source: "= `"
+        linters:
+          - grouper
+      # The packages of this module wrap the errors that they return.
+      - text: "macropower\\.github\\.io/ssh/"
+        linters:
+          - wrapcheck
+      # The names of keys and tables read better where the app uses them.
+      - path: ui/
+        linters:
+          - goconst

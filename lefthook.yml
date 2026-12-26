@@ -43,5 +43,5 @@ pre-commit:
         - "ssh/**/*.go"
         - "ssh/go.mod"
         - "ssh/go.sum"
-      # gofmt lists the files to format but exits 0, so test its output.
-      run: test -z "$(gofmt -l . | tee /dev/stderr)" && go vet ./...
+        - "ssh/.golangci.yaml"
+      run: golangci-lint run ./...

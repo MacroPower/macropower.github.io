@@ -21,6 +21,7 @@ Hugo site for jacobcolvin.com, deployed to GitHub Pages from `main`. The only th
 - `ssh/` is a Go module that reads `hugo.toml`, `content/posts/`, and `data/`. Hugo reads none of `ssh/` and does not use `data/cv.yaml`. A published post with a shortcode that `ssh/content/clean.go` does not convert fails the tests of `ssh/`, so add its conversion there.
 - `ssh/Dockerfile` copies only what `.dockerignore` allows, so a new file that the server reads needs an entry in both.
 - `devbox.json`, `ssh/Dockerfile`, and `.github/workflows/ssh.yml` all pin the Go version. The `go` line in `ssh/go.mod` must not be newer than that version.
+- `devbox.json` and `.github/workflows/ssh.yml` both pin the golangci-lint version.
 - `devbox.json` and `.github/workflows/gh-pages.yml` both pin the Hugo and Node versions, so bump a version in both files together. The `worker` and `deploy` jobs in `.github/workflows/ssh.yml` pin the same Node version. The `theme-floor` job in `gh-pages.yml` pins the theme's minimum Hugo instead, so it moves only with the theme's floor.
 - Post URLs follow `/posts/:year/:month/:title/`, so changing a post's title or date breaks its URL. The `slug` front matter names only the post's file in the home terminal, not its URL.
 - PRs build but do not deploy, and the site has no preview environment. Validate changes with `hugo server`.
