@@ -37,6 +37,11 @@ const (
 	// clients to disconnect.
 	shutdownTimeout = 5 * time.Second
 	hangupTimeout   = time.Second
+
+	// Version is a hidden message for visitors who run ssh -v, so the command
+	// that it names must exist in the app. RFC 4253 allows only printable
+	// ASCII without spaces or minus signs.
+	version = "jacobcolvin.com_try_colon_events"
 )
 
 // Server serves the app over SSH.
@@ -119,6 +124,7 @@ func New(key gossh.Signer, newModel func(visitor.Facts) tea.Model, opts ...Optio
 	}
 
 	s.ssh = &ssh.Server{
+		Version:          version,
 		HostSigners:      []ssh.Signer{key},
 		Handler:          s.handle,
 		ConnCallback:     s.connect,

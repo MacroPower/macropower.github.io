@@ -15,6 +15,10 @@ go run ./scripts/clip -start 43.64s -length 17s video.mp4 > /tmp/encore.bin && m
 
 One play sends several megabytes, and Cloudflare Spectrum bills for traffic, so all visitors together share the limit in `newEncores`.
 
+## Version string
+
+`ssh -v` prints the version string of the server, which holds a hidden hint about a command of the app. `version` in `server/server.go` sets it. When you rename the command that the string names, change the string too.
+
 ## Performance
 
 All visitors share one container with 1 vCPU and 256 MiB of memory, which `worker/src/container.ts` sets. CPU time is the scarce resource, and drawing uses most of it.

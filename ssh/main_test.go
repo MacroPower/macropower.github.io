@@ -41,7 +41,8 @@ func (b *buffer) String() string {
 	return b.b.String()
 }
 
-// TestRun opens the real site in the real app over SSH and quits.
+// TestRun opens the real site in the real app over SSH, runs the command that
+// the version string of the server names, and quits.
 func TestRun(t *testing.T) {
 	t.Parallel()
 
@@ -86,6 +87,20 @@ func TestRun(t *testing.T) {
 	assert.Contains(t, out.String(), "secret-user")
 	assert.Contains(t, out.String(), "mlkem768x25519-sha256")
 	require.Eventually(t, func() bool { return strings.Contains(out.String(), "RTT:") }, wait, 5*time.Millisecond)
+
+	_, hint, ok := strings.Cut(string(client.ServerVersion()), "_try_colon_")
+	require.True(t, ok, "no command in %q", client.ServerVersion())
+
+	_, err = io.WriteString(in, ":"+hint+"\r")
+	require.NoError(t, err)
+	// The title of the window names the open view.
+	require.Eventually(
+		t,
+		func() bool { return strings.Contains(out.String(), "jacobcolvin.com "+hint+"\a") },
+		wait,
+		5*time.Millisecond,
+		"no view %q", hint,
+	)
 
 	_, err = io.WriteString(in, "q")
 	require.NoError(t, err)

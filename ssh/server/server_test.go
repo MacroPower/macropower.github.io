@@ -216,6 +216,19 @@ func TestSession(t *testing.T) {
 	assert.NotContains(t, logs, "127.0.0.1")
 }
 
+func TestVersion(t *testing.T) {
+	t.Parallel()
+
+	srv := start(t, newApp)
+	version := string(dial(t, srv.addr).ServerVersion())
+
+	// RFC 4253, section 4.2, allows printable ASCII without spaces or minus
+	// signs after the prefix, and 255 characters with the final CR and LF.
+	assert.Regexp(t, `^SSH-2\.0-[!-,.-~]+$`, version)
+	assert.LessOrEqual(t, len(version)+len("\r\n"), 255)
+	assert.Contains(t, version, "jacobcolvin.com")
+}
+
 func TestTrueColor(t *testing.T) {
 	t.Parallel()
 
