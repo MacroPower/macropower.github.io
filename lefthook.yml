@@ -6,21 +6,31 @@
 # matches zero or more, which lets the globs mirror the tsconfig includes.
 glob_matcher: doublestar
 
+# Each command runs through `devbox run --`, because the shell that commits can
+# hold an old Devbox environment. After a change of devbox.json, its PATH lacks
+# the added tools and holds the old versions of the others.
 pre-commit:
   parallel: true
+  # Commands that start at the same time break each other's installation, so
+  # this step installs everything first. `devbox run` does not install packages
+  # in a shell that already holds the Devbox environment of this directory, so
+  # `devbox install` does that. `devbox run -- true` then runs the init hook,
+  # which installs the npm packages.
+  setup:
+    - run: devbox install && devbox run -- true
   commands:
     typecheck:
       glob:
         - "themes/unity/assets/unity/js/**/*.ts"
         - "themes/unity/tsconfig.json"
-      run: npx --no-install tsc -p themes/unity --noEmit
+      run: devbox run -- npx --no-install tsc -p themes/unity --noEmit
     typecheck-site:
       glob:
         - "assets/js/**/*.js"
         - "tests/**/*.js"
         - "vitest.config.js"
         - "tsconfig.site.json"
-      run: npx --no-install tsc -p tsconfig.site.json
+      run: devbox run -- npx --no-install tsc -p tsconfig.site.json
     lint:
       glob:
         - "assets/js/**/*.js"
@@ -33,25 +43,25 @@ pre-commit:
         - "themes/unity/biome.json"
       # Biome must start in the theme directory. Started from the site root,
       # it reads themes/unity/biome.json as a second root config and exits.
-      run: npm run lint
+      run: devbox run -- npm run lint
     typecheck-test:
       glob:
         - "themes/unity/assets/unity/js/**/*.ts"
         - "themes/unity/tests/**/*.ts"
         - "themes/unity/scripts/i18n-types.ts"
         - "themes/unity/tsconfig*.json"
-      run: npx --no-install tsc -p themes/unity/tsconfig.test.json --noEmit
+      run: devbox run -- npx --no-install tsc -p themes/unity/tsconfig.test.json --noEmit
     typecheck-node:
       glob:
         - "themes/unity/scripts/**/*.ts"
         - "themes/unity/vitest.config.ts"
         - "themes/unity/tsconfig.node.json"
-      run: npx --no-install tsc -p themes/unity/tsconfig.node.json --noEmit
+      run: devbox run -- npx --no-install tsc -p themes/unity/tsconfig.node.json --noEmit
     ssh:
-      root: ssh/
       glob:
         - "ssh/**/*.go"
         - "ssh/go.mod"
         - "ssh/go.sum"
         - "ssh/.golangci.yaml"
-      run: golangci-lint run ./...
+      # Devbox starts every command in the directory of devbox.json.
+      run: devbox run -- sh -c 'cd ssh && golangci-lint run ./...'

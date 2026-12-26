@@ -5,6 +5,7 @@ Hugo site for jacobcolvin.com, deployed to GitHub Pages from `main`. The only th
 ## Commands
 
 - `devbox shell` puts the pinned Hugo and Node on PATH and installs the git hooks.
+- After a change of `devbox.json`, run `devbox install` once, and then run each check as `devbox run -- <command>`, such as `devbox run -- task check`. Your shell keeps the PATH from its start, so it misses an added tool and runs the old version of a bumped one. `devbox run` alone does not install the change in a shell that already holds the Devbox environment of this checkout. `devbox run` starts the command in the repository root, so for another directory use `devbox run -- sh -c 'cd ssh && <command>'`.
 - `hugo server -D` serves the site locally with drafts. `hugo --minify` is the production build CI runs.
 - `task check` runs every check of the site and of `ssh/` in parallel. Run it before you finish a change. It first runs `npm ci` when a package file is newer than `node_modules/`, and it prints only the output of the checks that fail. You can run it in several worktrees at the same time. `ssh/worker/` has its own check.
 - `task --list` names a task for each part of `task check`, such as `task typecheck`, `task lint`, or `task test-sites`. Run only the parts that your change can break until you finish. `package.json` holds the npm scripts that CI runs. They also cover the site's own scripts under `assets/js/`, through `vitest.config.js`, `tsconfig.site.json`, and `biome.site.json`.

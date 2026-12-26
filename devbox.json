@@ -14,7 +14,7 @@
   "shell": {
     "init_hook": [
       "[ ! -f package.json ] || [ -d node_modules ] || npm install --silent",
-      "[ ! -d .git ] || lefthook install -f >/dev/null"
+      "[ ! -d .git ] || { lefthook check-install && grep -qsF -e \"$(command -v lefthook)\" -e \"$(readlink -f \"$(command -v lefthook)\")\" .git/hooks/pre-commit; } >/dev/null 2>&1 || lefthook install -f >/dev/null"
     ],
     "scripts": {
       "build":     ["hugo --minify"],
