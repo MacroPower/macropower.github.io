@@ -22,6 +22,8 @@ The app reports how far you are in a post or the CV as terminal progress. Depend
 
 Some terminals, such as Ghostty and iTerm2, hide the progress after 15 seconds without a change. It returns when you scroll.
 
+Visitors cannot change the site. `ctrl-k` and the commands `:delete`, `:edit`, and `:scale` answer with the error that Kubernetes gives to a user without the right to do so. The one exception is `:scale` on the CV, which adds a second replica to the CV table of that session.
+
 `task ssh` and `task test-ssh` run the server and its checks from the root of the repository.
 
 ## Flags

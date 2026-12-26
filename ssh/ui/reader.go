@@ -477,7 +477,7 @@ func (r *reader) progress() float64 {
 }
 
 func (r *reader) draw(m *model, y int) []string {
-	f := frame{title: &r.title, note: r.note(), w: r.w, h: r.h, focused: m.bar == nil}
+	f := frame{title: &r.title, note: r.note(), w: r.w, h: r.h, focused: m.focused(r)}
 	f.title.filter = r.filter
 
 	f.read = r.progress()

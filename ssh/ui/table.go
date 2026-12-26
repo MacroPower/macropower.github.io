@@ -526,7 +526,7 @@ func (t *table) draw(m *model, y int) []string {
 	h, rest := t.split()
 	f := frame{
 		title: &title{kind: t.kind, scope: t.scope, count: len(rows), filter: t.filter},
-		w:     t.w, h: h, focused: m.bar == nil,
+		w:     t.w, h: h, focused: m.focused(t),
 	}
 
 	ps := t.places(t.w - 6)

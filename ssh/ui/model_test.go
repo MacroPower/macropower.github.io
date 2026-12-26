@@ -37,6 +37,7 @@ var (
 		"shift+tab": {Code: tea.KeyTab, Mod: tea.ModShift},
 		"ctrl+a":    {Code: 'a', Mod: tea.ModCtrl},
 		"ctrl+c":    {Code: 'c', Mod: tea.ModCtrl},
+		"ctrl+k":    {Code: 'k', Mod: tea.ModCtrl},
 		"ctrl+w":    {Code: 'w', Mod: tea.ModCtrl},
 		"shift+n":   {Code: 'n', Mod: tea.ModShift},
 		"shift+a":   {Code: 'a', Mod: tea.ModShift},
@@ -238,7 +239,7 @@ func walk(t *testing.T, m *model, posts bool, see func(at string)) {
 				continue
 			}
 
-			for _, k := range []string{"enter", "d", "y"} {
+			for _, k := range []string{"enter", "d", "y", "ctrl+k"} {
 				depth := len(m.stack)
 				press(m, k)
 

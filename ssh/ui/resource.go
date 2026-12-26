@@ -13,6 +13,9 @@ import (
 
 const none = "<none>"
 
+// cvKind is the kind of the resource that stands for the whole CV.
+const cvKind = "CV"
+
 // resource is one thing on the site: a post, a project, a CV entry, a link, or
 // a sponsor. Tables, panels, describe, and YAML all show resources.
 type resource struct {
@@ -55,6 +58,9 @@ const (
 )
 
 func (r *resource) path() string { return strings.ToLower(r.kind) + "/" + r.name }
+
+// kinds is the plural name of the kind, as in roles.
+func (r *resource) kinds() string { return strings.ToLower(r.kind) + "s" }
 
 // notesLabel is the name that describe gives the notes.
 func (r *resource) notesLabel() string {
@@ -253,7 +259,7 @@ func cvResource(s *content.Site) *resource {
 	c := s.CV.Company
 	from, to, _ := strings.Cut(c.Dates, " to ")
 	r := &resource{
-		kind: "CV", name: slug(s.Name), title: s.Name, about: s.CV.About, url: cvURL(s),
+		kind: cvKind, name: slug(s.Name), title: s.Name, about: s.CV.About, url: cvURL(s),
 		sub:   []string{s.JobTitle, c.Name, c.Dates},
 		start: monthOf(from), end: monthOf(to),
 	}

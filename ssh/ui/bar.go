@@ -30,6 +30,9 @@ var commands = []command{
 	{names: []string{"links", "li", "link", "socials", "email"}, key: "4", what: "Email and profiles"},
 	{names: []string{"sponsors", "sp", "sponsor"}, key: "5", what: "GitHub sponsors"},
 	{names: []string{"events", "ev", "event", "timeline"}, what: "Timeline of the site"},
+	{names: []string{deleteCommand, "kill"}, key: "ctrl-k", what: "Delete the selection"},
+	{names: []string{editCommand}, what: "Edit the selection"},
+	{names: []string{scaleCommand}, what: "Scale the selection"},
 	{names: []string{"aliases", "alias"}, key: "ctrl-a", what: "This list of commands"},
 	{names: []string{"help", "h"}, key: "?", what: "The keys"},
 	{names: []string{"quit", "q", "q!", "exit"}, key: "q", what: "End the session"},
@@ -179,9 +182,9 @@ func (m *model) barKey(k, typed string) tea.Cmd {
 }
 
 // run executes a command. Text after the name of a table filters it, as in
-// "posts nix".
+// "posts nix". Text after a command such as delete names a resource.
 func (m *model) run(input string) tea.Cmd {
-	name, filter, _ := strings.Cut(strings.TrimSpace(input), " ")
+	name, rest, _ := strings.Cut(strings.TrimSpace(input), " ")
 	if name == "" {
 		return nil
 	}
@@ -199,8 +202,10 @@ func (m *model) run(input string) tea.Cmd {
 		m.reach(openHelp)
 	case "aliases":
 		m.reach(openAliases)
+	case deleteCommand, editCommand, scaleCommand:
+		return m.attempt(c, rest)
 	default:
-		return m.openFiltered(c, strings.TrimPrefix(strings.TrimSpace(filter), "/"))
+		return m.openFiltered(c, strings.TrimPrefix(strings.TrimSpace(rest), "/"))
 	}
 
 	return nil

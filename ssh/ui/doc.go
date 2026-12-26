@@ -4,8 +4,9 @@
 //
 // [New] returns a function that creates the model of one session. The model
 // keeps a stack of screens, and the breadcrumbs show that stack. Each screen is
-// a dashboard, a table, or a text to read, and draws the body between the header
-// and the breadcrumbs. The header of a large window shows the [visitor.Facts]
-// of the session. Sessions share one [content.Site] and never write to it.
-// They also share the posts that they render.
+// a dashboard, a table, a text to read, or a dialog on top of another screen. It
+// draws the body between the header and the breadcrumbs. The header of a large
+// window shows the [visitor.Facts] of the session. Sessions share one
+// [content.Site] and never write to it. They also share the posts that they
+// render.
 package ui

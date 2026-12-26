@@ -298,7 +298,7 @@ func (d *dashboard) drawPanel(m *model, p *panel, y int) []string {
 	p.top = scrollTo(p.top, p.cursor, shown, len(p.rows))
 	f := frame{
 		title: &title{kind: p.view, scope: p.scope, count: len(p.rows)},
-		w:     p.w, h: p.h, focused: focused && m.bar == nil,
+		w:     p.w, h: p.h, focused: focused && m.focused(d),
 	}
 
 	if focused {

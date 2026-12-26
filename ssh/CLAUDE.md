@@ -15,6 +15,10 @@ go run ./scripts/clip -start 43.64s -length 17s video.mp4 > /tmp/encore.bin && m
 
 One play sends several megabytes, and Cloudflare Spectrum bills for traffic, so all visitors together share the limit in `newEncores`.
 
+## Refused changes
+
+`ui/access.go` answers `ctrl-k`, `:delete`, `:edit`, and `:scale`. These jokes must never change the `content.Site`, because all sessions share it. The second replica that `:scale` adds to the CV exists only in the `model` of one session.
+
 ## Terminal progress
 
 `ui/progress.go` sets the progress bar of the terminal from the position in a post or the CV. The escape code is OSC 9;4, and some terminals show a desktop notification for every OSC 9. So the app sends it only to the terminals and versions in `progressTerminals`. SSH clients do not send `TERM_PROGRAM`, so the app finds the name and the version with an XTVERSION query at its start. Before you add a terminal, check that it answers that query. Bubble Tea ends the code with BEL, so check also that the terminal accepts an OSC 9;4 with that end.

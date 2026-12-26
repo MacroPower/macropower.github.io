@@ -20,8 +20,8 @@ const (
 	minHeight = 20
 )
 
-// screen is one entry of the navigation stack. See [dashboard], [table], and
-// [reader] for implementations.
+// screen is one entry of the navigation stack. See [dashboard], [table],
+// [reader], and [dialog] for implementations.
 type screen interface {
 	crumb() string // the breadcrumb
 	view() string  // the entry of [views] that the screen belongs to, or ""
@@ -71,6 +71,7 @@ type model struct {
 	flashID  int
 	flashBad bool
 	tmux     bool // whether the terminal is tmux
+	scaled   bool // whether the CV has a second replica, see [model.scale]
 	progress bool // whether the terminal gets a progress bar
 	profile  colorprofile.Profile
 }
@@ -218,6 +219,10 @@ func keyName(k tea.KeyPressMsg) string {
 
 func (m *model) top() screen { return m.stack[len(m.stack)-1] }
 
+// focused reports whether s takes the keys. A bar or a dialog takes them from
+// the screen below it.
+func (m *model) focused(s screen) bool { return m.bar == nil && m.top() == s }
+
 func (m *model) push(s screen) {
 	m.stack, m.flash = append(m.stack, s), ""
 	m.layout()
@@ -330,6 +335,16 @@ func (m *model) copyURL(u string) tea.Cmd {
 // open shows one of the [views], with only home behind it.
 func (m *model) open(view string) tea.Cmd { return m.openFiltered(view, "") }
 
+// table returns a table with what this session added to it.
+func (m *model) table(view string) *table {
+	t := newTable(view, m.site, m.now)
+	if view == "cv" && m.scaled {
+		t.addReplica(replicaResource(m.site))
+	}
+
+	return t
+}
+
 // openFiltered shows one of the [views] or the events, with only home behind
 // it. The filter applies to its rows.
 func (m *model) openFiltered(view, filter string) tea.Cmd {
@@ -338,7 +353,7 @@ func (m *model) openFiltered(view, filter string) tea.Cmd {
 		return nil
 	}
 
-	t := newTable(view, m.site, m.now)
+	t := m.table(view)
 	t.search(filter)
 	m.push(t)
 
@@ -421,6 +436,10 @@ func (m *model) key(k string) tea.Cmd {
 		m.inspect(describeKind, describeReader)
 	case "y":
 		m.inspect(yamlKind, yamlReader)
+	case "ctrl+k":
+		if m.top().resource() != nil {
+			return m.attempt(deleteCommand, "")
+		}
 	}
 
 	return nil

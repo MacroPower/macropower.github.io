@@ -37,6 +37,7 @@ var helpGroups = [...]bindingGroup{
 		{"d", "Describe it"},
 		{"y", "Show it as YAML"},
 		{"c", "Copy its URL"},
+		{"ctrl-k", "Delete it"},
 	}},
 	{"TEXTS", []binding{
 		{"↑↓", "Scroll one line"},
