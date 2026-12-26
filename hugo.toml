@@ -158,10 +158,20 @@ mainSections = ["posts"]
       # found through the Dash or the terminal's `solitaire` command.
       launcher = "running"
   [[menu.main]]
+    identifier = "crochet"
+    name       = "Crochet"
+    url        = "crochet/"
+    weight     = 7
+    [menu.main.params]
+      # Docked only while open and found through the Dash, like Solitaire.
+      icon     = "launcher/yarn"
+      kw       = "crochet yarn pattern amigurumi stitches"
+      launcher = "running"
+  [[menu.main]]
     identifier = "icons"
     name       = "Icons"
     url        = "icons/"
-    weight     = 7
+    weight     = 8
     [menu.main.params]
       # The hidden icon vault: searchable in the Dash and linked from
       # Help > Icon vault, but never a dock tile.

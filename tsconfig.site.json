@@ -1,0 +1,24 @@
+{
+  // Checks the types that the JSDoc comments of the site's own scripts
+  // declare. The name keeps Hugo from reading the file, because Hugo
+  // passes a tsconfig.json at the root to esbuild for every bundle.
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "target": "es2023",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": ["node"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "noEmit": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "skipLibCheck": true
+  },
+  "include": ["assets/js/**/*.js", "tests/**/*.js", "vitest.config.js"]
+}

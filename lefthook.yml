@@ -14,8 +14,18 @@ pre-commit:
         - "themes/unity/assets/unity/js/**/*.ts"
         - "themes/unity/tsconfig.json"
       run: npx --no-install tsc -p themes/unity --noEmit
+    typecheck-site:
+      glob:
+        - "assets/js/**/*.js"
+        - "tests/**/*.js"
+        - "vitest.config.js"
+        - "tsconfig.site.json"
+      run: npx --no-install tsc -p tsconfig.site.json
     lint:
       glob:
+        - "assets/js/**/*.js"
+        - "tests/**/*.js"
+        - "biome.site.json"
         - "themes/unity/assets/unity/js/**/*.ts"
         - "themes/unity/scripts/**"
         - "themes/unity/tests/**"

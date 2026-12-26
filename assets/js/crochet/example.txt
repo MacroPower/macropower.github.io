@@ -1,0 +1,32 @@
+// A toadstool with three spots
+color cream #f3e6cf
+color red #c8322b
+color white #ffffff
+
+piece Stem @cream stuff 90%
+1: 6 sc in mc
+2: inc x6
+3: (sc, inc) x6
+4: BLO sc around
+5-6: sc around
+7: (sc, dec) x6
+8-10: sc around (12)
+
+piece Cap @red stuff 80%
+1: 6 sc in mc
+2: inc x6
+3: (sc, inc) x6
+4: (2 sc, inc) x6
+5: (3 sc, inc) x6
+6: (4 sc, inc) x6
+7-9: sc around (36)
+10: @cream BLO (4 sc, dec) x6
+11: (3 sc, dec) x6
+12: (2 sc, dec) x6
+13: (sc, dec) x6 (12)
+
+piece Spot x3 @white stuff 0%
+1: 6 sc in mc
+
+sew Stem to Cap
+sew Spot to Cap 2-4:2-4, 5-7:14-18, 6-8:32-36

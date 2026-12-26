@@ -1,0 +1,80 @@
+/* The crochet page. The colors come from the theme's tokens, so the page
+   follows the dark scheme. extend-head.html links this file after the
+   theme's stylesheet and outside its layers. */
+.cro-page{display:flex;flex-direction:column;flex:1;min-height:0}
+/* The path bar stays in view, and everything under it scrolls. */
+.cro-scroll{flex:1;min-height:0;overflow:auto}
+.cro-tool{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);
+  min-height:min(62vh,560px);
+  border-bottom:1px solid var(--up-content-line);
+}
+.cro-editor,.cro-result{display:flex;flex-direction:column;min-width:0}
+.cro-result{border-inline-start:1px solid var(--up-content-line)}
+.cro-bar{
+  display:flex;align-items:center;gap:10px;
+  box-sizing:border-box;min-height:42px;margin:0;padding:5px 12px;
+  background:var(--up-toolbar-bg-sunken);
+  border-bottom:1px solid var(--up-toolbar-line-strong);
+}
+.cro-heading{font-size:13px;font-weight:500;color:var(--up-toolbar-fg)}
+.cro-share{flex:1;font-size:12.5px;line-height:1.3;text-align:end;color:var(--up-toolbar-label)}
+.cro-btn{
+  flex-shrink:0;padding:5px 12px;cursor:pointer;
+  font:inherit;font-size:12.5px;color:var(--up-toolbar-fg);
+  background:var(--up-btn-bg);
+  border:1px solid var(--up-btn-border);border-radius:3px;
+  box-shadow:var(--up-btn-shadow);
+  &:hover{background:var(--up-btn-bg-hover);border-color:var(--up-btn-border-hover)}
+  &:active{background:var(--up-btn-bg-active);box-shadow:var(--up-btn-shadow-active)}
+}
+.cro-text{
+  flex:1;box-sizing:border-box;width:100%;min-height:320px;margin:0;padding:12px 14px;
+  resize:none;border:0;border-radius:0;
+  font-family:var(--up-font-mono);font-size:15px;line-height:1.5;tab-size:2;
+  color:var(--up-content-fg);background:var(--up-content-raised);
+}
+.cro-btn:focus-visible{outline:2px solid var(--up-content-ring);outline-offset:1px}
+.cro-text:focus-visible,
+.cro-problems button:focus-visible{outline:2px solid var(--up-content-ring);outline-offset:-2px}
+
+.cro-result-body{padding:14px 16px 18px;font-size:14px;line-height:1.5}
+.cro-summary{margin:0 0 12px;&:empty{display:none}}
+.cro-problems{
+  list-style:none;margin:0 0 18px;padding:0;
+  border-top:1px solid var(--up-content-line);
+  li{border-bottom:1px solid var(--up-content-line)}
+  button{
+    display:grid;grid-template-columns:62px 1fr;gap:4px;
+    box-sizing:border-box;width:100%;padding:7px 6px;
+    font:inherit;text-align:start;color:inherit;cursor:pointer;
+    background:none;border:0;
+    &:hover{background:var(--up-pane-hover)}
+  }
+  span{color:var(--up-red-fg);font-weight:500;font-variant-numeric:tabular-nums}
+}
+.cro-pieces{
+  width:100%;border-collapse:collapse;
+  th,td{padding:6px 10px 6px 0;text-align:start;vertical-align:baseline;border-bottom:1px solid var(--up-content-line)}
+  thead th{font-size:12.5px;font-weight:400;color:var(--up-content-muted)}
+  tbody th{font-weight:500;overflow-wrap:anywhere}
+  td{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+}
+.cro-swatch{
+  display:inline-block;width:12px;height:12px;margin-inline-end:5px;vertical-align:-1px;
+  border:1px solid color-mix(in srgb, var(--up-content-fg) 45%, transparent);border-radius:50%;
+  forced-color-adjust:none;
+}
+.cro-guide{box-sizing:border-box;width:100%;max-width:780px;padding:20px 26px 32px;> :first-child{margin-top:0}}
+
+@media (max-width:820px){
+  .cro-tool{grid-template-columns:minmax(0,1fr)}
+  .cro-text{flex:none;height:46vh;font-size:16px}
+  .cro-result{border-inline-start:0;border-top:1px solid var(--up-content-line)}
+  .cro-guide{padding:18px 16px 28px}
+}
+@media print{
+  .cro-page,.cro-scroll{display:block;overflow:visible}
+  .cro-btn,.cro-share{display:none}
+  .cro-text{height:auto;field-sizing:content}
+}

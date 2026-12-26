@@ -70,7 +70,8 @@ jobs:
           path: public/
 
   # Loads every page of the theme's example site in Chromium under the
-  # Content Security Policy that the theme's README documents.
+  # Content Security Policy that the theme's README documents, then
+  # drives the crochet page of the built site.
   browser:
     runs-on: ubuntu-latest
     steps:

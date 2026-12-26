@@ -1,0 +1,197 @@
+// The crochet page. The text area holds the pattern, the parser checks it
+// on every change, and the fragment of the URL keeps it. The pattern can
+// come from the link of a stranger, so the page shows its text only
+// through `value` and `textContent`.
+
+import { hashToPattern, LinkError, patternToHash } from "./link.js";
+import { parsePattern } from "./notation.js";
+
+/** The most problems that the page lists. */
+const MAX_LISTED = 50;
+/** How long the page waits after a key before it updates the URL, in
+ *  milliseconds. Safari refuses more than 100 updates in 30 seconds. */
+const LINK_DELAY = 400;
+
+const root = document.querySelector("[data-crochet]");
+if (root) start(root);
+
+/** @param {Element} root */
+function start(root) {
+  const text = /** @type {HTMLTextAreaElement} */ (find("[data-crochet-text]"));
+  const copy = /** @type {HTMLButtonElement} */ (find("[data-crochet-copy]"));
+  const share = find("[data-crochet-share]");
+  const summary = find("[data-crochet-summary]");
+  const problems = find("[data-crochet-problems]");
+  const pieces = find("[data-crochet-pieces]");
+  const example = text.defaultValue;
+
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let timer;
+  // Every load and every update of the link takes the next number, and a
+  // slow one stops when its number is no longer the last.
+  let turn = 0;
+
+  text.addEventListener("input", () => {
+    show();
+    share.textContent = "";
+    turn++;
+    clearTimeout(timer);
+    timer = setTimeout(() => void updateLink(), LINK_DELAY);
+  });
+  copy.addEventListener("click", () => void copyLink());
+  problems.addEventListener("click", (event) => {
+    const button = event.target instanceof Element ? event.target.closest("button") : null;
+    if (button) selectLine(Number(button.value));
+  });
+  window.addEventListener("hashchange", () => void load());
+  copy.hidden = false;
+  text.value = example;
+  show();
+  void load();
+
+  /** @param {string} selector @returns {HTMLElement} */
+  function find(selector) {
+    const el = /** @type {HTMLElement | null} */ (root.querySelector(selector));
+    if (!el) throw new Error(`The crochet page has no ${selector}.`);
+    return el;
+  }
+
+  /** Shows the pattern of the URL. */
+  async function load() {
+    const mine = ++turn;
+    clearTimeout(timer);
+    try {
+      const pattern = await hashToPattern(location.hash);
+      if (mine !== turn) return;
+      if (!location.hash) {
+        // Back can return from a shared pattern to the page without one.
+        text.value = example;
+        share.textContent = "";
+        show();
+        return;
+      }
+      if (pattern === null) {
+        // Another fragment, such as the one of the skip link, replaced the
+        // pattern in the URL.
+        if (text.value !== example) await updateLink();
+        return;
+      }
+      text.value = pattern;
+      share.textContent = "";
+      show();
+    } catch (err) {
+      if (!(err instanceof LinkError)) throw err;
+      if (mine === turn) share.textContent = "This link is damaged, so its pattern cannot open.";
+    }
+  }
+
+  /** Writes the pattern to the URL.
+   *  @returns {Promise<boolean>} Whether the URL holds the pattern. */
+  async function updateLink() {
+    const mine = ++turn;
+    clearTimeout(timer);
+    timer = undefined;
+    try {
+      const hash = await patternToHash(text.value);
+      if (mine !== turn) return false;
+      if (hash !== location.hash) history.replaceState(history.state, "", hash);
+      return true;
+    } catch (err) {
+      if (!(err instanceof LinkError)) throw err;
+      if (mine !== turn) return false;
+      // Without this, the URL keeps an older pattern than the page shows.
+      history.replaceState(history.state, "", location.pathname + location.search);
+      share.textContent = err.message;
+      return false;
+    }
+  }
+
+  async function copyLink() {
+    if (!(await updateLink())) return;
+    try {
+      await navigator.clipboard.writeText(location.href);
+      share.textContent = "Link copied";
+    } catch {
+      share.textContent = "The browser blocked the copy. Copy the address of this page instead.";
+    }
+  }
+
+  /** Checks the pattern and shows the result. */
+  function show() {
+    const pattern = parsePattern(text.value);
+    const count = pattern.problems.length;
+    summary.textContent = count > 0
+      ? `${plural(count, "problem")} in the pattern.`
+      : pattern.pieces.length > 0
+        ? `Every round fits. ${plural(pattern.pieces.length, "piece")}, ${plural(pattern.stitches, "stitch", "stitches")}.`
+        : 'The pattern is empty. Start with a line such as "piece Head".';
+
+    const listed = pattern.problems.slice(0, MAX_LISTED).map((problem) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.value = String(problem.line);
+      button.append(element("span", `Line ${problem.line}`), ` ${problem.message}`);
+      return element("li", button);
+    });
+    if (count > MAX_LISTED) listed.push(element("li", `The page lists the first ${MAX_LISTED} problems.`));
+    problems.replaceChildren(...listed);
+    problems.hidden = count === 0;
+
+    // The copies of a piece share one row.
+    const rows = [...pattern.pieces.entries()].filter(([, piece]) => piece.copy === 1).map(([i, piece]) => {
+      const copies = pattern.pieces.slice(i, i + piece.copies);
+      const name = element("th", ...[...new Set(copies.map((c) => c.color))].map(swatch), piece.name);
+      name.scope = "row";
+      if (piece.copies > 1) name.append(` x${piece.copies}`);
+      const joined = new Set(pattern.seams
+        .filter((seam) => seam.from.piece >= i && seam.from.piece < i + piece.copies)
+        .map((seam) => pattern.pieces[seam.to.piece]?.name ?? ""));
+      return element(
+        "tr", name,
+        element("td", String(piece.rounds.length)),
+        element("td", String(piece.rounds.reduce((sum, round) => sum + round.count, 0))),
+        element("td", `${Math.round(piece.stuffing * 100)}%`),
+        element("td", [...joined].join(", ")),
+      );
+    });
+    pieces.replaceChildren(...rows);
+    const table = pieces.closest("table");
+    if (table) table.hidden = rows.length === 0;
+  }
+
+  /** Selects a line of the pattern and scrolls to it.
+   *  @param {number} line From 1. */
+  function selectLine(line) {
+    const lines = text.value.split("\n");
+    const from = lines.slice(0, line - 1).reduce((sum, l) => sum + l.length + 1, 0);
+    text.focus();
+    text.setSelectionRange(from, from + (lines[line - 1]?.length ?? 0));
+    const height = text.scrollHeight / lines.length;
+    text.scrollTop = height * (line - 1) - text.clientHeight / 2;
+    text.scrollLeft = 0;
+  }
+}
+
+/**
+ * @template {keyof HTMLElementTagNameMap} K
+ * @param {K} tag @param {...(Node | string)} children
+ * @returns {HTMLElementTagNameMap[K]}
+ */
+function element(tag, ...children) {
+  const el = document.createElement(tag);
+  el.append(...children);
+  return el;
+}
+
+/** @param {string} color @returns {HTMLElement} */
+function swatch(color) {
+  const el = element("span");
+  el.className = "cro-swatch";
+  el.style.backgroundColor = color;
+  return el;
+}
+
+/** @param {number} n @param {string} one @param {string} [many] */
+function plural(n, one, many = `${one}s`) {
+  return `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
+}

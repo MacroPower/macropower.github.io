@@ -20,13 +20,17 @@ ssh -p 2222 127.0.0.1        # open it from another terminal
 ## Checks
 
 ```sh
-npm test               # Vitest suites
-npm run typecheck      # production sources
+npm test               # Vitest suites of the theme and the site
+npm run typecheck      # production sources, and the site's scripts
 npm run typecheck:test # test sources
 npm run typecheck:node # dev scripts and Vitest config
 npm run test:sites     # theme example and bare sites, warnings fatal
-npm run test:browser   # theme example pages in Chromium
+npm run test:browser   # theme example pages and the crochet page in Chromium
 task test-ssh          # SSH site: golangci-lint and tests
 ```
 
-The root `package.json` is an npm workspace over the theme, so these run the theme's own scripts and dev dependencies.
+The root `package.json` is an npm workspace over the theme, and the npm commands use the theme's dev dependencies. `npm test`, `npm run typecheck`, and `npm run test:browser` also check the site's own scripts under `assets/js/`.
+
+## Crochet
+
+[jacobcolvin.com/crochet](https://jacobcolvin.com/crochet/) checks a crochet pattern in a short notation and keeps it in the address, so a link shares it. The scripts are plain JavaScript under `assets/js/crochet/`. [content/crochet.md](content/crochet.md) documents the notation and is the guide on the page.

@@ -1,0 +1,6 @@
+{{- /* The stylesheet of the crochet page, which no other page loads. */ -}}
+{{- if eq .Layout "crochet" }}
+  {{- with resources.Get "css/crochet.css" | css.Build (dict "minify" hugo.IsProduction "target" (slice "chrome115" "edge115" "firefox121" "ios16.4" "opera101" "safari16.4")) | fingerprint }}
+<link rel="stylesheet" href="{{ .RelPermalink }}" integrity="{{ .Data.Integrity }}">
+  {{- end }}
+{{- end -}}

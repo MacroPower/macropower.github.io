@@ -1,0 +1,54 @@
+{{- /*
+  The crochet page. Select it from a page's front matter with
+  `layout = "crochet"`. The page's content is the guide to the notation
+  that assets/js/crochet/notation.js parses.
+
+  The text area holds the example pattern without JavaScript, too. The
+  script reads the example from there, so the example has one source.
+  layouts/_partials/extend-head.html links the stylesheet.
+
+  DOM contract read by assets/js/crochet/index.js:
+    [data-crochet]            root
+    [data-crochet-text]       the text area with the pattern
+    [data-crochet-copy]       the button that copies the link
+    [data-crochet-share]      status line of the link
+    [data-crochet-summary]    status line of the parser
+    [data-crochet-problems]   list that the script fills with problems
+    [data-crochet-pieces]     table body that the script fills with pieces
+*/ -}}
+{{ define "main" }}
+{{- $title := partial "unity/page-title.html" . -}}
+<article class="cro-page up-selectable">
+  <h1 class="up-sr-only">{{ $title }}</h1>
+  {{ partial "unity/page/nav-pathbar.html" (dict "segments" (slice
+      (dict "label" $title "url" .RelPermalink))) }}
+  {{- .Store.SetInMap "unity-bundles" "crochet" "js/crochet/index.js" }}
+  <div class="cro-scroll">
+  <div class="cro-tool" data-crochet>
+    <section class="cro-editor" aria-label="Editor">
+      <div class="cro-bar">
+        <label class="cro-heading" for="cro-text">Pattern</label>
+        <span class="cro-share" role="status" data-crochet-share></span>
+        <button type="button" class="cro-btn" data-crochet-copy hidden>Copy link</button>
+      </div>
+      <textarea class="cro-text" id="cro-text" data-crochet-text wrap="off"
+                autocomplete="off" autocapitalize="off" spellcheck="false">
+{{ (resources.Get "js/crochet/example.txt").Content }}</textarea>
+    </section>
+    <section class="cro-result" aria-labelledby="cro-result">
+      <h2 class="cro-heading cro-bar" id="cro-result">Stitch check</h2>
+      <div class="cro-result-body">
+        <noscript><p class="cro-summary">Checking a pattern needs JavaScript.</p></noscript>
+        <p class="cro-summary" role="status" data-crochet-summary></p>
+        <ul class="cro-problems" data-crochet-problems hidden></ul>
+        <table class="cro-pieces" hidden>
+          <thead><tr><th scope="col">Piece</th><th scope="col">Rounds</th><th scope="col">Stitches</th><th scope="col">Stuffing</th><th scope="col">Sewn to</th></tr></thead>
+          <tbody data-crochet-pieces></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+  <div class="cro-guide up-page-body">{{ .Content }}</div>
+  </div>
+</article>
+{{ end }}

@@ -19,14 +19,15 @@ tasks:
       - hugo --minify
 
   typecheck:
-    desc: Type-check the theme's TypeScript sources (production, tests, and dev scripts)
+    desc: Type-check the theme's TypeScript sources and the site's scripts
     cmds:
       - npx --no-install tsc -p themes/unity --noEmit
       - npx --no-install tsc -p themes/unity/tsconfig.test.json --noEmit
       - npx --no-install tsc -p themes/unity/tsconfig.node.json --noEmit
+      - npx --no-install tsc -p tsconfig.site.json
 
   test:
-    desc: Run the shell core's unit + bash-conformance tests
+    desc: Run the Vitest suites of the theme and of the site's scripts
     cmds:
       - npm test
 

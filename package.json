@@ -1,19 +1,20 @@
 {
   "name": "jacobcolvin-com",
   "private": true,
-  "description": "Personal Hugo site for jacobcolvin.com. Its dev tooling is the unity theme's, which this workspace runs.",
+  "type": "module",
+  "description": "Personal Hugo site for jacobcolvin.com. Its dev dependencies are the unity theme's, which this workspace installs.",
   "workspaces": [
     "themes/unity"
   ],
   "scripts": {
-    "typecheck": "npm run typecheck -w themes/unity",
+    "typecheck": "npm run typecheck -w themes/unity && tsc -p tsconfig.site.json",
     "typecheck:test": "npm run typecheck:test -w themes/unity",
     "typecheck:node": "npm run typecheck:node -w themes/unity",
-    "lint": "npm run lint -w themes/unity",
-    "test": "npm test -w themes/unity",
-    "test:watch": "npm run test:watch -w themes/unity",
+    "lint": "npm run lint -w themes/unity && biome lint --config-path=biome.site.json assets/js tests",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "test:sites": "npm run test:sites -w themes/unity",
-    "test:browser": "npm run test:browser -w themes/unity",
+    "test:browser": "npm run test:browser -w themes/unity && playwright test -c tests/browser",
     "i18n:types": "npm run i18n:types -w themes/unity"
   }
 }
