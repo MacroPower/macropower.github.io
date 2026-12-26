@@ -114,6 +114,15 @@ tasks:
       # and deletes their comments.
       - golangci-lint run {{.CLI_ARGS}} {{if contains "--fix" .CLI_ARGS}}--disable govet{{end}} ./...
 
+  load-ssh:
+    desc: Measure the peak memory of the SSH site in Docker with 256 MiB (flags after --, such as -- -sessions 10)
+    preconditions:
+      - sh: docker info >/dev/null 2>&1
+        msg: 'Docker does not answer. Start it first.'
+    cmds:
+      - docker build --quiet --file ssh/Dockerfile --tag tui-load .
+      - go run -C ssh ./scripts/load -image tui-load {{.CLI_ARGS}}
+
   ssh-deploy-secrets:
     desc: Create the Cloudflare token that deploys the SSH site and store it in GitHub (--force replaces it)
     vars:

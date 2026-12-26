@@ -37,7 +37,7 @@ Only the terminals in `sharpTerminals` get pictures through `View.Images`. For e
 - Without the variable `TMUX`, which SSH clients do not send, Bubble Tea sends Sixel to a tmux that supports it. When the terminal around tmux does not support Sixel, tmux prints a placeholder text.
 - With Sixel and the iTerm2 protocol, Bubble Tea sends the whole picture again after each scrolled line. With the Kitty protocol, it sends the picture one time.
 
-A picture costs 30 to 142 KB of traffic and up to 1.6 MB of memory in the session that shows it. `gallery` limits both for all visitors together. In a container with 256 MiB, 20 sessions of 300 by 100 that scrolled through a post took at most 218 MiB with 6 full pictures, 237 MiB with 12, and 211 MiB without pictures. So measure the peak before you raise `mostSharp`. `server/session.go` drops the reports of the size of a cell, because Bubble Tea allocates a picture for the size that the client claims.
+A picture costs 30 to 142 KB of traffic and up to 1.6 MB of memory in the session that shows it. `gallery` limits both for all visitors together. With `task load-ssh`, the peak memory was 217 to 227 MiB with 6 full pictures, 221 to 245 MiB with 12, and 212 to 216 MiB without pictures (`-terminal xterm`). Without pictures, it reached 232 MiB in a run when other programs used the CPU. So measure the peak before you raise `mostSharp`. `server/session.go` drops the reports of the size of a cell, because Bubble Tea allocates a picture for the size that the client claims.
 
 ## Refused changes
 
@@ -83,5 +83,15 @@ Measure a change to the drawing code before and after:
 ```sh
 go test ./ui -run '^$' -bench Key -benchmem
 ```
+
+Measure the peak memory before and after a change that can raise it, such as a new limit or a new buffer per session:
+
+```sh
+task load-ssh
+```
+
+It builds the image and runs it in Docker with the limits of the production container. `scripts/load` then opens 20 sessions of 300 by 100, and prints `memory.peak` and `oom_kill` after each step. The peak differs by up to 25 MiB between runs, and it can be higher when other programs use the CPU. So compare several runs on an idle computer. `task load-ssh -- -h` lists the flags.
+
+When you add a view that needs much memory, add it to `steps` in `scripts/load/users.go`. Give its keys a text that shows only when they work, so that the load and its test fail when the keys do nothing.
 
 Fast computers hide lag. To feel it, build the image and run it with less CPU than production, such as `docker run --cpus 0.06 --memory 256m`. Then hold a key in a long post in a large window. The screen must stop when you release the key.
