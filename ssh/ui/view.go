@@ -94,6 +94,12 @@ func (m *model) View() tea.View {
 		return v
 	}
 
+	if m.encore != nil {
+		v.Content = " " // a blank screen, which the clip draws on
+
+		return v
+	}
+
 	if m.small() {
 		v.Content = m.sizeNotice()
 

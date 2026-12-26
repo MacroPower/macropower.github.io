@@ -2,8 +2,18 @@
 
 Terminal version of the site, built with Bubble Tea and Wish. `README.md` covers the flags and the limits, and `worker/README.md` covers the Cloudflare deploy.
 
-- `content/` loads the Hugo files, `markdown/` renders posts, `ui/` is the app, and `server/` runs one app per SSH session.
+- `content/` loads the Hugo files, `markdown/` renders posts, `clip/` plays short videos, `ui/` is the app, and `server/` runs one app per SSH session.
 - `task test-ssh` runs golangci-lint and the tests. `task lint-ssh -- --fix` applies the automatic fixes. `task ssh` serves the app on 127.0.0.1:2222.
+
+## Hidden clip
+
+`:rr` plays `ui/encore.bin` one time. Neither the list of aliases nor the completion shows the command, so do not add it to `commands`. `clip/` holds the format of the file and its player, and the binary embeds the file. To replace the file, give a video to `scripts/clip`, which needs ffmpeg:
+
+```sh
+go run ./scripts/clip -start 43.64s -length 17s video.mp4 > /tmp/encore.bin && mv /tmp/encore.bin ui/encore.bin
+```
+
+One play sends several megabytes, and Cloudflare Spectrum bills for traffic, so all visitors together share the limit in `newEncores`.
 
 ## Performance
 
@@ -15,7 +25,7 @@ All visitors share one container with 1 vCPU and 256 MiB of memory, which `worke
 - `server/pace.go` limits each session to 30 draws a second. Without it, a held key or a trackpad queues draws, and the screen keeps scrolling for seconds after the release. The app still gets every event.
 - `Update` runs for every event without a limit, so keep it cheap. Render posts and other long text only when the width changes, as `reader.resize` does.
 - `View` can run up to 33 ms after `Update`, and not once per event. Do not count on a draw between two events.
-- Do not add animations or fast ticks, because each tick costs a draw in every open session.
+- Do not add animations or fast ticks, because each tick costs a draw in every open session. The clip in `ui/encore.go` ticks only in the session that plays it, and it sends its frames with `tea.Raw`, which skips the renderer.
 
 Measure a change to the drawing code before and after:
 

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/colorprofile"
+	"golang.org/x/time/rate"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -49,6 +50,9 @@ type searcher interface {
 
 // model is one session.
 type model struct {
+	encore  *encore       // nil when no clip plays
+	encores *rate.Limiter // shared by the sessions
+
 	site   *content.Site
 	now    time.Time
 	home   *dashboard
@@ -62,6 +66,8 @@ type model struct {
 	w, h     int
 	flashID  int
 	flashBad bool
+	tmux     bool // whether the terminal is tmux
+	profile  colorprofile.Profile
 }
 
 // area is a rectangle that runs do on a click.
@@ -76,18 +82,26 @@ type flashDone int
 // sessions share the site, which they do not change, and the posts that they
 // render.
 func New(site *content.Site) func() tea.Model {
-	books := newLibrary()
+	books, encores := newLibrary(), newEncores()
 
-	return func() tea.Model { return newModel(site, books, time.Now()) }
+	return func() tea.Model {
+		m := newModel(site, books, time.Now())
+		m.encores = encores
+
+		return m
+	}
 }
 
 func newModel(site *content.Site, books *library, now time.Time) *model {
 	home := newDashboard(site, now)
 
-	return &model{
-		site: site, now: now, home: home, books: books, stack: []screen{home}, reduce: reducer(colorprofile.TrueColor),
-	}
+	m := &model{site: site, now: now, home: home, books: books, stack: []screen{home}, encores: newEncores()}
+	m.setProfile(colorprofile.TrueColor)
+
+	return m
 }
+
+func (m *model) setProfile(p colorprofile.Profile) { m.profile, m.reduce = p, reducer(p) }
 
 // Init implements [tea.Model].
 func (m *model) Init() tea.Cmd { return nil }
@@ -101,12 +115,19 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) handle(msg tea.Msg) tea.Cmd {
+	if m.encore != nil {
+		return m.handleEncore(msg)
+	}
+
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 
 	case tea.ColorProfileMsg:
-		m.reduce = reducer(msg.Profile)
+		m.setProfile(msg.Profile)
+
+	case tea.EnvMsg:
+		m.tmux = strings.HasPrefix(msg.Getenv("TERM"), "tmux")
 
 	case flashDone:
 		if int(msg) == m.flashID {

@@ -197,6 +197,10 @@ func (m *model) run(input string) tea.Cmd {
 		return nil
 	}
 
+	if strings.EqualFold(name, encoreName) {
+		return m.playEncore()
+	}
+
 	switch c := resolve(name); c {
 	case "":
 		return m.complain("%s is not a command. Press ctrl-a for the list.", cut(name, 12))
