@@ -43,6 +43,8 @@ Keep the host key file. Visitors get a warning from their SSH client when the ke
 
 Every session runs the app. The server refuses commands, SFTP, and the forwarding of ports, agents, and X11. It closes a connection that has no session for 30 seconds. Its logs hold neither the addresses nor the user names of visitors.
 
+In a window of at least 76 by 28, the header shows each visitor the facts of their own connection. These are the user name, the SSH client, the terminal, the key exchange, and the round-trip time. The server measures that time once per connection, when the first session starts. The header leaves out a fact that the client does not supply.
+
 ## Deployment
 
 [worker/README.md](worker/README.md) covers the Cloudflare Worker that runs the server in a container. [Dockerfile](Dockerfile) builds the image, which holds only the server and the files that it reads. Build it from the root of the repository:

@@ -161,19 +161,6 @@ func (m *model) current() string {
 
 // header returns the rows of the wide header and the blank row below them.
 func (m *model) header() []string {
-	s := m.site
-	facts := [headerRows][2]string{
-		{"Context:", s.Host},
-		{"User:", "visitor"},
-		{"Owner:", s.Name},
-		{"Role:", s.JobTitle},
-		{"Email:", s.Email},
-	}
-
-	if len(s.Posts) > 0 {
-		facts[5] = [2]string{"Newest:", s.Posts[0].Slug + ", " + age(s.Posts[0].Date, m.now)}
-	}
-
 	hs := m.hints()
 	if n := headerRows; m.w < moreMinWidth {
 		hs = best(hs, func(hint) bool { n--; return n >= 0 })
@@ -188,14 +175,10 @@ func (m *model) header() []string {
 	out := make([]string, headerRows+1)
 	for i := range headerRows {
 		r := &row{}
-		r.put(factsAt, sText, facts[i][0])
-
-		value := sValue
-		if facts[i][0] == "Email:" {
-			value = value.link(mailto + s.Email)
+		if i < len(m.facts) {
+			r.put(factsAt, sText, m.facts[i].label)
+			r.put(factsAt+10, sValue, m.facts[i].value)
 		}
-
-		r.put(factsAt+10, value, cut(facts[i][1], viewsAt-factsAt-11))
 
 		name := sText
 		if views[i] == m.current() {

@@ -121,6 +121,7 @@ func (c countedConn) Close() error {
 type connState struct {
 	opened time.Time
 	unused *time.Timer // closes the connection, and runs while sessions is 0
+	trip   *roundTrip  // nil before the first session, guarded by mu
 	client string      // see [clientOf]
 
 	mu       sync.Mutex

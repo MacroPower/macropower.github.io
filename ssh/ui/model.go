@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/MacroPower/macropower.github.io/ssh/content"
+	"github.com/MacroPower/macropower.github.io/ssh/visitor"
 )
 
 // The smallest window that the app draws in.
@@ -53,15 +54,17 @@ type model struct {
 	encore  *encore       // nil when no clip plays
 	encores *rate.Limiter // shared by the sessions
 
-	site   *content.Site
-	now    time.Time
-	home   *dashboard
-	books  *library
-	bar    *bar                // nil when closed
-	reduce func(string) string // see [reducer]
-	flash  string
-	stack  []screen
-	areas  []area // what the pointer can click, from the last draw
+	site    *content.Site
+	now     time.Time
+	home    *dashboard
+	books   *library
+	bar     *bar                // nil when closed
+	reduce  func(string) string // see [reducer]
+	flash   string
+	visitor visitor.Facts
+	facts   []fact // see [headerFacts]
+	stack   []screen
+	areas   []area // what the pointer can click, from the last draw
 
 	w, h     int
 	flashID  int
@@ -78,15 +81,16 @@ type area struct {
 
 type flashDone int
 
-// New returns a function that creates the [tea.Model] of one session. The
-// sessions share the site, which they do not change, and the posts that they
-// render.
-func New(site *content.Site) func() tea.Model {
+// New returns a function that creates the [tea.Model] of the session of one
+// visitor. The sessions share the site, which they do not change, and the posts
+// that they render. The model shows a [visitor.RoundTrip] when it gets one.
+func New(site *content.Site) func(visitor.Facts) tea.Model {
 	books, encores := newLibrary(), newEncores()
 
-	return func() tea.Model {
+	return func(v visitor.Facts) tea.Model {
 		m := newModel(site, books, time.Now())
 		m.encores = encores
+		m.meet(v)
 
 		return m
 	}
@@ -97,9 +101,13 @@ func newModel(site *content.Site, books *library, now time.Time) *model {
 
 	m := &model{site: site, now: now, home: home, books: books, stack: []screen{home}, encores: newEncores()}
 	m.setProfile(colorprofile.TrueColor)
+	m.meet(visitor.Facts{})
 
 	return m
 }
+
+// meet sets the visitor that the header describes.
+func (m *model) meet(v visitor.Facts) { m.visitor, m.facts = v, headerFacts(m.site, v, 0) }
 
 func (m *model) setProfile(p colorprofile.Profile) { m.profile, m.reduce = p, reducer(p) }
 
@@ -115,6 +123,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) handle(msg tea.Msg) tea.Cmd {
+	// The time arrives only once, so the app also takes it while a clip plays.
+	if trip, ok := msg.(visitor.RoundTrip); ok {
+		m.facts = headerFacts(m.site, m.visitor, trip)
+
+		return nil
+	}
+
 	if m.encore != nil {
 		return m.handleEncore(msg)
 	}
@@ -155,7 +170,7 @@ func (m *model) handle(msg tea.Msg) tea.Cmd {
 
 	case tea.PasteMsg:
 		if m.bar != nil {
-			m.bar.set(m.bar.input + strings.Map(printable, msg.Content))
+			m.bar.set(m.bar.input + strings.Map(visitor.Printable, msg.Content))
 		}
 
 	case tea.KeyPressMsg:

@@ -14,6 +14,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	gossh "golang.org/x/crypto/ssh"
+
+	"github.com/MacroPower/macropower.github.io/ssh/visitor"
 )
 
 const (
@@ -41,7 +43,7 @@ const (
 //
 // Create instances with [New].
 type Server struct {
-	newModel func() tea.Model
+	newModel func(visitor.Facts) tea.Model
 	log      *slog.Logger
 	ssh      *ssh.Server
 
@@ -93,8 +95,9 @@ func WithRateLimit(perMinute int) Option { return func(s *Server) { s.rate.perMi
 func WithLogger(l *slog.Logger) Option { return func(s *Server) { s.log = l } }
 
 // New creates a new [Server] that identifies itself with key and calls
-// newModel to create the app of each session.
-func New(key gossh.Signer, newModel func() tea.Model, opts ...Option) *Server {
+// newModel to create the app of each session. The app gets a
+// [visitor.RoundTrip] when the client answers the server.
+func New(key gossh.Signer, newModel func(visitor.Facts) tea.Model, opts ...Option) *Server {
 	s := &Server{
 		newModel:       newModel,
 		log:            slog.Default(),

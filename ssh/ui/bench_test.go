@@ -2,10 +2,13 @@ package ui
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/MacroPower/macropower.github.io/ssh/visitor"
 )
 
 // BenchmarkKey measures one step of a held arrow key: the update and the draw.
@@ -24,6 +27,8 @@ func BenchmarkKey(b *testing.B) {
 		for _, size := range []tea.WindowSizeMsg{{Width: 120, Height: 36}, {Width: 220, Height: 60}} {
 			b.Run(name+"/"+sizeName(size), func(b *testing.B) {
 				m := newModel(site, newLibrary(), today)
+				m.meet(visitor.New("visitor", "SSH-2.0-OpenSSH_10.6", "xterm-256color", "mlkem768x25519-sha256"))
+				m.Update(visitor.RoundTrip(20 * time.Millisecond))
 				m.Update(size)
 				press(m, keys...)
 				b.ReportAllocs()

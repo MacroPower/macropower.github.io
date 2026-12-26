@@ -22,6 +22,7 @@ import (
 	gossh "golang.org/x/crypto/ssh"
 
 	"github.com/MacroPower/macropower.github.io/ssh/server"
+	"github.com/MacroPower/macropower.github.io/ssh/visitor"
 )
 
 const (
@@ -58,7 +59,7 @@ func (a app) View() tea.View {
 	return v
 }
 
-func newApp() tea.Model { return app{} }
+func newApp(visitor.Facts) tea.Model { return app{} }
 
 // buffer lets a test read what a session is writing.
 type buffer struct {
@@ -87,7 +88,7 @@ type running struct {
 	stop func() // stops the server and waits for Serve to return
 }
 
-func start(t *testing.T, newModel func() tea.Model, opts ...server.Option) running {
+func start(t *testing.T, newModel func(visitor.Facts) tea.Model, opts ...server.Option) running {
 	t.Helper()
 
 	key, err := server.HostKey(filepath.Join(t.TempDir(), "host"))
@@ -237,7 +238,7 @@ func TestWindowSize(t *testing.T) {
 	t.Parallel()
 
 	sizes := make(chan tea.WindowSizeMsg, 16)
-	srv := start(t, func() tea.Model { return sizeRecorder{sizes} })
+	srv := start(t, func(visitor.Facts) tea.Model { return sizeRecorder{sizes} })
 	client := dial(t, srv.addr)
 	sess, err := client.NewSession()
 	require.NoError(t, err)
@@ -579,12 +580,12 @@ func TestPanic(t *testing.T) {
 	t.Parallel()
 
 	tcs := map[string]struct {
-		newModel func() tea.Model
+		newModel func(visitor.Facts) tea.Model
 		key      string
 		log      string
 	}{
 		"in the app":         {newModel: newApp, key: "p", log: "panic"},
-		"in the constructor": {newModel: func() tea.Model { panic("no app") }, log: "no app"},
+		"in the constructor": {newModel: func(visitor.Facts) tea.Model { panic("no app") }, log: "no app"},
 	}
 	for name, tc := range tcs {
 		t.Run(name, func(t *testing.T) {

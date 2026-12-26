@@ -161,13 +161,16 @@ func (s *Server) run(sess ssh.Session, resize chan<- *tea.Program) error {
 
 	defer idle.Stop()
 
+	// The measurement starts before the app draws, so that the first screen
+	// does not delay the answer.
+	trip := stateOf(sess.Context()).roundTrip(connOf(sess.Context()))
 	pty, _, _ := sess.Pty()
 	size := clamp(pty.Window)
 	begin := time.Now()
 
 	var p *tea.Program
 
-	p = tea.NewProgram(newPacedModel(s.newModel()), append(bm.MakeOptions(sess),
+	p = tea.NewProgram(newPacedModel(s.newModel(factsOf(sess, pty.Term))), append(bm.MakeOptions(sess),
 		tea.WithContext(ctx),
 		tea.WithoutSignalHandler(),
 		tea.WithWindowSize(size.Width, size.Height),
@@ -198,6 +201,11 @@ func (s *Server) run(sess ssh.Session, resize chan<- *tea.Program) error {
 		end(errClosed)
 	}()
 	go askTrueColor(p)
+	go func() {
+		if d, ok := trip.wait(ctx); ok {
+			p.Send(d)
+		}
+	}()
 
 	_, err := p.Run()
 	if ctx.Err() == nil && time.Since(begin) < replyWindow {

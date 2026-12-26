@@ -3,12 +3,13 @@ package ui
 import (
 	"slices"
 	"strings"
-	"unicode"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/MacroPower/macropower.github.io/ssh/visitor"
 )
 
 // maxInput is the longest text that a bar takes.
@@ -103,19 +104,6 @@ func (m *model) openBar(sign byte) {
 	m.bar, m.flash = b, ""
 }
 
-// joiner holds the parts of some emoji together.
-const joiner = '\u200d'
-
-// printable drops the characters that can change the terminal or the order of
-// the text.
-func printable(r rune) rune {
-	if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) && r != joiner {
-		return -1
-	}
-
-	return r
-}
-
 // set changes the text. A filter applies as you type it.
 func (b *bar) set(v string) {
 	if r := []rune(v); len(r) > maxInput {
@@ -182,7 +170,7 @@ func (m *model) barKey(k, typed string) tea.Cmd {
 			return m.open(v)
 		}
 
-		if t := strings.Map(printable, typed); t != "" {
+		if t := strings.Map(visitor.Printable, typed); t != "" {
 			b.set(b.input + t)
 		}
 	}

@@ -10,5 +10,6 @@
 // timeout, a panic in the app, and a shutdown of the server. A session that
 // the server refuses gets one line that says why and a nonzero exit status.
 //
-// Logs hold neither the addresses nor the user names of visitors.
+// Each app gets the [visitor.Facts] of its own session. Logs hold neither the
+// addresses nor the user names of visitors.
 package server

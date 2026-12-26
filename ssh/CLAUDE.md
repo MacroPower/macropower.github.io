@@ -2,7 +2,7 @@
 
 Terminal version of the site, built with Bubble Tea and Wish. `README.md` covers the flags and the limits, and `worker/README.md` covers the Cloudflare deploy.
 
-- `content/` loads the Hugo files, `markdown/` renders posts, `clip/` plays short videos, `ui/` is the app, and `server/` runs one app per SSH session.
+- `content/` loads the Hugo files, `markdown/` renders posts, `clip/` plays short videos, `ui/` is the app, and `server/` runs one app per SSH session. `visitor/` holds the facts about a visitor that `server/` gives to `ui/`. Never write them to the logs.
 - `task test-ssh` runs golangci-lint and the tests. `task lint-ssh -- --fix` applies the automatic fixes. `task ssh` serves the app on 127.0.0.1:2222.
 
 ## Hidden clip

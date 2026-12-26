@@ -59,6 +59,7 @@ func TestRun(t *testing.T) {
 	require.Eventually(t, func() bool { return address.MatchString(logs.String()) }, wait, 5*time.Millisecond)
 
 	client, err := gossh.Dial("tcp", address.FindStringSubmatch(logs.String())[1], &gossh.ClientConfig{
+		User:            "secret-user",
 		HostKeyCallback: gossh.InsecureIgnoreHostKey(),
 	})
 	require.NoError(t, err)
@@ -82,9 +83,14 @@ func TestRun(t *testing.T) {
 		5*time.Millisecond,
 	)
 
+	assert.Contains(t, out.String(), "secret-user")
+	assert.Contains(t, out.String(), "mlkem768x25519-sha256")
+	require.Eventually(t, func() bool { return strings.Contains(out.String(), "RTT:") }, wait, 5*time.Millisecond)
+
 	_, err = io.WriteString(in, "q")
 	require.NoError(t, err)
 	require.NoError(t, sess.Wait())
+	assert.NotContains(t, logs.String(), "secret-user")
 
 	cancel()
 

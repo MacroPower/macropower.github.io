@@ -18,6 +18,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	gossh "golang.org/x/crypto/ssh"
+
+	"github.com/MacroPower/macropower.github.io/ssh/visitor"
 )
 
 type address string
@@ -122,7 +124,7 @@ func TestNoLeaks(t *testing.T) { //nolint:paralleltest // see above
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 
-	go func() { done <- New(key, func() tea.Model { return quitter{} }).Serve(ctx, ln) }()
+	go func() { done <- New(key, func(visitor.Facts) tea.Model { return quitter{} }).Serve(ctx, ln) }()
 
 	visit := func() {
 		client, err := gossh.Dial(
