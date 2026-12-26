@@ -103,7 +103,10 @@ func run(ctx context.Context, args []string, w io.Writer) error {
 		slog.Int("projects", len(pages.Projects)),
 	)
 
-	return server.New(signer, ui.New(pages),
+	app := ui.New(pages)
+
+	return server.New(signer, app.Model,
+		server.WithCommands(app.Run),
 		server.WithIdleTimeout(*idle),
 		server.WithSessionTimeout(*limit),
 		server.WithMaxSessions(*sessions),

@@ -21,6 +21,7 @@ COPY --from=build /tui /tui
 COPY hugo.toml /site/
 COPY content/posts/ /site/content/posts/
 COPY data/ /site/data/
+COPY static/files/ColvinJacobCV.pdf /site/static/files/
 USER 65532:65532
 EXPOSE 2222
 # Every connection comes from the Durable Object, so the Worker limits the

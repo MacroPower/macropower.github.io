@@ -54,7 +54,8 @@ var helpGroups = [...]bindingGroup{
 
 const helpIntro = "This site works like k9s, a terminal UI for Kubernetes clusters. " +
 	"You can also use a mouse. Click a row to select it, and click it again to open it. " +
-	"Most terminals open a link when you hold ctrl or cmd and click it."
+	"Most terminals open a link when you hold ctrl or cmd and click it. " +
+	"To print a page instead, give ssh a command, such as cv or posts. The command help lists all of them."
 
 // A column of help holds the keys and what they do. Two or more blank columns
 // follow each of them.

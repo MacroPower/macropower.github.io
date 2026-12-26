@@ -1,6 +1,6 @@
 # jacobcolvin.com over SSH
 
-This Go program serves the posts, projects, sponsors, and CV of jacobcolvin.com as a terminal app over SSH. It is built with [Bubble Tea](https://github.com/charmbracelet/bubbletea) and [Wish](https://github.com/charmbracelet/wish).
+This Go program serves the posts, projects, sponsors, and CV of jacobcolvin.com as a terminal app over SSH. It also prints them for commands such as `ssh -p 2222 127.0.0.1 cv`. It is built with [Bubble Tea](https://github.com/charmbracelet/bubbletea) and [Wish](https://github.com/charmbracelet/wish).
 
 ## Usage
 
@@ -47,9 +47,34 @@ Keep the host key file. Visitors get a warning from their SSH client when the ke
 
 ## Access
 
-Every session runs the app. The server refuses commands, SFTP, and the forwarding of ports, agents, and X11. It closes a connection that has no session for 30 seconds. Its logs hold neither the addresses nor the user names of visitors, nor what they read.
+Sessions without a command run the app. Commands print a part of the site to the standard output, so you can send it to other programs. A command that works ends with status 0. These are examples:
 
-In a window of at least 76 by 28, the header shows each visitor the facts of their own connection. These are the user name, the SSH client, the terminal, the key exchange, and the round-trip time. The server measures that time once per connection, when the first session starts. The header leaves out a fact that the client does not supply.
+```sh
+ssh -p 2222 127.0.0.1 cv | less
+ssh -p 2222 127.0.0.1 get posts -o yaml
+ssh -p 2222 127.0.0.1 cv.pdf > cv.pdf
+```
+
+| Command                                                   | Output                                                                 |
+| --------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `posts`, `projects`, `links`, `sponsors`, `events`        | A table                                                                |
+| `cv`                                                      | The text of the CV                                                     |
+| `cv.pdf`                                                  | The CV as a PDF file                                                   |
+| `posts NAME`                                              | The text of the post. Without a terminal, a list of its links follows. |
+| `projects NAME`, `cv NAME`, `links NAME`, `sponsors NAME` | A description of the entry                                             |
+| `events NAME`                                             | The same as for the post, the project, or the CV entry of the event    |
+| `get` before any command except `cv.pdf` and `help`       | A table, such as the entries of the CV for `get cv`                    |
+| `help`                                                    | The list of commands                                                   |
+
+The aliases that the command bar has for these commands, such as `blog` for `posts`, also work. Add `-o yaml` to any command except `cv.pdf` and `help` to print YAML instead of a table or a text. `events -o yaml` prints each post, project, and CV entry one time, also when it has more than one event. For a command that the server does not know, it prints the list of commands to the standard error and ends the session with status 1.
+
+The output has color only in a terminal, such as with `ssh -t`. The server never starts a process for a command. The commands print content that the server loaded at its start.
+
+Each command takes one of the `-max-sessions` slots while it runs, and counts as a session for `-rate`. All visitors together can run 60 commands at once and then one per second. That limit also applies with `-rate 0`. The server closes the connection of a client that does not receive the output within one minute. After the server has sent all of the output, the connection remains open for another minute, so that a slow program can read the rest.
+
+The server refuses SFTP, and the forwarding of ports, agents, and X11. It closes a connection that has no session for 30 seconds, or for one minute after a command. Its logs hold neither the addresses nor the user names of visitors, nor their commands, nor what they read.
+
+In a window of at least 76 by 28, the header shows each visitor the facts of their own connection. These are the user name, the SSH client, the terminal, the key exchange, and the round-trip time. The server measures that time once per connection, when the app starts for the first time. The header leaves out a fact that the client does not supply.
 
 ## Deployment
 
@@ -71,6 +96,7 @@ The server reads the files of the Hugo site once, when it starts. Restart it to 
 | Sponsors               | `data/sponsors.yaml`, from `task populate-sponsors` |
 | CV                     | `data/cv.yaml`, from `task populate-cv`             |
 | Events                 | The dates of the posts, the projects, and the CV    |
+| `cv.pdf`               | `static/files/ColvinJacobCV.pdf`                    |
 
 The app shows the posts that a production Hugo build publishes, so it leaves out drafts and posts whose date has not come. After that date, the website needs a build and this server needs a restart to show the post.
 

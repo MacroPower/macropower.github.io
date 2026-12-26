@@ -3,6 +3,7 @@
 !hugo.toml
 !content/posts
 !data
+!static/files/ColvinJacobCV.pdf
 !ssh
 ssh/.ssh
 ssh/worker

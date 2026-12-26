@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -366,6 +368,149 @@ func TestRefusedSession(t *testing.T) {
 			assert.Equal(t, 1, strings.Count(stderr.String(), "\n"))
 			assert.Empty(t, stdout.String())
 		})
+	}
+}
+
+// echo is a [server.CommandFunc] that prints what it gets. The command "fail"
+// fails.
+func echo(line string, width int, colors colorprofile.Profile) ([]byte, bool) {
+	return fmt.Appendf(nil, "%s width=%d colors=%s\n", line, width, colors), line != "fail"
+}
+
+func TestCommand(t *testing.T) {
+	t.Parallel()
+
+	srv := start(t, newApp, server.WithCommands(echo))
+	tcs := map[string]struct {
+		term           string // empty for no terminal
+		width          int
+		line           string
+		stdout, stderr string
+		status         int
+	}{
+		"command":        {line: "secret -o yaml", stdout: "secret -o yaml width=0 colors=NoTTY\n"},
+		"failed command": {line: "fail", stderr: "fail width=0 colors=NoTTY\n", status: 1},
+		"terminal": {
+			term: "xterm-256color", width: 100, line: "secret", stdout: "secret width=100 colors=ANSI256\r\n",
+		},
+		"huge terminal": {
+			term:   "xterm",
+			width:  100_000,
+			line:   "secret",
+			stdout: "secret width=300 colors=ANSI\r\n",
+		},
+		"terminal without a size": {term: "xterm", line: "secret", stdout: "secret width=80 colors=ANSI\r\n"},
+		"terminal that has no color": {
+			term:   "dumb",
+			width:  90,
+			line:   "secret",
+			stdout: "secret width=90 colors=NoTTY\r\n",
+		},
+	}
+
+	for name, tc := range tcs {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			sess, err := dial(t, srv.addr).NewSession()
+			require.NoError(t, err)
+
+			var stdout, stderr buffer
+
+			sess.Stdout, sess.Stderr = &stdout, &stderr
+			if tc.term != "" {
+				require.NoError(t, sess.RequestPty(tc.term, 24, tc.width, nil))
+			}
+
+			err = sess.Run(tc.line)
+			if exit, ok := errors.AsType[*gossh.ExitError](err); ok {
+				assert.Equal(t, tc.status, exit.ExitStatus())
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, 0, tc.status)
+			}
+
+			assert.Equal(t, tc.stdout, stdout.String())
+			assert.Equal(t, tc.stderr, stderr.String())
+			assert.NotContains(t, srv.logs.String(), "secret")
+		})
+	}
+}
+
+// refusal runs a command and returns why the server refused it, or "".
+func refusal(t *testing.T, client *gossh.Client) string {
+	t.Helper()
+
+	sess, err := client.NewSession()
+	require.NoError(t, err)
+
+	defer sess.Close()
+
+	var stderr buffer
+
+	sess.Stderr = &stderr
+
+	err = sess.Run("cv")
+	if err != nil {
+		_, ok := errors.AsType[*gossh.ExitError](err)
+		require.True(t, ok, "%v", err)
+	}
+
+	return stderr.String()
+}
+
+// The limit applies to one connection and without limits per address.
+func TestCommandLimit(t *testing.T) {
+	t.Parallel()
+
+	srv := start(t, newApp, server.WithCommands(echo), server.WithRateLimit(0))
+	client := dial(t, srv.addr)
+
+	n := 0
+	for ; n < 1000; n++ {
+		why := refusal(t, client)
+		if why != "" {
+			assert.Contains(t, why, "too many commands")
+
+			break
+		}
+	}
+
+	assert.GreaterOrEqual(t, n, 60)
+	assert.Less(t, n, 1000)
+
+	// The app still opens.
+	s := open(t, client)
+	s.shows(t, "key=.")
+}
+
+func TestCommandTakesASlot(t *testing.T) {
+	t.Parallel()
+
+	srv := start(t, newApp, server.WithCommands(echo), server.WithMaxSessions(1))
+	client := dial(t, srv.addr)
+
+	s := open(t, dial(t, srv.addr))
+	s.shows(t, "key=.")
+	assert.Contains(t, refusal(t, client), "too many visitors")
+
+	s.press(t, "q")
+	assert.Equal(t, 0, s.exit(t))
+
+	// Each command gives its slot back.
+	for range 3 {
+		require.Eventually(t, func() bool { return refusal(t, client) == "" }, wait, 5*time.Millisecond)
+	}
+}
+
+func TestCommandPanic(t *testing.T) {
+	t.Parallel()
+
+	srv := start(t, newApp, server.WithMaxSessions(1), server.WithCommands(
+		func(string, int, colorprofile.Profile) ([]byte, bool) { panic("no output") },
+	))
+	for range 2 {
+		assert.Contains(t, refusal(t, dial(t, srv.addr)), "had a problem")
 	}
 }
 

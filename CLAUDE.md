@@ -13,12 +13,12 @@ Hugo site for jacobcolvin.com, deployed to GitHub Pages from `main`. The only th
 - `task populate-projects` regenerates `data/projects.yaml` from GitHub.
 - `task populate-cv` regenerates `data/cv.yaml` from `static/files/ColvinJacobCV.pdf`. Run it after each change to the PDF.
 - `task ssh` serves the site as a terminal app on 127.0.0.1:2222. `task test-ssh` runs the same checks on `ssh/` as `.github/workflows/ssh.yml`.
-- `npm run typecheck` in `ssh/worker/` checks the Cloudflare Worker that serves the SSH site. A push to `main` that changes `ssh/`, `content/`, `data/`, or `hugo.toml` deploys it through `.github/workflows/ssh.yml`. `ssh/worker/README.md` covers the setup. The Worker has its own `package-lock.json` and is not part of the npm workspace.
+- `npm run typecheck` in `ssh/worker/` checks the Cloudflare Worker that serves the SSH site. A push to `main` that changes `ssh/`, `content/`, `data/`, `hugo.toml`, or the PDF of the CV deploys it through `.github/workflows/ssh.yml`. `ssh/worker/README.md` covers the setup. The Worker has its own `package-lock.json` and is not part of the npm workspace.
 
 ## Rules
 
 - Load the `prose` skill before writing any prose, including docs, comments, and commit messages.
-- `ssh/` is a Go module that reads `hugo.toml`, `content/posts/`, and `data/`. Hugo reads none of `ssh/` and does not use `data/cv.yaml`. A published post with a shortcode that `ssh/content/clean.go` does not convert fails the tests of `ssh/`, so add its conversion there.
+- `ssh/` is a Go module that reads `hugo.toml`, `content/posts/`, `data/`, and `static/files/ColvinJacobCV.pdf`. Hugo reads none of `ssh/` and does not use `data/cv.yaml`. A published post with a shortcode that `ssh/content/clean.go` does not convert fails the tests of `ssh/`, so add its conversion there.
 - `ssh/Dockerfile` copies only what `.dockerignore` allows, so a new file that the server reads needs an entry in both.
 - `devbox.json`, `ssh/Dockerfile`, and `.github/workflows/ssh.yml` all pin the Go version. The `go` line in `ssh/go.mod` must not be newer than that version.
 - `devbox.json` and `.github/workflows/ssh.yml` both pin the golangci-lint version.

@@ -12,6 +12,7 @@ on:
       - ssh/**
       - content/**
       - data/**
+      - static/files/ColvinJacobCV.pdf
       - hugo.toml
       - .dockerignore
       - .github/workflows/ssh.yml
@@ -20,6 +21,7 @@ on:
       - ssh/**
       - content/**
       - data/**
+      - static/files/ColvinJacobCV.pdf
       - hugo.toml
       - .dockerignore
       - .github/workflows/ssh.yml

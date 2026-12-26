@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"charm.land/ssh"
+	"golang.org/x/time/rate"
 
 	tea "charm.land/bubbletea/v2"
 	gossh "golang.org/x/crypto/ssh"
@@ -49,6 +50,8 @@ const (
 // Create instances with [New].
 type Server struct {
 	newModel func(visitor.Facts) tea.Model
+	command  CommandFunc   // nil refuses every command
+	commands *rate.Limiter // shared by all visitors
 	log      *slog.Logger
 	ssh      *ssh.Server
 
@@ -58,6 +61,7 @@ type Server struct {
 	rate  rateLimit
 	conns connLimit
 
+	commandTimeout time.Duration
 	idleTimeout    time.Duration
 	sessionTimeout time.Duration
 	maxSessions    int
@@ -74,6 +78,7 @@ type Server struct {
 //   - [WithSessionTimeout]
 //   - [WithMaxSessions]
 //   - [WithRateLimit]
+//   - [WithCommands]
 //   - [WithLogger]
 type Option func(*Server)
 
@@ -95,6 +100,10 @@ func WithMaxSessions(n int) Option { return func(s *Server) { s.maxSessions = n 
 // IPv6 addresses with the same first 64 bits count as one address.
 func WithRateLimit(perMinute int) Option { return func(s *Server) { s.rate.perMinute = perMinute } }
 
+// WithCommands returns an [Option] that sets what answers the commands of
+// visitors. Without it, the server refuses commands.
+func WithCommands(f CommandFunc) Option { return func(s *Server) { s.command = f } }
+
 // WithLogger returns an [Option] that sets the logger. The default is
 // [slog.Default].
 func WithLogger(l *slog.Logger) Option { return func(s *Server) { s.log = l } }
@@ -111,6 +120,8 @@ func New(key gossh.Signer, newModel func(visitor.Facts) tea.Model, opts ...Optio
 		sessionTimeout: 4 * time.Hour,
 		maxSessions:    100,
 		rate:           rateLimit{perMinute: 30},
+		commands:       rate.NewLimiter(rate.Every(commandEvery), commandBurst),
+		commandTimeout: commandTimeout,
 	}
 	for _, opt := range opts {
 		opt(s)

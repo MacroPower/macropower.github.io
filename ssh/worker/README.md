@@ -67,14 +67,15 @@ The new key applies when the next container starts.
 
 ## Limits
 
-| Limit                          | Value         | Set in                                            |
-| ------------------------------ | ------------- | ------------------------------------------------- |
-| New connections of one client  | 20 per minute | `ratelimits` in [wrangler.jsonc](wrangler.jsonc)  |
-| Open connections of one client | 5             | [src/container.ts](src/container.ts)              |
-| Open connections in total      | 40            | [src/container.ts](src/container.ts)              |
-| Open sessions in total         | 20            | `-max-sessions` in [the Dockerfile](../Dockerfile) |
-| Length of a connection         | 4 hours       | `-session-timeout` in [the server](../README.md)   |
-| Idle time before a stop        | 10 minutes    | [src/container.ts](src/container.ts)              |
+| Limit                          | Value                          | Set in                                             |
+| ------------------------------ | ------------------------------ | -------------------------------------------------- |
+| New connections of one client  | 20 per minute                  | `ratelimits` in [wrangler.jsonc](wrangler.jsonc)   |
+| Open connections of one client | 5                              | [src/container.ts](src/container.ts)               |
+| Open connections in total      | 40                             | [src/container.ts](src/container.ts)               |
+| Open sessions in total         | 20                             | `-max-sessions` in [the Dockerfile](../Dockerfile) |
+| Commands of all visitors       | 1 per second, after 60 at once | [command.go](../server/command.go)                 |
+| Length of a connection         | 4 hours                        | `-session-timeout` in [the server](../README.md)   |
+| Idle time before a stop        | 10 minutes                     | [src/container.ts](src/container.ts)               |
 
 Each Cloudflare location counts the new connections on its own. All IPv6 addresses with the same first 64 bits count as one client. The Worker logs the address of every connection, because the app sees only the address of the Durable Object.
 

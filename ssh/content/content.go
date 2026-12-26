@@ -23,6 +23,9 @@ const (
 // CurrentRole is the [Role] End of the role that Jacob holds now.
 const CurrentRole = "Current"
 
+// cvFile is the CV that the website offers for download.
+const cvFile = "static/files/ColvinJacobCV.pdf"
+
 // ErrNoSite is the error of [Load] for a file system without a hugo.toml.
 var ErrNoSite = errors.New("no Hugo site")
 
@@ -38,6 +41,7 @@ type Site struct {
 	Projects []Project // most stars first
 	Sponsors []Sponsor
 	CV       CV
+	CVPDF    []byte // the CV as a PDF file
 }
 
 // Social is a profile on another site.
@@ -199,7 +203,8 @@ type config struct {
 	} `toml:"params"`
 }
 
-// Load reads the site from root, which holds hugo.toml, content, and data.
+// Load reads the site from root, which holds hugo.toml, content, data, and the
+// PDF of the CV in static.
 // Errors name the file that caused them.
 func Load(root fs.FS) (*Site, error) { return load(root, time.Now()) }
 
@@ -274,6 +279,11 @@ func load(root fs.FS, now time.Time) (*Site, error) {
 	err = s.CV.Validate()
 	if err != nil {
 		return nil, fmt.Errorf("data/cv.yaml: %w", err)
+	}
+
+	s.CVPDF, err = fs.ReadFile(root, cvFile)
+	if err != nil {
+		return nil, fmt.Errorf("read file: %w", err)
 	}
 
 	s.Posts, err = loadPosts(root, base, now)

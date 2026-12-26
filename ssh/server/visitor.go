@@ -69,7 +69,7 @@ func (r *roundTrip) wait(ctx context.Context) (visitor.RoundTrip, bool) {
 }
 
 // roundTrip returns the measurement of the connection, which the first session
-// starts.
+// with an app starts.
 func (c *connState) roundTrip(conn gossh.Conn) *roundTrip {
 	c.mu.Lock()
 	defer c.mu.Unlock()

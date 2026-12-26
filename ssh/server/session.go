@@ -34,6 +34,7 @@ const (
 const (
 	msgRate     = "You started too many sessions. Try again in a minute."
 	msgCommand  = "This server does not run commands. Connect without one to read the site."
+	msgCommands = "The site gets too many commands right now. Try again in a minute."
 	msgTerminal = "This site needs a terminal. Connect again with ssh -t."
 	msgFull     = "The site has too many visitors right now. Try again in a few minutes."
 	msgStopping = "The server is restarting. Connect again in a minute."
@@ -81,8 +82,7 @@ func (s *Server) handle(sess ssh.Session) {
 	}
 
 	if sess.RawCommand() != "" {
-		s.log.Info("session refused", slog.String("reason", "command"))
-		refuse(sess, msgCommand)
+		s.runCommand(sess)
 
 		return
 	}
@@ -94,21 +94,11 @@ func (s *Server) handle(sess ssh.Session) {
 		return
 	}
 
-	active, err := s.acquire()
-	if err != nil {
-		s.log.Info("session refused",
-			slog.Any("reason", err),
-			slog.Int("active", active),
-		)
-
-		if errors.Is(err, errFull) {
-			refuse(sess, msgFull)
-		} else {
-			refuse(sess, msgStopping)
-		}
-
+	active, ok := s.admit(sess)
+	if !ok {
 		return
 	}
+
 	defer s.release()
 
 	log := s.log.With(slog.Int64("session", s.lastID.Add(1)))
@@ -150,6 +140,29 @@ func (s *Server) handle(sess ssh.Session) {
 	}
 
 	_ = sess.Exit(0)
+}
+
+// admit takes a slot for sess, and returns how many slots are in use. It refuses
+// the session and reports false when there is none. The caller must release the
+// slot.
+func (s *Server) admit(sess ssh.Session) (int, bool) {
+	active, err := s.acquire()
+	if err == nil {
+		return active, true
+	}
+
+	s.log.Info("session refused",
+		slog.Any("reason", err),
+		slog.Int("active", active),
+	)
+
+	if errors.Is(err, errFull) {
+		refuse(sess, msgFull)
+	} else {
+		refuse(sess, msgStopping)
+	}
+
+	return active, false
 }
 
 // run runs the app until the visitor quits, or until something else ends the

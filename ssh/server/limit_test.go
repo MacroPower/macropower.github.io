@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/charmbracelet/colorprofile"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -96,6 +98,94 @@ func TestConnStateClosesUnusedConnections(t *testing.T) {
 		time.Sleep(unusedTimeout)
 		assert.True(t, closed.Load())
 	})
+}
+
+// lateConn is an end of a [net.Pipe] whose writes do not wait for the reader.
+// Both sides of a handshake write before they read.
+type lateConn struct {
+	net.Conn
+	out chan []byte
+}
+
+func newLateConn(t *testing.T, c net.Conn) lateConn {
+	t.Helper()
+
+	l := lateConn{Conn: c, out: make(chan []byte, 64)}
+
+	go func() {
+		for {
+			select {
+			case p := <-l.out:
+				_, _ = c.Write(p) //nolint:errcheck // The other end can close first.
+			case <-t.Context().Done():
+				return
+			}
+		}
+	}()
+
+	return l
+}
+
+func (l lateConn) Write(p []byte) (int, error) {
+	l.out <- bytes.Clone(p)
+
+	return len(p), nil
+}
+
+// A command can end before the client has passed its output on.
+func TestConnectionAfterACommand(t *testing.T) {
+	t.Parallel()
+
+	key, err := HostKey(filepath.Join(t.TempDir(), "host"))
+	require.NoError(t, err)
+
+	tcs := map[string]struct {
+		command string
+		want    time.Duration
+	}{
+		"command": {command: "cv", want: commandTimeout},
+		"refusal": {want: unusedTimeout}, // no terminal
+	}
+
+	for name, tc := range tcs {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				s := New(key, nil, WithCommands(func(string, int, colorprofile.Profile) ([]byte, bool) {
+					return []byte("output"), true
+				}))
+				near, far := net.Pipe()
+
+				go s.ssh.HandleConn(far)
+
+				conn, chans, reqs, err := gossh.NewClientConn(
+					newLateConn(t, near),
+					"",
+					&gossh.ClientConfig{HostKeyCallback: gossh.InsecureIgnoreHostKey()},
+				)
+				require.NoError(t, err)
+
+				client := gossh.NewClient(conn, chans, reqs)
+
+				sess, err := client.NewSession()
+				require.NoError(t, err)
+
+				if tc.command == "" {
+					require.NoError(t, sess.Shell())
+					require.Error(t, sess.Wait())
+				} else {
+					require.NoError(t, sess.Run(tc.command))
+				}
+
+				ended := time.Now()
+
+				_ = client.Wait() //nolint:errcheck // The server closes the connection, which is an error.
+
+				assert.Equal(t, tc.want, time.Since(ended))
+			})
+		})
+	}
 }
 
 // quitter is an app that quits on q.

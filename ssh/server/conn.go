@@ -119,10 +119,12 @@ func (c countedConn) Close() error {
 
 // connState is what the server knows about a connection.
 type connState struct {
-	opened time.Time
-	unused *time.Timer // closes the connection, and runs while sessions is 0
-	trip   *roundTrip  // nil before the first session, guarded by mu
-	client string      // see [clientOf]
+	conn    net.Conn
+	opened  time.Time
+	drained time.Time   // see [connState.drain], guarded by mu
+	unused  *time.Timer // closes the connection, and runs while sessions is 0
+	trip    *roundTrip  // nil before the app starts, guarded by mu
+	client  string      // see [clientOf]
 
 	mu       sync.Mutex
 	sessions int // sessions that run, guarded by mu
@@ -147,8 +149,18 @@ func (c *connState) end() {
 	c.sessions--
 
 	if c.sessions == 0 {
-		c.unused.Reset(unusedTimeout)
+		c.unused.Reset(max(unusedTimeout, time.Until(c.drained)))
 	}
+}
+
+// drain keeps the connection open for at least d from now. A client can still
+// hold output of a command that ended, and it loses that output when the
+// connection closes.
+func (c *connState) drain(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.drained = time.Now().Add(d)
 }
 
 type connStateKey struct{}
@@ -190,7 +202,7 @@ func (s *Server) connect(ctx ssh.Context, conn net.Conn) net.Conn {
 
 		_ = conn.Close()
 	})
-	ctx.SetValue(connStateKey{}, &connState{client: client, opened: time.Now(), unused: unused})
+	ctx.SetValue(connStateKey{}, &connState{conn: conn, client: client, opened: time.Now(), unused: unused})
 
 	return countedConn{Conn: conn, closed: sync.OnceFunc(func() {
 		unused.Stop()

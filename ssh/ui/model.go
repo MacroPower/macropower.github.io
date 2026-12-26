@@ -84,20 +84,30 @@ type area struct {
 
 type flashDone int
 
-// New returns a function that creates the [tea.Model] of the session of one
-// visitor. The sessions share the site, which they do not change, and the posts
-// that they render. The model shows a [visitor.RoundTrip] when it gets one.
-// Its PostsRead method returns how many posts the visitor read.
-func New(site *content.Site) func(visitor.Facts) tea.Model {
-	books, encores := newLibrary(), newEncores()
+// App shows one site to every session. The sessions share the site, which they
+// do not change, and the posts that they render. It is safe for concurrent use.
+//
+// Create instances with [New].
+type App struct {
+	site    *content.Site
+	books   *library
+	encores *rate.Limiter
+}
 
-	return func(v visitor.Facts) tea.Model {
-		m := newModel(site, books, time.Now())
-		m.encores = encores
-		m.meet(v)
+// New creates a new [App] that shows site.
+func New(site *content.Site) *App {
+	return &App{site: site, books: newLibrary(), encores: newEncores()}
+}
 
-		return m
-	}
+// Model returns the [tea.Model] of a new session of the visitor that v
+// describes. The model shows a [visitor.RoundTrip] when it gets one. Its
+// PostsRead method returns how many posts the visitor read.
+func (a *App) Model(v visitor.Facts) tea.Model {
+	m := newModel(a.site, a.books, time.Now())
+	m.encores = a.encores
+	m.meet(v)
+
+	return m
 }
 
 func newModel(site *content.Site, books *library, now time.Time) *model {
@@ -490,7 +500,7 @@ func (m *model) toggle(open func() screen) tea.Cmd {
 func (m *model) copy() tea.Cmd {
 	r, ok := m.top().(*reader)
 	if ok && r.kind == yamlKind {
-		styled := r.res.yaml(1000)
+		styled := r.res.yaml(unfolded)
 		lines := make([]string, len(styled))
 
 		for i, l := range styled {

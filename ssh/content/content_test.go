@@ -47,6 +47,7 @@ func site(extra map[string]string) fstest.MapFS {
 		"data/cv.yaml":             cvYAML,
 		"data/projects.yaml":       "- {name: a, stars: 1, updated: \"2026-01-02\"}\n- {name: b, stars: 9, updated: \"2026-01-03\"}\n",
 		"data/sponsors.yaml":       "- {name: Ann, url: https://github.com/ann}\n",
+		cvFile:                     "%PDF",
 		"content/posts/_index.md":  "+++\ntitle = \"Posts\"\n+++\n",
 		"content/posts/first.md":   post(`title = "First"`, `date = "2023-01-05"`),
 		"content/posts/_notes.txt": "not a post",
@@ -84,6 +85,8 @@ func TestLoad(t *testing.T) {
 	assert.Equal(t, time.Date(2025, 3, 1, 0, 0, 0, 0, time.UTC), s.CV.Roles[0].StartAt())
 	assert.True(t, s.CV.Roles[0].EndAt().IsZero())
 	assert.Equal(t, time.Date(2025, 2, 1, 0, 0, 0, 0, time.UTC), s.CV.Roles[1].EndAt())
+
+	assert.Equal(t, "%PDF", string(s.CVPDF))
 
 	require.Len(t, s.Posts, 1)
 
@@ -334,7 +337,7 @@ func TestLoadErrors(t *testing.T) {
 func TestLoadMissingFiles(t *testing.T) {
 	t.Parallel()
 
-	for _, name := range []string{"data/projects.yaml", "data/sponsors.yaml", "data/cv.yaml"} {
+	for _, name := range []string{"data/projects.yaml", "data/sponsors.yaml", "data/cv.yaml", cvFile} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
