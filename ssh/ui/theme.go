@@ -38,6 +38,11 @@ func reducer(p colorprofile.Profile) func(string) string {
 		pairs = append(pairs, fmt.Sprintf("8;2;%d;%d;%d", r>>8, g>>8, b>>8), fmt.Sprintf("8;5;%d", n))
 	}
 
+	// A replacer without pairs still reads the whole screen.
+	if len(pairs) == 0 {
+		return func(s string) string { return s }
+	}
+
 	return strings.NewReplacer(pairs...).Replace
 }
 
