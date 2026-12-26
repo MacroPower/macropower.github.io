@@ -4,11 +4,62 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
 )
 
-func width(s string) int { return ansi.StringWidth(s) }
+// width counts the columns of s as [ansi.StringWidth] does. It reads ASCII and
+// the escape codes of colors itself, because most of a screen is made of them.
+func width(s string) int {
+	n := 0
+
+	for i := 0; i < len(s); {
+		c := s[i]
+		ascii := c >= ' ' && c <= '~'
+
+		switch {
+		case ascii && (i+1 == len(s) || s[i+1] < utf8.RuneSelf):
+			n++
+			i++
+
+		// A longer character starts here or, after ASCII, at the next byte. It
+		// can be a mark that joins the ASCII character.
+		case ascii, c >= 0xc2 && c <= 0xf4:
+			cluster, w := ansi.FirstGraphemeCluster(s[i:], ansi.GraphemeWidth)
+			n, i = n+w, i+len(cluster)
+
+		default:
+			end := colorEnd(s, i)
+			if end < 0 {
+				return n + ansi.StringWidth(s[i:])
+			}
+
+			i = end
+		}
+	}
+
+	return n
+}
+
+// colorEnd returns the end of the escape code for a color or a font style that
+// starts at s[i], or -1 when something else does.
+func colorEnd(s string, i int) int {
+	if !strings.HasPrefix(s[i:], "\x1b[") {
+		return -1
+	}
+
+	for i += 2; i < len(s); i++ {
+		switch c := s[i]; {
+		case c == 'm':
+			return i + 1
+		case c != ';' && (c < '0' || c > '9'):
+			return -1
+		}
+	}
+
+	return -1
+}
 
 // plainText is the text of a styled line without trailing spaces.
 func plainText(s string) string { return strings.TrimRight(ansi.Strip(s), " ") }
@@ -19,6 +70,10 @@ const ellipsis = "\u2026"
 func cut(s string, w int) string {
 	if w <= 0 {
 		return ""
+	}
+
+	if width(s) <= w {
+		return s
 	}
 
 	return ansi.Truncate(s, w, ellipsis)
@@ -45,9 +100,13 @@ func blanks(n int) string { return strings.Repeat(" ", max(0, n)) }
 
 // pad cuts or fills s to exactly w columns.
 func pad(s string, w int) string {
-	s = cut(s, w)
+	n := width(s)
+	if n > w {
+		s = cut(s, w)
+		n = width(s)
+	}
 
-	return s + blanks(w-width(s))
+	return s + blanks(w-n)
 }
 
 // wrap breaks s at spaces only, so that a hyphenated name remains whole.
