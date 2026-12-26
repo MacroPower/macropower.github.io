@@ -114,32 +114,15 @@ func postResource(p *content.Post, now time.Time) *resource {
 }
 
 func projectResources(s *content.Site, now time.Time) []*resource {
-	bodies := make([]string, len(s.Posts))
-	for i := range s.Posts {
-		bodies[i] = strings.ToLower(s.Posts[i].Body)
-	}
-
 	out := make([]*resource, len(s.Projects))
 	for i := range s.Projects {
-		p := &s.Projects[i]
-		url := strings.ToLower(p.URL)
-
-		var posts []string
-
-		for j, b := range bodies {
-			if mentions(b, url) {
-				posts = append(posts, s.Posts[j].Slug)
-			}
-		}
-
-		out[i] = projectResource(p, posts, s, now)
+		out[i] = projectResource(&s.Projects[i], s, now)
 	}
 
 	return out
 }
 
-// projectResource also takes the names of the posts that mention p.
-func projectResource(p *content.Project, posts []string, s *content.Site, now time.Time) *resource {
+func projectResource(p *content.Project, s *content.Site, now time.Time) *resource {
 	r := &resource{
 		kind: "Project", name: p.Name, title: p.Name, sub: p.Topics, about: p.Description, url: p.URL, project: p,
 		fields: []field{
@@ -149,7 +132,7 @@ func projectResource(p *content.Project, posts []string, s *content.Site, now ti
 			{label: "Forks", path: "status.forks", num: p.Forks, kind: numberField},
 			{label: "Updated", str: p.Updated + " (" + age(p.UpdatedAt(), now) + " ago)"},
 			{path: "status.updated", str: p.Updated},
-			{label: "Mentioned in", path: "status.mentionedIn", list: posts, kind: listField},
+			{label: "Mentioned in", path: "status.mentionedIn", list: p.MentionedIn, kind: listField},
 			{label: "URL", path: "spec.url", str: p.URL, kind: urlField},
 			{label: "Description", path: "spec.description", str: p.Description, kind: proseField},
 		},
@@ -165,23 +148,6 @@ func projectResource(p *content.Project, posts []string, s *content.Site, now ti
 	}
 
 	return r
-}
-
-// mentions reports whether body holds url. A longer URL that starts with url
-// does not count. Both must be in lower case.
-func mentions(body, url string) bool {
-	for {
-		_, rest, ok := strings.Cut(body, url)
-		if !ok {
-			return false
-		}
-
-		if rest == "" || !strings.ContainsAny(rest[:1], "abcdefghijklmnopqrstuvwxyz0123456789-_.") {
-			return true
-		}
-
-		body = rest
-	}
 }
 
 // splitRole separates "Lead Software Engineer (Platform Engineering)" into the

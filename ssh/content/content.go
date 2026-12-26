@@ -80,6 +80,7 @@ type Project struct {
 	Updated     string   `yaml:"updated"` // 2006-01-02
 	URL         string   `yaml:"url"`
 	Topics      []string `yaml:"topics"`
+	MentionedIn []string `yaml:"-"` // the slugs of the posts that link to URL
 	Stars       int      `yaml:"stars"`
 	Forks       int      `yaml:"forks"`
 }
@@ -280,7 +281,44 @@ func load(root fs.FS, now time.Time) (*Site, error) {
 		return nil, err
 	}
 
+	findMentions(s)
+
 	return s, nil
+}
+
+// findMentions sets the MentionedIn field of every project.
+func findMentions(s *Site) {
+	for i := range s.Posts {
+		body := strings.ToLower(s.Posts[i].Body)
+
+		for j := range s.Projects {
+			p := &s.Projects[j]
+			if mentions(body, strings.ToLower(p.URL)) {
+				p.MentionedIn = append(p.MentionedIn, s.Posts[i].Slug)
+			}
+		}
+	}
+}
+
+// mentions reports whether body links to the page at address. A longer URL that
+// starts with address does not count. Both must be in lower case.
+func mentions(body, address string) bool {
+	if address == "" {
+		return false
+	}
+
+	for {
+		_, rest, ok := strings.Cut(body, address)
+		if !ok {
+			return false
+		}
+
+		if rest == "" || !strings.ContainsAny(rest[:1], "abcdefghijklmnopqrstuvwxyz0123456789-_.") {
+			return true
+		}
+
+		body = rest
+	}
 }
 
 func readYAML(root fs.FS, name string, into any) error {

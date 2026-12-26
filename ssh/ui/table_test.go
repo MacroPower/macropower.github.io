@@ -242,24 +242,3 @@ func TestHintsWork(t *testing.T) {
 		})
 	}
 }
-
-func TestMentions(t *testing.T) {
-	t.Parallel()
-
-	tcs := map[string]struct {
-		body string
-		want bool
-	}{
-		"in a link":           {"see [it](https://a.io/kat) now", true},
-		"at the end":          {"https://a.io/kat", true},
-		"only a longer URL":   {"https://a.io/kat-extra", false},
-		"after a longer URL":  {"https://a.io/kat-extra https://a.io/kat/", true},
-		"without the address": {"kat", false},
-	}
-	for name, tc := range tcs {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			assert.Equal(t, tc.want, mentions(tc.body, "https://a.io/kat"))
-		})
-	}
-}

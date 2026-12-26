@@ -353,6 +353,40 @@ func TestLoadMissingFiles(t *testing.T) {
 }
 
 // The expected URLs come from a build with Hugo 0.172.3.
+func TestMentions(t *testing.T) {
+	t.Parallel()
+
+	tcs := map[string]struct {
+		body string
+		want bool
+	}{
+		"in a link":           {"see [it](https://a.io/kat) now", true},
+		"at the end":          {"https://a.io/kat", true},
+		"only a longer URL":   {"https://a.io/kat-extra", false},
+		"after a longer URL":  {"https://a.io/kat-extra https://a.io/kat/", true},
+		"without the address": {"kat", false},
+	}
+	for name, tc := range tcs {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			s, err := Load(site(map[string]string{
+				"data/projects.yaml":     "- {name: kat, url: https://a.io/Kat, updated: \"2026-01-02\"}\n",
+				"content/posts/first.md": post(`title = "First"`, `slug = "one"`, `date = "2023-01-05"`) + tc.body,
+			}))
+			require.NoError(t, err)
+
+			var want []string
+
+			if tc.want {
+				want = []string{"one"}
+			}
+
+			assert.Equal(t, want, s.Projects[0].MentionedIn)
+		})
+	}
+}
+
 func TestPostURL(t *testing.T) {
 	t.Parallel()
 
