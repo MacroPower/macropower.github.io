@@ -59,15 +59,135 @@ test("the page checks its example and leaves the address alone", async ({ page }
   expect(page.url()).toBe(address());
 });
 
-test("the page scrolls inside the window", async ({ page }) => {
+test("the panes scroll inside a short window", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 480 });
   await page.goto(address());
-  const last = page.getByRole("region", { name: "Stitch check" }).getByRole("row").last();
+  const check = page.getByRole("region", { name: "Stitch check" });
+  const last = check.getByRole("row").last();
   await expect(last).not.toBeInViewport();
   await page.locator(".cro-model .cro-bar").hover();
   await page.mouse.wheel(0, 20_000);
-  await expect(last).toBeInViewport();
+  await expect.poll(() => scrollTop(page)).toBeGreaterThan(50);
+  await check.getByText("Every round fits.").hover();
+  await page.mouse.wheel(0, 20_000);
+  await expect(last).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("navigation", { name: "Path" })).toBeInViewport();
+});
+
+test("the whole model remains in view while a short window scrolls", async ({ page }) => {
+  // A phone in landscape is wide enough for the panes side by side.
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto(address());
+  const scroll = page.locator(".cro-scroll");
+  const stage = page.locator(".cro-stage");
+  const canvas = page.getByRole("application");
+  await expect(canvas).toBeInViewport({ ratio: 1 });
+  const height = await stage.evaluate((el) => el.clientHeight);
+  expect(height).toBeGreaterThan(200);
+  expect(height).toBeLessThanOrEqual(await scroll.evaluate((el) => el.clientHeight));
+  await scroll.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect.poll(() => scrollTop(page)).toBeGreaterThan(50);
+  await expect(canvas).toBeInViewport({ ratio: 1 });
+});
+
+/** Waits until the model, the pattern, and the stitch check fill the
+ *  window, and the canvas and its drawing buffer fill the pane.
+ *  @param {import("@playwright/test").Page} page */
+async function expectPanesFillWindow(page) {
+  await expect.poll(() => page.evaluate(() => {
+    /** @param {string} selector */
+    const box = (selector) => {
+      const el = /** @type {HTMLElement} */ (document.querySelector(selector));
+      const { top, bottom, width, height } = el.getBoundingClientRect();
+      return { el, top, bottom, width, height };
+    };
+    /** @param {number} a @param {number} b */
+    const near = (a, b) => Math.abs(a - b) <= 1;
+    const scroll = box(".cro-scroll");
+    const stage = box(".cro-stage");
+    const canvas = box("[data-crochet-canvas]");
+    const buffer = /** @type {HTMLCanvasElement} */ (canvas.el);
+    const editor = box(".cro-editor");
+    const result = box(".cro-result");
+    /** @type {Record<string, boolean>} */
+    const checks = {
+      "the page scrolls": scroll.el.scrollHeight > scroll.el.clientHeight,
+      "the model does not end at the bottom of the window": !near(stage.bottom, scroll.bottom),
+      "the stitch check does not end at the bottom of the window": !near(result.bottom, scroll.bottom),
+      "the pattern does not end at the stitch check": !near(editor.bottom, result.top),
+      "the canvas does not fill its pane":
+        !near(canvas.top, stage.top) || !near(canvas.height, stage.height) || !near(canvas.width, stage.width),
+      "the drawing buffer has another size than the canvas":
+        !near(buffer.width, canvas.width) || !near(buffer.height, canvas.height),
+    };
+    return Object.keys(checks).filter((name) => checks[name]);
+  })).toEqual([]);
+}
+
+test("the panes fill the window in every size, and the whole toy fits its pane", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto(address());
+  // The cone stands on the ball, so the toy is taller than it is wide.
+  await page.getByLabel("Pattern").fill(
+    "piece Ball @#e01010\n1: 6 sc in mc\n2: inc x6\n3-8: sc around\npiece Cone @#1010e0\n1: 6 sc in mc\n2: inc x6\n3-8: sc around\nsew Cone to Ball 1 up",
+  );
+  const stage = page.locator(".cro-stage");
+  const height = () => stage.evaluate((el) => el.clientHeight);
+  const fits = async () => {
+    await expectPanesFillWindow(page);
+    await expect.poll(async () => {
+      const { red, blue, edge } = await modelPixels(page);
+      return red > 1000 && blue > 1000 && edge === 0;
+    }).toBe(true);
+  };
+  await fits();
+  const restored = await height();
+
+  const maximize = page.locator("[data-page-window] .up-tl-max");
+  await maximize.click();
+  await expect.poll(height).toBeGreaterThan(900);
+  await fits();
+  for (const viewport of [{ width: 1100, height: 700 }, { width: 1920, height: 1200 }, { width: 1920, height: 1080 }]) {
+    await page.setViewportSize(viewport);
+    await fits();
+  }
+  await maximize.click();
+  await expect.poll(height).toBe(restored);
+  await fits();
+});
+
+test("a long pattern and a long list of problems scroll inside their panes", async ({ page }) => {
+  await page.goto(address());
+  const window = page.locator(".cro-page");
+  const before = await window.boundingBox();
+  await page.getByLabel("Pattern").fill(`piece Ball\n1: 6 sc in mc\n${"hello\n".repeat(60)}`);
+  const items = page.locator("[data-crochet-problems] > li");
+  await expect(items).toHaveCount(51);
+  await expectPanesFillWindow(page);
+  expect(await window.boundingBox()).toEqual(before);
+  await expect(items.last()).not.toBeInViewport();
+  await items.first().hover();
+  await page.mouse.wheel(0, 20_000);
+  await expect(items.last()).toBeInViewport({ ratio: 1 });
+  const pattern = page.getByLabel("Pattern");
+  expect(await pattern.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
+});
+
+test("the keyboard scrolls a long table of pieces", async ({ page }) => {
+  await page.goto(address());
+  await page.getByLabel("Pattern").fill(Array.from({ length: 30 }, (_, i) => `piece P${i}\n1: 6 sc in mc`).join("\n"));
+  const last = page.getByRole("region", { name: "Stitch check" }).getByRole("row").last();
+  await expect(last).not.toBeInViewport();
+  await page.keyboard.press("Tab");
+  // Chromium focuses a pane that scrolls without the attribute, but Safari
+  // does not.
+  const body = page.locator(".cro-result-body");
+  await expect(body).toHaveAttribute("tabindex", "0");
+  await expect(body).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(last).toBeInViewport({ ratio: 1 });
+  expect(await body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  expect(await scrollTop(page)).toBe(0);
 });
 
 test("a copied link opens the same pattern", async ({ page, context }) => {
@@ -196,8 +316,9 @@ test("a damaged link and markup in a pattern do no harm", async ({ page }) => {
   await expect(page.locator("[data-crochet] img")).toHaveCount(0);
 });
 
-/** Counts the pixels of the model by their color, and the rows where the
- *  left outline of the model turns back. Another page decodes the
+/** Counts the pixels of the model by their color, the ones near the edge of
+ *  the canvas, and the rows where the left outline of the model turns back.
+ *  Another page decodes the
  *  screenshot, because the policy of the crochet page blocks data URLs.
  *  @param {import("@playwright/test").Page} page */
 async function modelPixels(page) {
@@ -213,7 +334,7 @@ async function modelPixels(page) {
     const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
     context.drawImage(image, 0, 0);
     const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-    const found = { red: 0, blue: 0, left: 0, right: 0, turns: 0 };
+    const found = { red: 0, blue: 0, left: 0, right: 0, edge: 0, turns: 0 };
     /** @type {number[]} */
     const outline = [];
     for (let i = 0; i < data.length; i += 4) {
@@ -221,8 +342,10 @@ async function modelPixels(page) {
       const x = (i / 4) % canvas.width;
       const y = Math.floor(i / 4 / canvas.width);
       // The focus ring along the edge has a color, too.
-      if (Math.min(x, y, canvas.width - 1 - x, canvas.height - 1 - y) < 4) continue;
+      const margin = Math.min(x, y, canvas.width - 1 - x, canvas.height - 1 - y);
+      if (margin < 4) continue;
       if (Math.abs(r - b) < 60) continue;
+      if (margin < 8) found.edge++;
       if (r > b) found.red++;
       else found.blue++;
       if (x < canvas.width / 2) found.left++;
@@ -405,6 +528,10 @@ test("the page prints the pattern without the model", async ({ page }) => {
   await page.emulateMedia({ media: "print" });
   await expect(canvas).toBeHidden();
   await expect(page.getByLabel("Pattern")).toBeVisible();
+  // Browsers without field-sizing print the text area at this height.
+  await expect(page.getByLabel("Pattern")).not.toHaveCSS("min-height", "0px");
+  // A box that scrolls loses its last rows after a page break.
+  await expect(page.locator(".cro-result-body")).toHaveCSS("overflow", "visible");
 });
 
 test("copies in other colors get their own model", async ({ page }) => {
@@ -458,16 +585,16 @@ test("the model turns and zooms by pointer, keyboard, and button", async ({ page
 });
 
 test("the wheel scrolls past the model until a click selects it", async ({ page }) => {
-  // The page does not fit into a short window.
-  await page.setViewportSize({ width: 1280, height: 560 });
+  // The panes do not fit into a short window.
+  await page.setViewportSize({ width: 1280, height: 480 });
   await page.goto(address());
   const canvas = page.getByRole("application");
   const scrolled = () => scrollTop(page);
   // The hover can scroll the model into view first.
   await canvas.hover();
   const start = await scrolled();
-  await page.mouse.wheel(0, 100);
-  await expect.poll(scrolled).toBe(start + 100);
+  await page.mouse.wheel(0, 50);
+  await expect.poll(scrolled).toBe(start + 50);
   await page.getByLabel("Pattern").fill("piece Ball @#e01010\n1: 6 sc in mc\n2: inc x6");
   await canvas.click();
   const size = (await modelPixels(page)).red;

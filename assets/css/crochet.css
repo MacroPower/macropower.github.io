@@ -2,19 +2,33 @@
    follows the dark scheme. extend-head.html links this file after the
    theme's stylesheet and outside its layers. */
 .cro-page{display:flex;flex-direction:column;flex:1;min-height:0}
-/* The path bar stays in view, and everything under it scrolls. */
+/* A window with a fixed height keeps its size when the pattern changes. The
+   theme caps the height to the screen. */
+@media (min-width:821px){
+  .up-window-chrome:has(.cro-page){height:750px}
+}
+/* The panes fill the window, and each one scrolls its own content. In a
+   short window, the pattern and the stitch check keep a usable height and
+   scroll together under the path bar. The model remains in view beside them. */
 .cro-scroll{flex:1;min-height:0;overflow:auto}
 .cro-tool{
-  display:grid;grid-template:auto 1fr/minmax(0,1.15fr) minmax(0,1fr);
-  min-height:100%;
+  display:grid;grid-template:minmax(0,3fr) minmax(0,2fr)/minmax(0,1.15fr) minmax(0,1fr);
+  height:100%;min-height:480px;
 }
-.cro-model,.cro-editor,.cro-result{display:flex;flex-direction:column;min-width:0}
+.cro-model,.cro-editor,.cro-result{display:flex;flex-direction:column;min-width:0;min-height:0}
 /* Gray enough to set off white yarn in the light scheme and black yarn in
    the dark one. */
 .cro-model{
   grid-row:span 2;
   background:color-mix(in srgb, var(--up-content-bg) 84%, var(--up-content-fg));
   border-inline-end:1px solid var(--up-content-line);
+}
+/* The model is as high as the visible part of .cro-scroll, so the whole toy
+   fits on the screen in a short window, such as a phone in landscape. On
+   paper, the size containment would collapse the page to no height. */
+@media screen and (min-width:821px){
+  .cro-scroll{container-type:size}
+  .cro-model{position:sticky;top:0;align-self:start;height:100cqh}
 }
 .cro-result{border-top:1px solid var(--up-content-line)}
 .cro-bar{
@@ -43,7 +57,7 @@
   &:active{background:var(--up-btn-bg-active);box-shadow:var(--up-btn-shadow-active)}
 }
 .cro-text{
-  flex:1;box-sizing:border-box;width:100%;min-height:min(44vh,400px);margin:0;padding:12px 14px;
+  flex:1;box-sizing:border-box;width:100%;min-height:0;margin:0;padding:12px 14px;
   resize:none;border:0;border-radius:0;
   font-family:var(--up-font-mono);font-size:15px;line-height:1.5;tab-size:2;
   color:var(--up-content-fg);background:var(--up-content-raised);
@@ -57,21 +71,21 @@
   border:1px solid var(--up-btn-border);border-radius:3px;
 }
 .cro-yarn{flex-shrink:0}
-/* The model stays in view beside a long list of problems. */
-.cro-stage{
-  position:sticky;top:0;
-  display:grid;place-items:center;height:min(68vh,620px);
-}
-/* A drag down a phone scrolls the page, and a drag across turns the model. */
-.cro-canvas{display:block;width:100%;height:100%;min-width:0;cursor:grab;touch-action:pan-y;&[hidden]{display:none}&:active{cursor:grabbing}}
+.cro-stage{position:relative;display:grid;place-items:center;flex:1;min-height:0}
+/* The canvas has the size of its drawing buffer as its natural size, and
+   viewer.js sizes that buffer to the canvas. The absolute position keeps
+   the buffer from changing the size of the stage.
+   A drag down a phone scrolls the page, and a drag across turns the model. */
+.cro-canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:pan-y;&[hidden]{display:none}&:active{cursor:grabbing}}
 .cro-note{max-width:34ch;margin:0;padding:16px;font-size:14px;line-height:1.5;text-align:center;color:var(--up-content-ink)}
 .cro-select:focus-visible,
 .cro-btn:focus-visible{outline:2px solid var(--up-content-ring);outline-offset:1px}
 .cro-canvas:focus-visible,
 .cro-text:focus-visible,
+.cro-result-body:focus-visible,
 .cro-problems button:focus-visible{outline:2px solid var(--up-content-ring);outline-offset:-2px}
 
-.cro-result-body{padding:14px 16px 18px;font-size:14px;line-height:1.5}
+.cro-result-body{flex:1;min-height:0;overflow:auto;padding:14px 16px 18px;font-size:14px;line-height:1.5}
 .cro-summary{margin:0 0 12px;&:empty{display:none}}
 .cro-problems{
   list-style:none;margin:0 0 18px;padding:0;
@@ -100,18 +114,22 @@
 }
 
 @media (max-width:820px){
-  .cro-tool{grid-template:none/minmax(0,1fr)}
+  .cro-tool{grid-template:none/minmax(0,1fr);height:auto;min-height:0}
   .cro-model{grid-row:auto;border-inline-end:0;border-bottom:1px solid var(--up-content-line)}
   /* The zoom buttons move to a second row before the names of the pieces
      lose their width. */
   .cro-model .cro-bar{flex-wrap:wrap}
-  .cro-stage{position:static;height:46vh}
+  .cro-stage{flex:none;height:46vh}
   .cro-text{flex:none;height:46vh;font-size:16px}
   .cro-select{font-size:16px}
 }
 @media print{
   .cro-page,.cro-scroll{display:block;overflow:visible}
+  .cro-tool{grid-template-rows:none;height:auto;min-height:0}
   /* The browser clears the canvas after each frame, so it prints empty. */
   .cro-model,.cro-btn,.cro-share{display:none}
-  .cro-text{height:auto;field-sizing:content}
+  /* Without field-sizing, the text area prints only its minimum height. */
+  .cro-text{height:auto;min-height:min(44vh,400px);field-sizing:content}
+  /* A box that scrolls cuts off its last rows after a page break. */
+  .cro-result-body{flex:none;overflow:visible}
 }
