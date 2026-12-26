@@ -30,7 +30,7 @@ Visitors cannot change the site. `ctrl-k` and the commands `:delete`, `:edit`, a
 
 `:secrets` lists the Secrets of the same namespace. Their values are jokes, not credentials. `y` shows a Secret as YAML with its values in base64, `c` copies that YAML, and `x` decodes the values in place. A second `x` hides them again.
 
-`s` in the list of pods opens a simulated shell in the pod of etcd. It has commands such as `ls`, `cat`, and `neofetch`, and its files hold the posts and the values that `:secrets` lists. The shell never starts a process, and its paths reach only files that the app makes up. `exit` and `ctrl-d` go back to the pods. In the shell, `ctrl-c` drops the line instead of ending the session. Other pods have no shell, so `s` shows the error of `kubectl exec` there.
+`s` in the list of pods opens a simulated shell in the pod of etcd. It has commands such as `ls`, `cat`, and `neofetch`, and its files hold the posts and the values that `:secrets` lists. `*` stands for the names of files, such as in `cat posts/*`. The shell never starts a process, and its paths reach only files that the app makes up. `exit` and `ctrl-d` go back to the pods. In the shell, `ctrl-c` drops the line instead of ending the session. Other pods have no shell, so `s` shows the error of `kubectl exec` there.
 
 `task ssh` and `task test-ssh` run the server and its checks from the root of the repository.
 

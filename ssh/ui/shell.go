@@ -20,6 +20,7 @@ const shellName = "shell"
 // The limits of a [shell], because a visitor chooses what it holds.
 const (
 	shellInput    = 200 // characters of the input
+	shellWords    = 200 // the words of a line, after the wildcards expand
 	shellHistory  = 50  // commands to recall
 	shellOutLines = 600 // the output of one command
 	shellOutBytes = 32 << 10

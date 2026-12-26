@@ -42,9 +42,16 @@ func shellCommands() []shellCommand {
 
 // run runs a line, which can hold commands with pipes between them.
 func (s *shell) run(line string) {
-	stages, problem := s.parse(line)
+	parsed, problem := s.parse(line)
 	if problem != "" {
 		s.failf("sh: %s", problem)
+
+		return
+	}
+
+	stages, ok := s.expand(parsed)
+	if !ok {
+		s.failf("sh: Argument list too long")
 
 		return
 	}
@@ -74,26 +81,29 @@ var shellVar = regexp.MustCompile(`^\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})`)
 
 // parse splits a line into the words of each command, or returns what is wrong
 // with the line. A line without words has no commands.
-func (s *shell) parse(line string) ([][]string, string) {
+func (s *shell) parse(line string) ([][]shellWord, string) {
 	var (
-		stages [][]string
-		words  []string
-		word   strings.Builder
-		open   bool // whether a word began, which quotes can leave empty
-		quote  rune
+		stages  [][]shellWord
+		words   []shellWord
+		word    strings.Builder
+		pattern strings.Builder // the pattern of word
+		open    bool            // whether a word began, which quotes can leave empty
+		quote   rune
 	)
 
 	end := func() {
 		if open {
-			words = append(words, word.String())
+			words = append(words, shellWord{text: word.String(), pattern: pattern.String()})
 		}
 
 		word.Reset()
+		pattern.Reset()
 
 		open = false
 	}
 	literal := func(s string) {
 		word.WriteString(s)
+		pattern.WriteString(literalPattern.Replace(s))
 
 		open = true
 	}
@@ -157,6 +167,12 @@ func (s *shell) parse(line string) ([][]string, string) {
 			return nil, fmt.Sprintf("syntax error: unexpected %q", rest[:n])
 		case r == '~' && !open && (len(rest) == 1 || rest[1] == '/' || rest[1] == ' '):
 			literal(shellHome)
+		case r == '*':
+			word.WriteByte('*')
+			pattern.WriteByte('*')
+
+			open = true
+
 		default:
 			literal(rest[:n])
 		}
@@ -460,6 +476,10 @@ func runLs(s *shell, args []string, _ string) string {
 	}
 
 	for _, p := range paths {
+		if out.Len() > shellOutBytes {
+			break // nothing after this shows
+		}
+
 		n, problem := s.cwd.walk(p)
 
 		switch {
