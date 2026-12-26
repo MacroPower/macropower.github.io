@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Hugo site for jacobcolvin.com, deployed to GitHub Pages from `main`. The only theme is `themes/unity/`. It lives in-tree but stands alone as a theme with its own README and CLAUDE.md, so read those for anything under it.
+Hugo site for jacobcolvin.com, deployed to GitHub Pages from `main`. The only theme is `themes/unity/`. It lives in-tree but stands alone as a theme with its own README and CLAUDE.md. Before you change anything under it, read its CLAUDE.md, which names the file under `themes/unity/docs/` that holds the rules for each area.
 
 ## Commands
 
