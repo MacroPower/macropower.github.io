@@ -76,6 +76,11 @@ mainSections = ["posts"]
     jobTitle = "Lead Software Engineer"
     focus    = "Developer Platforms & Infrastructure"
 
+  # The home terminal prints this line under its banner. ssh/ holds the app
+  # that the address serves.
+  [params.terminal]
+    motd = "This site also runs in your own terminal: ssh tui.jacobcolvin.com"
+
   # Social icons.
 
   [[params.social]]
