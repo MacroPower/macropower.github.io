@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="100%" height="100%">
+  <defs>
+  <radialGradient id="ai-yarn-ball" cx=".36" cy=".3" r=".8">
+  <stop offset="0%" stop-color="#F28A5C"/>
+  <stop offset="55%" stop-color="#C8322B"/>
+  <stop offset="100%" stop-color="#7A1420"/>
+  </radialGradient>
+  <linearGradient id="ai-yarn-hook" x1="0" y1="0" x2="1" y2="0">
+  <stop offset="0%" stop-color="#F4F1EC"/>
+  <stop offset="100%" stop-color="#A9A29A"/>
+  </linearGradient>
+  <clipPath id="ai-yarn-clip"><circle cx="22" cy="27" r="15"/></clipPath>
+  </defs>
+  <g transform="rotate(38 33 20)">
+  <path d="M31.4 44 V9.5 C31.4 6.8 32.6 5.2 34.2 5.2 C35.8 5.2 36.6 6.4 36.4 8 L34.6 10 V44 Z" fill="url(#ai-yarn-hook)" stroke="#5B564F" stroke-width=".8" stroke-linejoin="round"/>
+  </g>
+  <circle cx="22" cy="27" r="15" fill="url(#ai-yarn-ball)" stroke="#5A0F18" stroke-width=".9"/>
+  <g clip-path="url(#ai-yarn-clip)" fill="none" stroke-linecap="round">
+  <g stroke="#5A0F18" stroke-opacity=".55" stroke-width="1">
+  <path d="M6 22 C14 12 26 10 38 18"/>
+  <path d="M6 26 C14 16 27 14 38 22"/>
+  <path d="M7 30 C15 20 28 18 38 26"/>
+  <path d="M14 42 C10 34 12 26 18 22"/>
+  <path d="M19 43 C14 35 16 28 23 21.5"/>
+  <path d="M24 43 C19 36 21 28 28 21.5"/>
+  </g>
+  <g stroke="#FFC9A8" stroke-opacity=".5" stroke-width=".8">
+  <path d="M6 24 C14 14 26 12 38 20"/>
+  <path d="M16.4 42 C12 34 14 27 20.4 22"/>
+  <path d="M21.4 43 C16.6 35.4 18.6 28 25.4 21.6"/>
+  </g>
+  </g>
+  <path d="M30 39 C36 45 41 41 44 44" fill="none" stroke="#5A0F18" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M30 39 C36 45 41 41 44 44" fill="none" stroke="#D9493A" stroke-width="1.4" stroke-linecap="round"/>
+</svg>
