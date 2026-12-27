@@ -18,6 +18,8 @@
     [data-crochet-prompt]     the hidden text area with the prompt, which
                               the script shows when the browser blocks the copy
     [data-crochet-share]      status line of both buttons
+    [data-crochet-split]      the splitters, whose aria-orientation gives the
+                              axis and aria-controls the pane before each one
     [data-crochet-canvas]     the canvas (focusable) that shows the model
     [data-crochet-piece]      the select that picks the whole toy or a piece
     [data-crochet-yarn]       the select that names the yarn of the model
@@ -37,7 +39,7 @@
   {{- .Store.SetInMap "unity-bundles" "crochet" "js/crochet/index.js" }}
   <div class="cro-scroll">
   <div class="cro-tool" data-crochet>
-    <section class="cro-model" aria-labelledby="cro-model">
+    <section class="cro-model" id="cro-model-pane" aria-labelledby="cro-model">
       <div class="cro-bar">
         <h2 class="cro-heading cro-label" id="cro-model">Model</h2>
         <select class="cro-select" aria-label="Piece" data-crochet-piece hidden></select>
@@ -54,7 +56,9 @@
         <p class="up-sr-only" id="cro-keys">The arrow keys turn the model, plus and minus zoom, and 0 resets the view.</p>
       </div>
     </section>
-    <section class="cro-editor" aria-label="Editor">
+    <div class="cro-split" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="cro-model-pane" aria-labelledby="cro-model"
+         title="Drag or press the arrow keys to resize. Double-click or press 0 to reset." data-crochet-split hidden></div>
+    <section class="cro-editor" id="cro-editor-pane" aria-label="Editor">
       <div class="cro-bar">
         <label class="cro-heading" for="cro-text">Pattern</label>
         <span class="cro-share" role="status" data-crochet-share></span>
@@ -68,6 +72,8 @@
                 autocomplete="off" autocapitalize="off" spellcheck="false">
 {{ (resources.Get "js/crochet/example.txt").Content }}</textarea>
     </section>
+    <div class="cro-split" role="separator" tabindex="0" aria-orientation="horizontal" aria-controls="cro-editor-pane" aria-label="Editor"
+         title="Drag or press the arrow keys to resize. Double-click or press 0 to reset." data-crochet-split hidden></div>
     <section class="cro-result" aria-labelledby="cro-result">
       <h2 class="cro-heading cro-bar" id="cro-result">Stitch check</h2>
       <div class="cro-result-body" tabindex="0">

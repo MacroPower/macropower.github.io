@@ -11,8 +11,17 @@
    short window, the pattern and the stitch check keep a usable height and
    scroll together under the path bar. The model remains in view beside them. */
 .cro-scroll{flex:1;min-height:0;overflow:auto}
+/* split.js reads the least sizes and sets the four properties of the split.
+   A split in fr keeps its proportion in every window size. */
 .cro-tool{
-  display:grid;grid-template:minmax(0,3fr) minmax(0,2fr)/minmax(0,1.15fr) minmax(0,1fr);
+  --cro-width-1-least:300px;--cro-width-2-least:300px;
+  --cro-height-1-least:150px;--cro-height-2-least:120px;
+  position:relative;display:grid;
+  grid-template:
+    minmax(var(--cro-height-1-least),var(--cro-height-1,3fr))
+    minmax(var(--cro-height-2-least),var(--cro-height-2,2fr))/
+    minmax(var(--cro-width-1-least),var(--cro-width-1,1.15fr))
+    minmax(var(--cro-width-2-least),var(--cro-width-2,1fr));
   height:100%;min-height:480px;
 }
 .cro-model,.cro-editor,.cro-result{display:flex;flex-direction:column;min-width:0;min-height:0}
@@ -31,12 +40,51 @@
   .cro-model{position:sticky;top:0;align-self:start;height:100cqh}
 }
 .cro-result{border-top:1px solid var(--up-content-line)}
+/* A splitter lies over the border between two panes, so the panes do not
+   move when split.js shows it. Its hit area is 24px across, the least target
+   size of WCAG 2.2. */
+.cro-split{
+  position:absolute;z-index:1;touch-action:none;user-select:none;outline:0;
+  &[hidden]{display:none}
+  /* The border, which the pointer and the focus make thicker. */
+  &::before{content:"";position:absolute}
+  /* The grip. */
+  &::after{
+    content:"";display:block;border-radius:2px;
+    background:color-mix(in srgb, var(--up-content-fg) 58%, var(--up-content-bg));
+  }
+  &:hover::before,&:active::before{background:color-mix(in srgb, var(--up-content-fg) 58%, var(--up-content-bg))}
+  &:focus-visible::before{outline:2px solid var(--up-content-ring)}
+  &[aria-orientation="vertical"]{
+    grid-column:2;inset-block:0;inset-inline-start:-12px;width:24px;cursor:col-resize;
+    &::before{inset-block:2px;inset-inline-start:10px;width:3px}
+    /* The grip remains in the middle while a short window scrolls. */
+    &::after{position:sticky;top:calc(50% - 14px);width:5px;height:28px;margin-inline-start:9px}
+  }
+  /* Most of this hit area covers the heading of the stitch check, because
+     the pattern can have a scrollbar at its lower edge. */
+  &[aria-orientation="horizontal"]{
+    grid-area:2/2;inset-inline:0;top:-5px;height:24px;cursor:row-resize;
+    &::before{inset-inline:2px;top:4px;height:3px}
+    &::after{width:28px;height:5px;margin:3px auto 0}
+  }
+}
+@media (forced-colors:active){
+  .cro-split{
+    forced-color-adjust:none;
+    &::after,&:hover::before,&:active::before{background:CanvasText}
+    &:focus-visible::before{outline-color:Highlight}
+  }
+}
 .cro-bar{
   display:flex;align-items:center;gap:10px;
   box-sizing:border-box;min-height:42px;margin:0;padding:5px 12px;
   background:var(--up-toolbar-bg-sunken);
   border-bottom:1px solid var(--up-toolbar-line-strong);
 }
+/* The zoom buttons move to a second row before the names of the pieces lose
+   their width. */
+.cro-model .cro-bar{flex-wrap:wrap}
 .cro-heading{font-size:13px;font-weight:500;color:var(--up-toolbar-fg)}
 .cro-label{margin:0}
 .cro-share{flex:1;font-size:12.5px;line-height:1.2;text-align:end;color:var(--up-toolbar-label)}
@@ -114,20 +162,19 @@
 }
 
 @media (max-width:820px){
+  /* The page scrolls here, and a splitter across it would catch the finger. */
+  .cro-split{display:none}
   .cro-tool{grid-template:none/minmax(0,1fr);height:auto;min-height:0}
   .cro-model{grid-row:auto;border-inline-end:0;border-bottom:1px solid var(--up-content-line)}
-  /* The zoom buttons move to a second row before the names of the pieces
-     lose their width. */
-  .cro-model .cro-bar{flex-wrap:wrap}
   .cro-stage{flex:none;height:46vh}
   .cro-text{flex:none;height:46vh;font-size:16px}
   .cro-select{font-size:16px}
 }
 @media print{
   .cro-page,.cro-scroll{display:block;overflow:visible}
-  .cro-tool{grid-template-rows:none;height:auto;min-height:0}
+  .cro-tool{grid-template:none/minmax(0,1fr);height:auto;min-height:0}
   /* The browser clears the canvas after each frame, so it prints empty. */
-  .cro-model,.cro-btn,.cro-share{display:none}
+  .cro-model,.cro-split,.cro-btn,.cro-share{display:none}
   /* Without field-sizing, the text area prints only its minimum height. */
   .cro-text{height:auto;min-height:min(44vh,400px);field-sizing:content}
   /* A box that scrolls cuts off its last rows after a page break. */

@@ -156,6 +156,268 @@ test("the panes fill the window in every size, and the whole toy fits its pane",
   await fits();
 });
 
+/** The splitters of the page and the sizes that they change.
+ *  @param {import("@playwright/test").Page} page */
+function splitters(page) {
+  const size = (/** @type {string} */ selector) => async () => {
+    const box = await page.locator(selector).boundingBox();
+    if (!box) throw new Error(`${selector} has no box.`);
+    return box;
+  };
+  return {
+    columns: page.getByRole("separator", { name: "Model" }),
+    rows: page.getByRole("separator", { name: "Editor" }),
+    model: async () => (await size(".cro-model")()).width,
+    editor: async () => (await size(".cro-editor")()).height,
+    tool: size(".cro-tool"),
+  };
+}
+
+/** Presses the mouse on a point of a splitter, moves it, and holds it.
+ *  @param {import("@playwright/test").Page} page
+ *  @param {import("@playwright/test").Locator} splitter
+ *  @param {number} dx @param {number} dy */
+async function hold(page, splitter, dx, dy) {
+  const box = await splitter.boundingBox();
+  if (!box) throw new Error("The splitter has no box.");
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(24);
+  // An off-center grab must not move the splitter by itself.
+  const x = box.x + box.width / 2 + (dx ? 5 : 0);
+  const y = box.y + box.height / 2 + (dy ? 5 : 0);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y + dy, { steps: 4 });
+}
+
+test("the mouse drags the splitters, and a double click returns to the default", async ({ page }) => {
+  await page.goto(address());
+  const { columns, rows, model, editor, tool } = splitters(page);
+  const start = { model: await model(), editor: await editor() };
+
+  await hold(page, columns, -90, 0);
+  await expect.poll(model).toBeCloseTo(start.model - 90, 0);
+  // The model fits its pane before the drag ends.
+  await expectPanesFillWindow(page);
+  await page.mouse.up();
+  await page.mouse.move(700, 300);
+  expect(await model()).toBeCloseTo(start.model - 90, 0);
+  expect(await editor()).toBeCloseTo(start.editor, 0);
+
+  await hold(page, rows, 0, 60);
+  await page.mouse.up();
+  await expect.poll(editor).toBeCloseTo(start.editor + 60, 0);
+  expect(await model()).toBeCloseTo(start.model - 90, 0);
+  await expectPanesFillWindow(page);
+
+  // A drag past the edge leaves the least size of each pane.
+  const { width, height } = await tool();
+  await hold(page, columns, -2000, 0);
+  await page.mouse.up();
+  await expect.poll(model).toBeCloseTo(300, 0);
+  await hold(page, columns, 2000, 0);
+  await page.mouse.up();
+  await expect.poll(model).toBeCloseTo(width - 300, 0);
+  await hold(page, rows, 0, 2000);
+  await page.mouse.up();
+  await expect.poll(editor).toBeCloseTo(height - 120, 0);
+  await hold(page, rows, 0, -2000);
+  await page.mouse.up();
+  await expect.poll(editor).toBeCloseTo(150, 0);
+  await expectPanesFillWindow(page);
+
+  await columns.dblclick();
+  await expect.poll(model).toBeCloseTo(start.model, 0);
+  expect(await editor()).toBeCloseTo(150, 0);
+  await rows.dblclick();
+  await expect.poll(editor).toBeCloseTo(start.editor, 0);
+  // The link holds only the pattern and the yarn.
+  expect(page.url()).toBe(address());
+});
+
+test("the keyboard moves the splitters, and they report their positions", async ({ page }) => {
+  await page.goto(address());
+  const { columns, rows, model, editor, tool } = splitters(page);
+  const { width, height } = await tool();
+  await expect(columns).toHaveAttribute("aria-controls", "cro-model-pane");
+  await expect(rows).toHaveAttribute("aria-controls", "cro-editor-pane");
+  for (const { splitter, size, total, first, second, less, more, other } of [
+    { splitter: columns, size: model, total: width, first: 300, second: 300, less: "ArrowLeft", more: "ArrowRight", other: "ArrowDown" },
+    { splitter: rows, size: editor, total: height, first: 150, second: 120, less: "ArrowUp", more: "ArrowDown", other: "ArrowRight" },
+  ]) {
+    const percent = (/** @type {number} */ px) => String(Math.round((100 * px) / total));
+    const start = await size();
+    await expect(splitter).toHaveAttribute("aria-valuenow", percent(start));
+    await expect(splitter).toHaveAttribute("aria-valuemin", percent(first));
+    await expect(splitter).toHaveAttribute("aria-valuemax", percent(total - second));
+    await splitter.focus();
+    await page.keyboard.press(more);
+    await expect.poll(size).toBeCloseTo(start + 0.02 * total, 0);
+    await page.keyboard.press(less);
+    await page.keyboard.press(less);
+    await page.keyboard.press(other);
+    await expect.poll(size).toBeCloseTo(start - 0.02 * total, 0);
+    await expect(splitter).toHaveAttribute("aria-valuenow", percent(start - 0.02 * total));
+    // Enter swaps the least size and the last one.
+    await page.keyboard.press("Enter");
+    await expect.poll(size).toBeCloseTo(first, 0);
+    await page.keyboard.press("Enter");
+    await expect.poll(size).toBeCloseTo(start - 0.02 * total, 0);
+    await page.keyboard.press("End");
+    await expect.poll(size).toBeCloseTo(total - second, 0);
+    await expect(splitter).toHaveAttribute("aria-valuenow", percent(total - second));
+    await page.keyboard.press("Home");
+    await expect.poll(size).toBeCloseTo(first, 0);
+    await expectPanesFillWindow(page);
+    await page.keyboard.press("0");
+    await expect.poll(size).toBeCloseTo(start, 0);
+  }
+});
+
+test("Enter returns a splitter from the least size to its last position", async ({ page }) => {
+  await page.goto(address());
+  const { columns, rows, model, editor } = splitters(page);
+  for (const { splitter, size, least, dx, dy } of [
+    { splitter: columns, size: model, least: 300, dx: -1, dy: 0 },
+    { splitter: rows, size: editor, least: 150, dx: 0, dy: -1 },
+  ]) {
+    const start = await size();
+    const drag = async (/** @type {number} */ by) => {
+      await hold(page, splitter, by * dx, by * dy);
+      await page.mouse.up();
+    };
+    const press = async (/** @type {string} */ key, /** @type {number} */ expected) => {
+      await splitter.press(key);
+      await expect.poll(size).toBeCloseTo(expected, 0);
+    };
+    await drag(40);
+    await expect.poll(size).toBeCloseTo(start - 40, 0);
+    await press("Home", least);
+    await press("Enter", start - 40);
+    await drag(2000);
+    await expect.poll(size).toBeCloseTo(least, 0);
+    // A move that starts at the least size does not replace the position.
+    await press("Home", least);
+    await press("Enter", start - 40);
+    // The position after a reset replaces the one from before it.
+    await press("Enter", least);
+    await press("0", start);
+    await press("Home", least);
+    await press("Enter", start);
+  }
+});
+
+test("a drag of a splitter selects no text and keeps the focus on the splitter", async ({ page }) => {
+  await page.goto(address());
+  const { columns, rows, model, editor } = splitters(page);
+  const text = page.getByLabel("Pattern");
+  const pattern = await text.inputValue();
+  for (const { splitter, size, least, dx, dy } of [
+    { splitter: columns, size: model, least: 300, dx: -90, dy: 0 },
+    { splitter: rows, size: editor, least: 150, dx: 0, dy: 90 },
+  ]) {
+    // WebKit starts a selection unless the page cancels this event. Chromium
+    // starts none here, so the test checks the cancel itself.
+    const pass = await splitter.evaluate((el) => el.dispatchEvent(
+      new MouseEvent("mousedown", { button: 0, bubbles: true, cancelable: true }),
+    ));
+    expect(pass).toBe(false);
+    await text.focus();
+    await hold(page, splitter, dx, dy);
+    await page.mouse.up();
+    await expect(splitter).toBeFocused();
+    expect(await page.evaluate(() => String(getSelection()))).toBe("");
+    // The focus ring shows only after a key.
+    const ring = () => splitter.evaluate((el) => getComputedStyle(el, "::before").outlineStyle);
+    expect(await ring()).toBe("none");
+    await page.keyboard.press("Enter");
+    await expect.poll(size).toBeCloseTo(least, 0);
+    expect(await ring()).toBe("solid");
+    await expect(splitter).toBeFocused();
+    expect(await text.inputValue()).toBe(pattern);
+  }
+});
+
+test("a click, a right button, and a browser shortcut do not move a splitter", async ({ page }) => {
+  await page.goto(address());
+  const { columns, rows, model, editor } = splitters(page);
+  const area = page.locator(".cro-tool");
+  const start = { model: await model(), editor: await editor() };
+  const unmoved = async () => {
+    expect(await area.getAttribute("style") ?? "").not.toContain("--cro-");
+    expect({ model: await model(), editor: await editor() }).toEqual(start);
+  };
+  for (const splitter of [columns, rows]) {
+    await hold(page, splitter, 0, 0);
+    await page.mouse.up();
+    await unmoved();
+
+    const box = await splitter.boundingBox();
+    if (!box) throw new Error("The splitter has no box.");
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down({ button: "right" });
+    await page.mouse.move(x - 50, y - 50, { steps: 4 });
+    await unmoved();
+    await page.mouse.up({ button: "right" });
+
+    // The browser keeps its own shortcuts, such as the zoom reset and Back.
+    for (const modifier of ["ctrlKey", "altKey", "metaKey"]) {
+      for (const key of ["ArrowLeft", "ArrowDown", "Home", "Enter", "0"]) {
+        const kept = await splitter.evaluate((el, init) => el.dispatchEvent(
+          new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true }),
+        ), { key, [modifier]: true });
+        expect(kept, `${modifier} ${key}`).toBe(true);
+      }
+    }
+    await unmoved();
+  }
+});
+
+test("the split keeps its proportion when the window changes its size", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto(address());
+  const { columns, rows, model, editor, tool } = splitters(page);
+  await hold(page, columns, -130, 0);
+  await page.mouse.up();
+  await hold(page, rows, 0, 70);
+  await page.mouse.up();
+  const shares = async () => {
+    const { width, height } = await tool();
+    return [(await model()) / width, (await editor()) / height];
+  };
+  const [across = 0, down = 0] = await shares();
+  expect(across).toBeLessThan(0.42);
+  const before = (await tool()).width;
+  await page.locator("[data-page-window] .up-tl-max").click();
+  await expect.poll(async () => (await tool()).width).toBeGreaterThan(before + 400);
+  await expectPanesFillWindow(page);
+  expect((await shares())[0]).toBeCloseTo(across, 2);
+  expect((await shares())[1]).toBeCloseTo(down, 2);
+  // A small window shows the least sizes, and the proportion returns after it.
+  await page.setViewportSize({ width: 830, height: 700 });
+  await expect.poll(model).toBeCloseTo(300, 0);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await expect.poll(async () => (await shares())[0]).toBeCloseTo(across, 2);
+});
+
+test("a right-to-left page mirrors the splitter between the columns", async ({ page }) => {
+  await page.goto(address());
+  await page.evaluate(() => { document.documentElement.dir = "rtl"; });
+  const { columns, model } = splitters(page);
+  const start = await model();
+  await hold(page, columns, -60, 0);
+  await page.mouse.up();
+  await expect.poll(model).toBeCloseTo(start + 60, 0);
+  await columns.focus();
+  await page.keyboard.press("0");
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(model).toBeLessThan(start - 5);
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(model).toBeGreaterThan(start + 5);
+});
+
 test("a long pattern and a long list of problems scroll inside their panes", async ({ page }) => {
   await page.goto(address());
   const window = page.locator(".cro-page");
@@ -178,6 +440,8 @@ test("the keyboard scrolls a long table of pieces", async ({ page }) => {
   await page.getByLabel("Pattern").fill(Array.from({ length: 30 }, (_, i) => `piece P${i}\n1: 6 sc in mc`).join("\n"));
   const last = page.getByRole("region", { name: "Stitch check" }).getByRole("row").last();
   await expect(last).not.toBeInViewport();
+  // The splitter stands between the pattern and the stitch check.
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   // Chromium focuses a pane that scrolls without the attribute, but Safari
   // does not.
@@ -532,6 +796,10 @@ test("the page prints the pattern without the model", async ({ page }) => {
   await expect(page.getByLabel("Pattern")).not.toHaveCSS("min-height", "0px");
   // A box that scrolls loses its last rows after a page break.
   await expect(page.locator(".cro-result-body")).toHaveCSS("overflow", "visible");
+  for (const splitter of await page.locator("[data-crochet-split]").all()) await expect(splitter).toBeHidden();
+  // The split of the screen does not divide the paper.
+  const width = (/** @type {string} */ selector) => page.locator(selector).evaluate((el) => el.clientWidth);
+  expect(await width(".cro-editor")).toBe(await width(".cro-tool"));
 });
 
 test("copies in other colors get their own model", async ({ page }) => {
@@ -625,8 +893,45 @@ test("a touchpad pinch zooms the model without a click", async ({ page }) => {
   expect(await scrollTop(page)).toBe(before);
 });
 
+test.describe("on a tablet", () => {
+  test.use({ viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true });
+
+  test("a finger drags the splitters", async ({ page }) => {
+    await page.goto(address());
+    const { columns, rows, model, editor } = splitters(page);
+    const cdp = await page.context().newCDPSession(page);
+    for (const { splitter, size, dx, dy } of [
+      { splitter: columns, size: model, dx: -80, dy: 0 },
+      { splitter: rows, size: editor, dx: 0, dy: -80 },
+    ]) {
+      const start = await size();
+      const box = await splitter.boundingBox();
+      if (!box) throw new Error("The splitter has no box.");
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      for (let i = 0; i <= 8; i++) {
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: i === 0 ? "touchStart" : "touchMove",
+          touchPoints: [{ x: x + (dx * i) / 8, y: y + (dy * i) / 8 }],
+        });
+      }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await expect.poll(size).toBeCloseTo(start - 80, 0);
+    }
+    await expectPanesFillWindow(page);
+  });
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("the panes stack without splitters", async ({ page }) => {
+    await page.goto(address());
+    await expect(page.getByRole("application")).toBeVisible();
+    const found = page.locator("[data-crochet-split]");
+    await expect(found).toHaveCount(2);
+    for (const splitter of await found.all()) await expect(splitter).toBeHidden();
+  });
 
   test("one finger turns the model or scrolls the page, and two fingers zoom", async ({ page }) => {
     await page.goto(address());

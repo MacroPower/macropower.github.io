@@ -8,6 +8,7 @@ import { assemble } from "./assembly.js";
 import { shapePiece } from "./geometry.js";
 import { hashToPattern, hashToYarn, LinkError, patternToHash } from "./link.js";
 import { parsePattern } from "./notation.js";
+import { installSplitter } from "./split.js";
 import { createViewer, ZOOM_STEP } from "./viewer.js";
 import { DEFAULT_YARN, isYarn, YARNS } from "./yarn.js";
 
@@ -24,9 +25,9 @@ const MAX_LISTED = 50;
 const LINK_DELAY = 400;
 
 const root = document.querySelector("[data-crochet]");
-if (root) start(root);
+if (root instanceof HTMLElement) start(root);
 
-/** @param {Element} root */
+/** @param {HTMLElement} root */
 function start(root) {
   const text = /** @type {HTMLTextAreaElement} */ (find("[data-crochet-text]"));
   const copy = /** @type {HTMLButtonElement} */ (find("[data-crochet-copy]"));
@@ -41,6 +42,7 @@ function start(root) {
   const yarns = /** @type {HTMLSelectElement} */ (find("[data-crochet-yarn]"));
   const note = find("[data-crochet-note]");
   const views = /** @type {NodeListOf<HTMLButtonElement>} */ (root.querySelectorAll("[data-crochet-view]"));
+  const splitters = /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll("[data-crochet-split]"));
   const example = text.defaultValue;
   const viewer = createViewer(canvas);
   /** @type {Pattern} */
@@ -95,6 +97,7 @@ function start(root) {
       else viewer?.zoomBy(action === "in" ? ZOOM_STEP : 1 / ZOOM_STEP);
     });
   }
+  for (const splitter of splitters) installSplitter(splitter, root);
   window.addEventListener("hashchange", () => void load());
   copy.hidden = teach.hidden = false;
   text.value = example;
