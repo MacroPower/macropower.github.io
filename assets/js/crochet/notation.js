@@ -52,9 +52,18 @@ export const DEFAULT_COLOR = "#e8dcc8";
  * @typedef {object} Place A part of the surface of a piece.
  * @property {number} piece The index into `pieces`.
  * @property {Range} rounds The numbers of the rounds, in ascending order.
- * @property {Range | null} stitches Stitches of the first round in
- *   `rounds`, counted from 1. A range that ends before it starts passes
- *   the end of the round. Null stands for the whole round.
+ * @property {Range | Facing | null} stitches Stitches of the first round
+ *   in `rounds`, counted from 1. A range that ends before it starts passes
+ *   the end of the round. Null stands for the whole round. Only a place in
+ *   a seam can have a Facing.
+ *
+ * @typedef {object} Facing The part of a round that faces a side of the
+ *   finished toy.
+ * @property {Direction} toward
+ * @property {number} width In stitches.
+ * @property {number} offset The distance from the middle of the side to the
+ *   middle of the place, in stitches. A negative offset leads to the left.
+ *   On the left and the right side of the toy, it leads up or to the front.
  *
  * @typedef {"up" | "down" | "front" | "back" | "left" | "right"} Direction
  *   A direction of the finished toy. Left and right are the sides that a
@@ -66,11 +75,17 @@ export const DEFAULT_COLOR = "#e8dcc8";
  * @property {number} degrees A lean stops when the piece points in its
  *   direction, so 180 always reaches it.
  *
+ * @typedef {object} Aim A turn of the piece that a seam adds. The piece
+ *   spins around its own axis until a place on it faces a side of the toy.
+ * @property {Place} place A place without a Facing.
+ * @property {Direction} toward
+ *
  * @typedef {object} Seam
  * @property {number} line
  * @property {Place} from
  * @property {Place} to
  * @property {Pose[]} pose In the order of the pattern.
+ * @property {Aim} [aim] The turns of the pose add to this one.
  *
  * @typedef {object} Problem
  * @property {number} line The line of the pattern, from 1.
@@ -101,6 +116,12 @@ const STITCHES = {
 /** Where a line that names a side of the toy makes its place face. */
 const SIDES = /** @type {const} */ ({ top: "up", front: "the front" });
 
+/** The lines that a pattern needs before it can name each side of the toy.
+ *  @type {Readonly<Record<Direction, readonly ("top" | "front")[]>>} */
+export const NEEDS = {
+  up: ["top"], down: ["top"], front: ["front"], back: ["front"], left: ["top", "front"], right: ["top", "front"],
+};
+
 const NAME = "[a-z][a-z0-9_-]*";
 // Each pattern matches a line whose runs of whitespace are single spaces,
 // so no pattern backtracks over a long run.
@@ -109,7 +130,11 @@ const PIECE_LINE = new RegExp(`^piece (${NAME})(?= |$)(.*)$`, "i");
 const ROUND_LINE = /^(?:r|rnd|round)? ?(\d{1,5})(?: ?- ?(\d{1,5}))? ?:(.*)$/i;
 const SEW_LINE = /^sew (.+?) to (.+)$/i;
 const POSE = /^(?:up|down|front|back|left|right|turn)$/;
-const PLACE = new RegExp(`^(?:(${NAME})(?:\\.(\\d{1,5}))?)?(?:(?:^| )(\\d{1,5})(?: ?- ?(\\d{1,5}))?(?: ?: ?(\\d{1,5})(?: ?- ?(\\d{1,5}))?)?)?$`, "i");
+const RANGE = "(\\d{1,5})(?: ?- ?(\\d{1,5}))?";
+const FACING = `(${NAME})(?: (\\d{1,5}) wide)?(?: (\\d{1,5}) apart)?`;
+const PLACE = new RegExp(`^(?:(${NAME})(?:\\.(\\d{1,5}))?)?(?:(?:^| )${RANGE}(?: ?: ?(?:${RANGE}|${FACING}))?)?$`, "i");
+/** The end of a pose that turns a place to a side, without the side. */
+const AIM = new RegExp(`^(.+) turn (${NAME}(?:\\.\\d{1,5})?(?: ${RANGE}(?: ?: ?(?:${RANGE}|${NAME}))?)?)$`, "i");
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
 /** A problem in the pattern that ends the reading of its line. */
@@ -254,18 +279,47 @@ export function parsePattern(text) {
   /** @type {{ top: Place | null, front: Place | null }} */
   const faces = { top: null, front: null };
   if (budget.stitches < 0) sewing.length = facing.length = 0;
-  for (const { line, from, to } of sewing) attempt(line, () => seams.push(...readSeam(line, from, to, named)));
   for (const { line, side, text } of facing) {
     attempt(line, () => {
       const place = readPlace(text, null, named);
       needCopy(place);
+      if (place.stitches && !Array.isArray(place.stitches)) {
+        throw new PatternError(`The ${side} line tells the page which side is which, so name its stitch by number, such as "${side} ${place.draft.name} 5:1".`);
+      }
       if (place.rounds) faces[side] = toPlace(place, place.rounds, 0);
+    });
+  }
+  for (const { line, from, to } of sewing) {
+    attempt(line, () => {
+      const made = readSeam(line, from, to, named);
+      for (const toward of made.flatMap(sidesOf)) {
+        const missing = NEEDS[toward].find((side) => !faces[side]);
+        if (!missing) continue;
+        // The parser reported the line that it cannot read.
+        if (facing.some(({ side }) => side === missing)) return;
+        throw new PatternError(`The page needs a ${missing} line to know what faces ${towards(toward)}, such as "${missing} Body ${missing === "top" ? "1" : "5:1"}".`);
+      }
+      seams.push(...made);
     });
   }
 
   const stitches = pieces.reduce((sum, p) => p.rounds.reduce((n, r) => n + r.count, sum), 0);
   problems.sort((a, b) => a.line - b.line);
   return { pieces, seams, ...faces, stitches, problems };
+}
+
+/** The sides of the toy that a seam names in its places and its turn. The
+ *  leans of a pose do not count, because every toy has directions.
+ *  @param {Seam} seam @returns {Direction[]} */
+export function sidesOf({ from, to, aim }) {
+  const named = [from, to].flatMap(({ stitches }) => stitches && !Array.isArray(stitches) ? [stitches.toward] : []);
+  return aim ? [...named, aim.toward] : named;
+}
+
+/** A direction as the messages write it after "faces".
+ *  @param {Direction} direction */
+export function towards(direction) {
+  return direction === "up" || direction === "down" ? direction : `the ${direction}`;
 }
 
 /** Starts a piece, which is broken until the rest of its line is read.
@@ -616,11 +670,20 @@ class RoundReader {
  */
 function readSeam(line, from, to, named) {
   const source = readPlace(from, null, named);
-  /** @type {(Side & { pose: Pose[] })[]} */
+  if (source.apart !== null) throw new PatternError('Only the places after "to" can be "apart".');
+  /** @type {(Side & { pose: Pose[], aim: { place: Side, toward: Direction } | null })[]} */
   const targets = [];
   for (const text of to.split(",")) {
-    const { place, pose } = splitPose(text.trim());
-    targets.push({ ...readPlace(place, targets.at(-1) ?? null, named), pose });
+    const { place, pose, aim } = splitPose(text.trim());
+    const target = readPlace(place, targets.at(-1) ?? null, named);
+    const turned = aim && { place: readPlace(aim.place, null, named), toward: aim.toward };
+    if (turned && (turned.place.draft !== source.draft || (turned.place.copy ?? source.copy) !== source.copy)) {
+      throw new PatternError(`The seam turns ${source.draft.name}, so the place after "turn" must be on it.`);
+    }
+    if (turned?.place.stitches && !Array.isArray(turned.place.stitches)) {
+      throw new PatternError('Name the place after "turn" by the number of its stitch, such as "turn Head 7:1 front".');
+    }
+    for (const stitches of spread(target)) targets.push({ ...target, stitches, pose, aim: turned });
   }
   // The parser reported the broken piece on its own line.
   if ([source, ...targets].some((side) => side.draft.broken)) return [];
@@ -632,35 +695,60 @@ function readSeam(line, from, to, named) {
   const seams = [];
   for (const [i, target] of targets.entries()) {
     needCopy(target);
+    /** @type {Seam} */
     const seam = { line, from: toPlace(source, source.rounds ?? [0, 0], i), to: toPlace(target, target.rounds ?? [0, 0], 0), pose: target.pose };
     if (seam.from.piece === seam.to.piece) throw new PatternError(`The seam joins ${target.draft.name} to itself.`);
+    const { aim } = target;
+    if (aim) seam.aim = { place: toPlace(aim.place, aim.place.rounds ?? [0, 0], i), toward: aim.toward };
     // The parser reported the round that it cannot read on its own line.
-    if (source.rounds && target.rounds) seams.push(seam);
+    if (source.rounds && target.rounds && (!aim || aim.place.rounds)) seams.push(seam);
   }
   return seams;
+}
+
+/** Splits a place into the two that lie "apart" on both sides of its
+ *  middle. The first one lies further left.
+ *  @param {Side} side @returns {Side["stitches"][]} */
+function spread({ stitches, apart }) {
+  if (apart === null || !stitches || Array.isArray(stitches)) return [stitches];
+  const offset = (apart + stitches.width) / 2;
+  return [{ ...stitches, offset: -offset }, { ...stitches, offset }];
 }
 
 /** Splits the steps of a pose, such as "down 60 turn 90", from the end of a
  *  place. A piece can have the name of a direction, so the first word always
  *  belongs to the place.
- *  @param {string} text @returns {{ place: string, pose: Pose[] }} */
+ *  @param {string} text
+ *  @returns {{ place: string, pose: Pose[], aim: { place: string, toward: Direction } | null }} */
 function splitPose(text) {
-  const words = text.split(" ");
+  // A side after a colon belongs to the place, so join the two.
+  const words = text.replace(/ ?: ?/g, ":").split(" ");
   /** @type {Pose[]} */
   const pose = [];
+  /** @type {ReturnType<typeof splitPose>["aim"]} */
+  let aim = null;
   for (;;) {
     const degrees = /^\d{1,3}$/.test(words.at(-1) ?? "") ? Number(words.at(-1)) : null;
     const size = degrees === null ? 1 : 2;
     const word = words.at(-size)?.toLowerCase() ?? "";
     if (words.length <= size || !POSE.test(word)) break;
     const toward = /** @type {Pose["toward"]} */ (word);
-    if (toward === "turn" && degrees === null) throw new PatternError('Give the turn in degrees, such as "turn 90".');
+    const [, before = "", place = ""] = degrees === null ? AIM.exec(words.slice(0, -1).join(" ")) ?? [] : [];
+    if (toward !== "turn" && place.includes(" ")) {
+      if (aim) throw new PatternError("A piece can turn only one of its places to a side.");
+      aim = { place, toward };
+      words.splice(0, words.length, ...before.split(" "));
+      continue;
+    }
+    if (degrees === null && (toward === "turn" || place)) {
+      throw new PatternError('Write a turn as degrees, such as "turn 90", or as a place and a side, such as "turn Head 7:1 front".');
+    }
     const most = toward === "turn" ? 360 : 180;
     if (degrees !== null && degrees > most) throw new PatternError(`"${toward}" takes 0 to ${most} degrees, not ${degrees}.`);
     pose.push({ toward, degrees: degrees ?? 180 });
     words.length -= size;
   }
-  return { place: words.join(" "), pose: pose.reverse() };
+  return { place: words.join(" "), pose: pose.reverse(), aim };
 }
 
 /** Refuses a place that does not tell which copy of its piece it means.
@@ -670,7 +758,7 @@ function needCopy({ draft, copy }) {
   throw new PatternError(`${draft.name} has ${draft.copies} copies. Name one, such as ${draft.name}.1.`);
 }
 
-/** @param {Side} side @param {Range} rounds
+/** @param {Omit<Side, "apart">} side @param {Range} rounds
  *  @param {number} turn The copy, from 0, for a side that does not name one.
  *  @returns {Place} */
 function toPlace({ draft, copy, stitches }, rounds, turn) {
@@ -678,8 +766,9 @@ function toPlace({ draft, copy, stitches }, rounds, turn) {
 }
 
 /**
- * A place as the pattern writes it.
- * @typedef {{ draft: Draft, copy: number | null, rounds: Range | null, stitches: Range | null }} Side
+ * A place as the pattern writes it. A place with an `apart` stands for two
+ * places that have that many stitches between them.
+ * @typedef {{ draft: Draft, copy: number | null, rounds: Range | null, stitches: Place["stitches"], apart: number | null }} Side
  *
  * @param {string} text
  * @param {{ draft: Draft, copy: number | null } | null} previous The place
@@ -691,32 +780,46 @@ function toPlace({ draft, copy, stitches }, rounds, turn) {
  */
 function readPlace(text, previous, named) {
   const match = text ? PLACE.exec(text) : null;
-  if (!match) throw new PatternError(`${quote(text)} is not a place such as "Body 12:1-4".`);
-  const [, name, copyText, firstText, lastText, fromText, toText] = match;
+  if (!match) throw new PatternError(`${quote(text)} is not a place such as "Body 12:1-4" or "Body 12:left".`);
+  const [, name, copyText, firstText, lastText, fromText, toText, sideText, widthText, apartText] = match;
   const draft = name ? named.get(name.toLowerCase()) : previous?.draft;
   if (!draft) throw new PatternError(name ? `The pattern has no piece named ${quote(name)}.` : `Name the piece of the place ${quote(text)}.`);
   const copy = copyText ? Number(copyText) : name ? null : previous?.copy ?? null;
-  if (draft.broken) return { draft, copy, rounds: null, stitches: null };
+  const toward = /** @type {Direction | undefined} */ (sideText?.toLowerCase());
+  if (toward && !Object.hasOwn(NEEDS, toward)) {
+    throw new PatternError(`${quote(toward)} is not a side. The sides are up, down, front, back, left, and right.`);
+  }
+  const apart = apartText ? Number(apartText) : null;
+  if (draft.broken) return { draft, copy, rounds: null, stitches: null, apart };
   if (copy !== null && (copy < 1 || copy > draft.copies)) throw new PatternError(`${draft.name} has no copy ${copy}.`);
 
   // The parser reported the missing or unreadable rounds on their own line.
-  if (draft.last === 0) return { draft, copy, rounds: null, stitches: null };
+  if (draft.last === 0) return { draft, copy, rounds: null, stitches: null, apart };
   const first = firstText ? Number(firstText) : draft.last;
   const last = lastText ? Number(lastText) : first;
   if (last < first) throw new PatternError(`Rounds ${first}-${last} run backwards.`);
   if (first < 1 || last > draft.last) throw new PatternError(`${draft.name} has no round ${first < 1 ? first : last}.`);
-  /** @type {Range | null} */
+  /** @type {Place["stitches"]} */
   let stitches = null;
   if (fromText) {
     const from = Number(fromText);
     stitches = [from, toText ? Number(toText) : from];
+  } else if (toward) {
+    stitches = { toward, width: widthText ? Number(widthText) : 1, offset: 0 };
   }
   for (let number = first; number <= last; number++) {
-    if (!draft.counts.get(number)) return { draft, copy, rounds: null, stitches };
+    if (!draft.counts.get(number)) return { draft, copy, rounds: null, stitches, apart };
   }
   const count = draft.counts.get(first) ?? 0;
-  for (const stitch of stitches ?? []) {
-    if (stitch < 1 || stitch > count) throw new PatternError(`Round ${first} of ${draft.name} has stitches 1 to ${count}, not ${stitch}.`);
+  if (Array.isArray(stitches)) {
+    for (const stitch of stitches) {
+      if (stitch < 1 || stitch > count) throw new PatternError(`Round ${first} of ${draft.name} has stitches 1 to ${count}, not ${stitch}.`);
+    }
+  } else if (stitches) {
+    const { width } = stitches;
+    if (width < 1) throw new PatternError("A place is at least 1 stitch wide.");
+    const needs = apart === null ? width : 2 * width + apart;
+    if (needs > count) throw new PatternError(`Round ${first} of ${draft.name} has ${count} stitches, but the place takes ${needs}.`);
   }
-  return { draft, copy, rounds: [first, last], stitches };
+  return { draft, copy, rounds: [first, last], stitches, apart };
 }

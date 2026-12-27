@@ -571,6 +571,41 @@ test("a problem leads to its line", async ({ page }) => {
   await expect.poll(() => page.evaluate(() => String(getSelection()))).toBe("2: 7 sc");
 });
 
+test("a side that a round does not have is a problem, whatever the page draws", async ({ page }) => {
+  // The page finds a side on the whole toy, so it assembles the toy for the
+  // check even while it draws one piece, or none without WebGL.
+  const lines = ["piece Ball", "1: 6 sc in mc", "2: inc x6", "3-6: sc around", "piece Eye x2", "1: 4 sc in mc", "top Ball 1", "front Ball 4:1"];
+  const pattern = [...lines, "sew Eye to Ball 4:up 2 apart"].join("\n");
+  await page.goto(address() + await patternToHash(pattern));
+  const problems = page.locator("[data-crochet-problems] button");
+  await expect(problems).toHaveText(['Line 9 Round 4 of Ball faces sideways, so none of its stitches faces up. Name the end "Ball 1" or another side, such as "Ball 4:left".']);
+  await page.getByLabel("Piece", { exact: true }).selectOption("Eye");
+  await expect(page.locator("[data-crochet-summary]")).toHaveText("1 problem in the pattern.");
+  // A line above the seam moves the problem, although the toy is the same.
+  await typeAfter(page, "piece Ball", "\n");
+  await expect(problems).toContainText(["Line 10"]);
+  await page.getByLabel("Pattern").fill(pattern.replace(":up", ":front"));
+  await expect(page.locator("[data-crochet-summary]")).toContainText("Every round fits.");
+  // Each line has a problem of its own, also when two lines name the same
+  // places as one line did.
+  await page.getByLabel("Pattern").fill([...lines, "sew Eye to Ball 4:up, 4:down"].join("\n"));
+  await expect(problems).toHaveCount(1);
+  await page.getByLabel("Pattern").fill([...lines, "sew Eye.1 to Ball 4:up", "sew Eye.2 to Ball 4:down"].join("\n"));
+  await expect(problems).toContainText(["Line 9", "Line 10"]);
+  // A wrong count holds the side back until the author corrects it, although
+  // both patterns draw the same toy.
+  await page.getByLabel("Pattern").fill(pattern.replace("inc x6", "inc x6 (13)"));
+  await expect(problems).toHaveText([/^Line 3 /]);
+  await page.getByLabel("Pattern").fill(pattern);
+  await expect(problems).toHaveText([/^Line 9 /]);
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null;
+  });
+  await page.goto("about:blank");
+  await page.goto(address() + await patternToHash(pattern));
+  await expect(problems).toHaveCount(1);
+});
+
 test("a damaged link and markup in a pattern do no harm", async ({ page }) => {
   await page.goto(`${address()}#p=AAAA`);
   await expect(page.getByText("This link is damaged")).toBeVisible();

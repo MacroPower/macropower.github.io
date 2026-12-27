@@ -73,7 +73,7 @@ const FLAT = 0.55;
 /** How far the skin lies behind the stitches. */
 const INSET = 0.1;
 /** The samples along the outline of a ring. */
-const SAMPLES = 64;
+export const SAMPLES = 64;
 /** The most updates of a ring before the profile of a piece settles. They
  *  take about a tenth of a second. */
 const MAX_STEPS = 1_000_000;

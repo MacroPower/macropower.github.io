@@ -31,4 +31,4 @@ piece Spot x3 @white stuff 0%
 top Cap 1
 front Cap 2:3
 sew Stem to Cap
-sew Spot to Cap 2-4:2-4, 5-7:14-18, 6-8:32-36
+sew Spot to Cap 2-4:front, 5-7:right, 6-8:left

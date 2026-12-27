@@ -7,7 +7,7 @@
 import { assemble } from "./assembly.js";
 import { shapePiece } from "./geometry.js";
 import { hashToPattern, hashToYarn, LinkError, patternToHash } from "./link.js";
-import { parsePattern } from "./notation.js";
+import { parsePattern, sidesOf } from "./notation.js";
 import { installSplitter } from "./split.js";
 import { createViewer, ZOOM_STEP } from "./viewer.js";
 import { DEFAULT_YARN, isYarn, YARNS } from "./yarn.js";
@@ -15,6 +15,7 @@ import { DEFAULT_YARN, isYarn, YARNS } from "./yarn.js";
 /**
  * @typedef {import("./notation.js").Pattern} Pattern
  * @typedef {import("./notation.js").Piece} Piece
+ * @typedef {import("./assembly.js").Toy} Toy
  * @typedef {import("./yarn.js").YarnName} YarnName
  */
 
@@ -53,6 +54,9 @@ function start(root) {
   // The yarn and the model on the canvas as JSON without line numbers, so
   // that an edit to another part of the pattern does not build it again.
   let drawn = "";
+  // The last whole toy and its pattern, as JSON without line numbers.
+  /** @type {{ source: string, toy: Toy | null }} */
+  let built = { source: "", toy: null };
   // The entry that the visitor picked, or null for the first one. An edit
   // can take the piece out of the pattern for a moment, so the select alone
   // forgets the pick.
@@ -205,14 +209,21 @@ function start(root) {
   /** Checks the pattern and shows the result. */
   function show() {
     pattern = parsePattern(text.value);
-    const count = pattern.problems.length;
+    // Only the whole toy tells whether a stitch faces the side that a seam
+    // names.
+    const lost = pattern.seams.some((seam) => sidesOf(seam).length > 0) ? wholeToy()?.problems ?? [] : [];
+    const found = [
+      ...pattern.problems,
+      ...lost.map(({ seam, message }) => ({ line: pattern.seams[seam]?.line ?? 1, message })),
+    ].sort((a, b) => a.line - b.line);
+    const count = found.length;
     summary.textContent = count > 0
       ? `${plural(count, "problem")} in the pattern.`
       : pattern.pieces.length > 0
         ? `Every round fits. ${plural(pattern.pieces.length, "piece")}, ${plural(pattern.stitches, "stitch", "stitches")}.`
         : 'The pattern is empty. Start with a line such as "piece Head".';
 
-    const listed = pattern.problems.slice(0, MAX_LISTED).map((problem) => {
+    const listed = found.slice(0, MAX_LISTED).map((problem) => {
       const button = document.createElement("button");
       button.type = "button";
       button.value = String(problem.line);
@@ -278,14 +289,25 @@ function start(root) {
     showModel();
   }
 
+  /** Assembles the pattern, unless only its lines moved after the last time.
+   *  @returns {Toy | null} */
+  function wholeToy() {
+    const { pieces: all, seams, top, front, problems: unread } = pattern;
+    // The toy has at most one problem for each line, so the key tells which
+    // seams share a line.
+    const lines = seams.map(({ line }) => seams.findIndex((seam) => seam.line === line));
+    const source = withoutLines([all, seams, lines, top, front, unread.length > 0]);
+    if (source !== built.source) built = { source, toy: assemble(pattern) };
+    return built.toy;
+  }
+
   /** Draws the whole toy or the chosen piece. */
   function showModel() {
     const piece = shown[choice.selectedIndex];
     const { pieces: all, seams, top, front } = pattern;
     if (viewer) {
-      const source = piece === null ? { all, seams, top, front } : piece;
-      const next = JSON.stringify([yarn(), source], (key, value) => key === "line" ? undefined : value);
-      if (next !== drawn) viewer.show(piece === null ? assemble(pattern) : piece ? shapePiece(piece) : null, yarn());
+      const next = withoutLines([yarn(), piece === null ? { all, seams, top, front } : piece]);
+      if (next !== drawn) viewer.show(piece === null ? wholeToy() : piece ? shapePiece(piece) : null, yarn());
       drawn = next;
     }
     const visible = viewer !== null && piece !== undefined;
@@ -328,6 +350,13 @@ function element(tag, ...children) {
   const el = document.createElement(tag);
   el.append(...children);
   return el;
+}
+
+/** Writes a part of a pattern as JSON without line numbers, so that the page
+ *  can tell whether an edit changed the part.
+ *  @param {unknown} value @returns {string} */
+function withoutLines(value) {
+  return JSON.stringify(value, (key, part) => key === "line" ? undefined : part);
 }
 
 /** @param {string} color @returns {HTMLElement} */

@@ -1,10 +1,12 @@
 // Puts the pieces of a pattern together at the places that its seams name.
 // The first piece of each seam starts at the surface of the second one and
-// points away from it. The pose on the seam leans it from there. The module
+// points away from it. The pose on the seam leans it from there. A place can
+// name a side of the finished toy, and the module finds its stitch. The module
 // does not simulate gravity or test for pieces that cross. It does not touch
 // the DOM or Three.js, so its tests run in Node.
 
-import { pointOn, shapePiece, smoothstep, stitchColors } from "./geometry.js";
+import { pointOn, SAMPLES, shapePiece, smoothstep, stitchColors } from "./geometry.js";
+import { NEEDS, sidesOf, towards } from "./notation.js";
 import { add, cross, dot, rotate, scale, subtract, turnBetween, unit } from "./vector.js";
 
 /**
@@ -12,7 +14,9 @@ import { add, cross, dot, rotate, scale, subtract, turnBetween, unit } from "./v
  * @typedef {import("./notation.js").Piece} Piece
  * @typedef {import("./notation.js").Place} Place
  * @typedef {import("./notation.js").Pose} Pose
+ * @typedef {import("./notation.js").Seam} Seam
  * @typedef {import("./notation.js").Direction} Direction
+ * @typedef {import("./notation.js").Facing} Facing
  * @typedef {import("./geometry.js").Model} Model
  * @typedef {import("./geometry.js").Shape} Shape
  * @typedef {import("./vector.js").Vec3} Vec3
@@ -42,6 +46,13 @@ import { add, cross, dot, rotate, scale, subtract, turnBetween, unit } from "./v
  *   at a point of the piece.
  *
  * @typedef {{ low: Vec3, high: Vec3 }} Box
+ *
+ * @typedef {object} SeamProblem A seam that names a side of the toy that the
+ *   page cannot find.
+ * @property {number} seam The index into the seams of the pattern.
+ * @property {string} message
+ *
+ * @typedef {Model & { problems: SeamProblem[] }} Toy
  */
 
 /** @type {Readonly<Record<Direction, Readonly<Vec3>>>} */
@@ -53,14 +64,23 @@ const DIRECTIONS = {
 const LIFT = 0.6;
 /** The space between two parts that no seam joins. */
 const GAP = 2;
+/** The least part of a direction that lies across an axis, before a turn
+ *  around the axis can face something that way. It is the sine of 30
+ *  degrees. */
+const ACROSS = 0.5;
+/** The greatest angle between a side and a stitch in the part of a round that
+ *  faces it, in radians. It splits a round evenly between four sides. */
+const SPREAD = Math.PI / 4;
 
 /**
  * @param {Pattern} pattern
- * @returns {Model | null} The toy with its front along z and its top along
+ * @returns {Toy | null} The toy with its front along z and its top along
  *   y, or null when no piece has a round. The parts that no seam joins to
- *   the toy lie beside it.
+ *   the toy lie beside it. A seam with a problem still joins its pieces, at
+ *   a place that the page picks. The toy lists no problems while the pattern
+ *   has problems of its own.
  */
-export function assemble({ pieces, seams, top, front }) {
+export function assemble({ pieces, seams, top, front, problems: unread }) {
   const drawn = [...pieces.keys()].filter((i) => pieces[i]?.rounds.length);
   if (drawn.length === 0) return null;
   // The copies of a piece differ only in their colors.
@@ -79,8 +99,14 @@ export function assemble({ pieces, seams, top, front }) {
 
   // The first pass finds which way the toy stands without the leans, whose
   // directions depend on it.
-  const still = position(main, (v) => v, false);
-  const upright = stand(facing(top, still), facing(front, still));
+  const { places: still, via } = position(main, (v) => v, false);
+  const [up, ahead] = [facing(top, still), facing(front, still)];
+  const upright = stand(up, ahead);
+  /** The first problem of each line of the pattern. The seams of all copies
+   *  can share one line.
+   *  @type {Map<number, SeamProblem>} */
+  const problems = new Map();
+  checkSides();
   /** @type {{ stitches: Float32Array, colors: string[], skin: Model["skin"] }[]} */
   const parts = [];
   /** @type {Box | null} */
@@ -90,7 +116,7 @@ export function assemble({ pieces, seams, top, front }) {
   let y = 0;
   let next = 0;
   for (const group of groups) {
-    const places = position(group, group === main ? upright : (v) => v, true);
+    const { places } = position(group, group === main ? upright : (v) => v, true);
     const placed = group.map((i) => {
       const piece = pieceAt(i);
       return { ...moveShape(shapeOf(i), /** @type {Position} */ (places.get(i))), colors: stitchColors(piece) };
@@ -114,7 +140,7 @@ export function assemble({ pieces, seams, top, front }) {
     }
     parts.push(...placed);
   }
-  return merge(parts);
+  return { ...merge(parts), problems: [...problems.values()] };
 
   /** @param {number} i @returns {Piece} */
   function pieceAt(i) {
@@ -126,9 +152,107 @@ export function assemble({ pieces, seams, top, front }) {
     return /** @type {Shape} */ (shapes.get(pieceAt(i).name));
   }
 
-  /** @param {Place} place @param {boolean} sewn @returns {Spot} */
-  function spotOf(place, sewn) {
-    return findSpot(pieceAt(place.piece), shapeOf(place.piece), place, sewn);
+  /** @param {Place} place @param {boolean} sewn
+   *  @param {Position} [position] Where the piece is, for a place that names
+   *    a side of the toy.
+   *  @returns {Spot} */
+  function spotOf(place, sewn, position) {
+    return findSpot(pieceAt(place.piece), shapeOf(place.piece), place, sewn, position);
+  }
+
+  /** @param {number} seam @param {string} message */
+  function report(seam, message) {
+    const { line } = /** @type {Seam} */ (seams[seam]);
+    // The parser leaves out most lines that it reports, and it keeps a round
+    // with a wrong count. The corrected line can change which way a round
+    // faces, so a seam that looks wrong now can be right.
+    if (unread.length > 0) return;
+    if (!problems.has(line)) problems.set(line, { seam, message });
+  }
+
+  /** Reports each seam that names a side that the top line and the front
+   *  line do not tell. */
+  function checkSides() {
+    const lines = { top, front };
+    const root = pieceAt(/** @type {number} */ (main[0])).name;
+    for (const [i, seam] of seams.entries()) {
+      const needs = new Set(sidesOf(seam).flatMap((side) => NEEDS[side]));
+      if (needs.size === 0) continue;
+      const loose = [seam.to.piece, ...[...needs].map((side) => lines[side]?.piece ?? -1)]
+        .find((piece) => pieces[piece]?.rounds.length && !main.includes(piece));
+      if (loose !== undefined) {
+        report(i, `The page cannot tell the sides of ${pieceAt(loose).name}, because no seam joins it to ${root}.`);
+      }
+      // The toy must stand before the page knows its sides, so the seams that
+      // lead to the top and the front cannot name one.
+      for (const [side, place] of Object.entries(lines)) {
+        for (let step = via.get(place?.piece ?? -1); step; step = via.get(step.under)) {
+          if (step.seam !== i) continue;
+          report(i, `The ${side} line needs this seam to find its place, so the seam cannot name a side. Name a place on ${root} in the ${side} line.`);
+        }
+      }
+      if (needs.has("front") && up && ahead && Math.hypot(...cross(up, ahead)) <= 1e-3) {
+        report(i, "The top line and the front line name places on one axis, so the page cannot tell the front. Name a stitch in one of them.");
+      }
+    }
+  }
+
+  /** Reports a place whose round does not face the side that it names.
+   *  @param {number} seam @param {Place} place @param {Position} position */
+  function checkFacing(seam, { piece, rounds: [first, last], stitches }, position) {
+    if (!stitches || Array.isArray(stitches)) return;
+    const { name, rounds } = pieceAt(piece);
+    const { toward } = stitches;
+    const middle = (rounds.findIndex(({ number }) => number === first) + rounds.findIndex(({ number }) => number === last) + 1) / 2;
+    /** How far the axis of the piece points to a side, from its last round to
+     *  its first one.
+     *  @param {Direction} side */
+    const along = (side) => lookFrom(shapeOf(piece), middle, side, position)[1];
+    if (Math.sqrt(1 - Math.min(1, along(toward) ** 2)) >= ACROSS) return;
+    const end = along(toward) > 0 ? 1 : rounds.at(-1)?.number;
+    const other = /** @type {const} */ (["left", "front", "up"])
+      .reduce((best, side) => Math.abs(along(side)) < Math.abs(along(best)) - 0.01 ? side : best);
+    report(seam, `Round ${first} of ${name} faces sideways, so none of its stitches faces ${towards(toward)}. Name the end "${name} ${end}" or another side, such as "${name} ${first}:${other}".`);
+  }
+
+  /** Finds the turn that a seam adds so that a place on the new piece faces
+   *  its side.
+   *  @param {number} index The index of the seam.
+   *  @param {(turn: number) => Position} attached The position of the new
+   *    piece after a turn in degrees.
+   *  @returns {number} In degrees, or 0 when no turn helps. */
+  function aimed(index, attached) {
+    const { aim, from } = /** @type {Seam} */ (seams[index]);
+    if (!aim) return 0;
+    const shape = shapeOf(aim.place.piece);
+    const spot = spotOf(aim.place, false);
+    // The rounds near the ends face up or down more than sideways, so only
+    // the part across the axis of the piece tells where a stitch lies.
+    const out = spot.whole ? spot.out : outward(shape, spot.ring, spot.turn);
+    const inward = scale(spotOf(from, true).out, -1);
+    const goal = DIRECTIONS[aim.toward];
+    let degrees = 0;
+    // The turn can change how a wide piece bends into its lean, so each pass
+    // corrects the one before it.
+    for (let pass = 0; pass < 3; pass++) {
+      const { turn } = attached(degrees);
+      const axis = turn(spot.at, inward);
+      const [now, then] = [turn(spot.at, out), /** @type {Vec3} */ ([...goal])].map((v) => subtract(v, scale(axis, dot(v, axis))));
+      if (!now || !then) return 0;
+      const { name, rounds } = pieceAt(from.piece);
+      if (Math.hypot(...now) < ACROSS) {
+        const other = spot.whole ? `${name} ${Math.ceil(rounds.length / 2)}:1` : `${name} 1`;
+        report(index, `${name} turns around the place after "turn", so the place cannot face ${towards(aim.toward)}. Name another place, such as "${other}".`);
+        return 0;
+      }
+      if (Math.hypot(...then) < ACROSS) {
+        report(index, `${name} turns around an axis that points to that side or away from it, so no turn makes a place on it face ${towards(aim.toward)}. Name another side.`);
+        return 0;
+      }
+      // A turn of a pose is clockwise.
+      degrees -= (Math.atan2(dot(cross(now, then), axis), dot(now, then)) * 180) / Math.PI;
+    }
+    return degrees;
   }
 
   /** Sorts the pieces into groups that the seams join. The first group is
@@ -162,25 +286,54 @@ export function assemble({ pieces, seams, top, front }) {
    *  the first seam of the pattern that joins a new piece to the placed ones,
    *  so later seams of that piece do not move it.
    *  @param {number[]} group @param {(v: Vec3) => Vec3} start
-   *  @param {boolean} leaning
-   *  @returns {Map<number, Position>} */
-  function position(group, start, leaning) {
+   *  @param {boolean} standing Whether the start gives the toy its sides.
+   *    Before that, the pieces do not lean, and a place that names a side is
+   *    at stitch 1.
+   *  @returns {{ places: Map<number, Position>, via: Map<number, { seam: number, under: number }> }}
+   *    The seam that places each piece, and the piece under it. */
+  function position(group, start, standing) {
     /** @type {Map<number, Position>} */
     const places = new Map();
+    /** @type {Map<number, { seam: number, under: number }>} */
+    const via = new Map();
     for (const i of group.slice(0, 1)) places.set(i, { move: start, turn: (_, v) => start(v) });
     for (;;) {
-      const seam = seams.find(({ from, to }) => places.has(from.piece) !== places.has(to.piece)
+      const index = seams.findIndex(({ from, to }) => places.has(from.piece) !== places.has(to.piece)
         && pieceAt(from.piece).rounds.length && pieceAt(to.piece).rounds.length);
-      if (!seam) return places;
-      const { from, to, pose } = seam;
+      const seam = seams[index];
+      if (!seam) break;
+      const { from, to, pose, aim } = seam;
       const [here, there] = places.has(to.piece) ? [to, from] : [from, to];
       const anchor = /** @type {Position} */ (places.get(here.piece));
-      places.set(there.piece, attach(
-        { shape: shapeOf(here.piece), spot: spotOf(here, here === from), anchor },
-        { shape: shapeOf(there.piece), spot: spotOf(there, there === from) },
-        leaning ? pose : pose.filter(({ toward }) => toward === "turn"),
-      ));
+      const ground = { shape: shapeOf(here.piece), spot: spotOf(here, here === from, standing ? anchor : undefined), anchor };
+      const added = { shape: shapeOf(there.piece), spot: spotOf(there, there === from) };
+      if (standing && there.stitches && !Array.isArray(there.stitches)) {
+        const { name } = pieceAt(there.piece);
+        report(index, `The sides of ${name} depend on this seam, so name its stitch by number and turn it, such as "sew ${name} ${there.rounds[0]}:1 to ${pieceAt(here.piece).name} turn ${name} 1 front".`);
+      }
+      if (standing) checkFacing(index, here, anchor);
+      if (standing && aim && there !== from) {
+        const [name, base] = [pieceAt(there.piece).name, pieceAt(here.piece).name];
+        report(index, `This seam puts ${name} in its place, so it cannot turn ${base}. Name ${name} first, as in "sew ${name} to ${base}".`);
+      }
+      const turn = standing && there === from
+        ? aimed(index, (degrees) => attach(ground, added, [...pose.filter(({ toward }) => toward !== "turn"), { toward: "turn", degrees }]))
+        : 0;
+      places.set(there.piece, attach(ground, added,
+        [...(standing ? pose : pose.filter(({ toward }) => toward === "turn")), { toward: "turn", degrees: turn }]));
+      via.set(there.piece, { seam: index, under: here.piece });
     }
+    if (standing) {
+      // A seam that does not place a piece can still name a wrong side.
+      const used = new Set([...via.values()].map(({ seam }) => seam));
+      for (const [i, seam] of seams.entries()) {
+        for (const place of used.has(i) ? [] : [seam.from, seam.to]) {
+          const at = places.get(place.piece);
+          if (at) checkFacing(i, place, at);
+        }
+      }
+    }
+    return { places, via };
   }
 
   /** @param {Place | null} place @param {Map<number, Position>} places
@@ -224,8 +377,10 @@ function stand(top, front) {
  *  @param {boolean} sewn Whether a seam sews this place down. In a piece of
  *    one round, such a place is on the back, and every other whole round is
  *    on the front.
+ *  @param {Position} [position] Where the piece is in the toy. Without it, a
+ *    place that names a side is at stitch 1.
  *  @returns {Spot} */
-function findSpot({ rounds }, shape, place, sewn) {
+function findSpot({ rounds }, shape, place, sewn, position) {
   const [from, to] = place.rounds.map((number) => rounds.findIndex((round) => round.number === number));
   const first = from ?? 0;
   const last = to ?? 0;
@@ -241,10 +396,18 @@ function findSpot({ rounds }, shape, place, sewn) {
     };
   }
   const { count } = /** @type {Piece["rounds"][number]} */ (rounds[first]);
-  const [a, b] = place.stitches;
-  const span = ((b - a + count) % count) + 1;
   const ring = (first + last + 1) / 2;
-  const turn = (offsets[first + 1] ?? 0) + (a - 1 + span / 2) / count;
+  const start = offsets[first + 1] ?? 0;
+  let span = 1;
+  let turn = start + 0.5 / count;
+  if (Array.isArray(place.stitches)) {
+    const [a, b] = place.stitches;
+    span = ((b - a + count) % count) + 1;
+    turn = start + (a - 1 + span / 2) / count;
+  } else {
+    span = place.stitches.width;
+    if (position) turn = turnToward(shape, ring, place.stitches, count, position);
+  }
   // A wide place can bend around an edge, so its direction is the average
   // over its width.
   const samples = [-0.4, -0.2, 0, 0.2, 0.4].map((part) => facingAt(shape, ring, turn + (part * span) / count));
@@ -279,6 +442,73 @@ function surfaceAt({ sections }, ring, turn) {
 function facingAt(shape, ring, turn) {
   const side = subtract(surfaceAt(shape, ring, turn - 0.01), surfaceAt(shape, ring, turn + 0.01));
   return unit(cross(side, subtract(surfaceAt(shape, ring + 0.5, turn), surfaceAt(shape, ring - 0.5, turn))));
+}
+
+/** The direction from a stitch to later ones, across the axis of the piece.
+ *  A step of one sample on both sides makes it change evenly along the ring.
+ *  @param {Shape} shape @param {number} ring @param {number} turn
+ *  @returns {Vec3} */
+function onward(shape, ring, turn) {
+  return subtract(surfaceAt(shape, ring, turn + 1 / SAMPLES), surfaceAt(shape, ring, turn - 1 / SAMPLES));
+}
+
+/** The direction in which a stitch lies from the axis of the piece.
+ *  @param {Shape} shape @param {number} ring @param {number} turn
+ *  @returns {Vec3} A unit vector at a right angle to the axis. */
+function outward(shape, ring, turn) {
+  const [x, , z] = onward(shape, ring, turn);
+  return unit([-z, 0, x]);
+}
+
+/** Finds a direction of the toy as a ring of a piece sees it.
+ *  @param {Shape} shape @param {number} ring @param {Direction} toward
+ *  @param {Position} position @returns {Vec3} In the coordinates of the
+ *    piece. */
+function lookFrom(shape, ring, toward, { turn }) {
+  const middle = /** @type {Vec3} */ ([0, surfaceAt(shape, ring, 0)[1], 0]);
+  const goal = /** @type {Vec3} */ ([...DIRECTIONS[toward]]);
+  return [dot(turn(middle, [1, 0, 0]), goal), dot(turn(middle, [0, 1, 0]), goal), dot(turn(middle, [0, 0, 1]), goal)];
+}
+
+/** Finds the middle of the part of a ring that faces a side of the toy. The
+ *  place can lie between two stitches, so that the left side and the right
+ *  side mirror each other.
+ *  @param {Shape} shape @param {number} ring @param {Facing} facing
+ *  @param {number} count The stitches that the offset counts.
+ *  @param {Position} position
+ *  @returns {number} How far along the ring, in turns. */
+function turnToward(shape, ring, { toward, offset }, count, position) {
+  const [x, , z] = lookFrom(shape, ring, toward, position);
+  // Every stitch of a flat side faces almost the same way, so a small tilt of
+  // the toy moves the stitch that faces the side best by several stitches. The
+  // two ends of the flat side curve away, so a tilt barely moves them.
+  const [one, two] = [placeAt(-SPREAD), placeAt(SPREAD)];
+  const turn = one + (two - one - Math.round(two - one)) / 2;
+  if (offset === 0) return turn;
+  // A negative offset leads to the left, up, or to the front.
+  const later = position.turn(surfaceAt(shape, ring, turn), onward(shape, ring, turn));
+  const [right, up, front] = later;
+  const most = Math.max(...later.map(Math.abs));
+  const back = Math.abs(right) === most ? right : Math.abs(up) === most ? -up : -front;
+  return turn + (Math.sign(back) * offset) / count;
+
+  /** Finds the place that faces a direction near the side.
+   *  @param {number} tilt The angle between the direction and the side. */
+  function placeAt(tilt) {
+    const goal = rotate([x, 0, z], [0, 1, 0], tilt);
+    // The place on a circle is less than a quarter turn from the one on any
+    // other outline. Later stitches lie further toward the direction only
+    // before the place.
+    const guess = Math.atan2(-goal[2], goal[0]) / (2 * Math.PI);
+    let low = guess - 0.25;
+    let high = guess + 0.25;
+    for (let i = 0; i < 30; i++) {
+      const middle = (low + high) / 2;
+      if (dot(onward(shape, ring, middle), goal) > 0) low = middle;
+      else high = middle;
+    }
+    return (low + high) / 2;
+  }
 }
 
 /**

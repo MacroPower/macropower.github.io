@@ -253,7 +253,7 @@ describe("seams", () => {
     ["sew Arm.1 to Body 1:0", "Round 1 of Body has stitches 1 to 6, not 0."],
     ["sew Arm.1 to Body 1-2:7", "Round 1 of Body has stitches 1 to 6, not 7."],
     ["sew Arm.1 to Body 3-2", "Rounds 3-2 run backwards."],
-    ["sew Arm.1 to Body 3:", '"Body 3:" is not a place such as "Body 12:1-4".'],
+    ["sew Arm.1 to Body 3:", '"Body 3:" is not a place such as "Body 12:1-4" or "Body 12:left".'],
     ["sew Arm.1 to Arm.1 1", "The seam joins Arm to itself."],
   ])("explains %s", (seam, message) => {
     expect(problems(body + seam)).toEqual([`8: ${message}`]);
@@ -284,10 +284,10 @@ describe("seams", () => {
   });
 
   it.each([
-    ["sew Arm.1 to Body 3 turn", 'Give the turn in degrees, such as "turn 90".'],
+    ["sew Arm.1 to Body 3 turn", 'Write a turn as degrees, such as "turn 90", or as a place and a side, such as "turn Head 7:1 front".'],
     ["sew Arm.1 to Body 3 down 181", '"down" takes 0 to 180 degrees, not 181.'],
     ["sew Arm.1 to Body 3 turn 361", '"turn" takes 0 to 360 degrees, not 361.'],
-    ["sew Arm.1 to Body 3 over 20", '"Body 3 over 20" is not a place such as "Body 12:1-4".'],
+    ["sew Arm.1 to Body 3 over 20", '"Body 3 over 20" is not a place such as "Body 12:1-4" or "Body 12:left".'],
     ["sew Arm.1 to down 60", 'The pattern has no piece named "down".'],
   ])("explains %s", (seam, message) => {
     expect(problems(body + seam)).toEqual([`8: ${message}`]);
