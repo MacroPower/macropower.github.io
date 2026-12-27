@@ -519,8 +519,13 @@ describe("the model", () => {
 describe("limits", () => {
   const names = Array.from({ length: MAX_PIECES }, (_, i) => `a${i}`);
   const thin = names.map((name) => `piece ${name}\n1: sc in mc\n2-${MAX_STITCHES / MAX_PIECES}: sc around`).join("\n");
+  /** Sews each thin piece to the one before it.
+   *  @param {string} place The place on the piece before, with a pose. */
+  const chain = (place) => `${thin}\n${names.slice(1).map((name, i) => `sew ${name} to a${i} ${place}`).join("\n")}`;
   it.each([
-    ["a chain of thin pieces", `${thin}\n${names.slice(1).map((name, i) => `sew ${name} to a${i} down`).join("\n")}`],
+    ["a chain of thin pieces", chain("down")],
+    ["a chain on single stitches", chain("100:1")],
+    ["a chain on single stitches with turns", chain("100:1 turn 30")],
     ["pieces sewn in a circle", "piece A x2\n1: 6 sc in mc\nsew A.1 to A.2\nsew A.2 to A.1"],
     ["single stitches", "piece A x2\n1: sc in mc\nsew A.1 to A.2 1:1 up back 20"],
     ["wide rounds", "piece A x2\n1: 1000 sc in mc\n2-9: sc around\nsew A.1 to A.2 down"],

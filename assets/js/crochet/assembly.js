@@ -560,9 +560,12 @@ function curvature(shape, spot, way, reach) {
  */
 function attach({ shape: ground, spot: on, anchor }, { shape, spot }, pose) {
   const origin = anchor.move(on.at);
-  const out = anchor.turn(on.at, on.out);
-  const along = anchor.turn(on.at, on.along);
-  const later = anchor.turn(on.at, on.later);
+  // The position of a piece builds on the one under it. Without unit vectors
+  // at right angles here, the rounding error grows with each piece of a chain.
+  const out = unit(anchor.turn(on.at, on.out));
+  const beside = anchor.turn(on.at, on.along);
+  const along = unit(subtract(beside, scale(out, dot(beside, out))));
+  const later = cross(out, along);
 
   // The long side of the end lies along the long side of the place.
   const goal = on.wide ? along : later;
