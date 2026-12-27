@@ -10,8 +10,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// table is a screen with rows to select. A second panel previews the resource
-// in the selected row.
+// table is a screen with rows to select. For the content of the site, a second
+// panel previews the resource in the selected row.
 type table struct {
 	// Open runs on enter in place of [model.show].
 	open func(*model, record) tea.Cmd
@@ -390,8 +390,12 @@ func (t *table) split() (int, int) {
 	return h, t.h - h
 }
 
-// previews reports whether the rows are resources.
-func (t *table) previews() bool { return len(t.rows) > 0 && t.rows[0].res != nil }
+// ofResources reports whether the rows are resources.
+func (t *table) ofResources() bool { return len(t.rows) > 0 && t.rows[0].res != nil }
+
+// previews reports whether the table can show a preview. As in k9s, the tables
+// of the [cluster] have none, and describe shows what their columns do not.
+func (t *table) previews() bool { return t.ofResources() && !t.rows[0].res.simulated() }
 
 func (t *table) crumb() string { return t.kind }
 
@@ -448,7 +452,7 @@ func (t *table) hints() []hint {
 		hs = append(hs, hint{show: "enter", what: t.verb, rank: 1})
 	}
 
-	if found && t.previews() {
+	if found && t.ofResources() {
 		if t.verb != describeVerb {
 			hs = append(hs, hint{show: "d", what: describeVerb, rank: 6})
 		}

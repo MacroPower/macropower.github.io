@@ -14,12 +14,12 @@ func TestPuzzleClues(t *testing.T) {
 	t.Parallel()
 
 	m := start(t, 120, 36)
-	press(m, ":pods", "enter")
+	press(m, ":pods", "enter", "d")
 
 	text := strings.Join(screenLines(m), "\n")
 	assert.Contains(t, text, `Helm release "coffee-operator"`, "the release")
 
-	press(m, "enter")
+	press(m, "esc", "enter")
 	assert.Contains(t, strings.Join(screenLines(m), "\n"), "found no beans in .Values.beans", "the value")
 
 	press(m, "ctrl+a", "/", "helm", "enter")
@@ -27,7 +27,7 @@ func TestPuzzleClues(t *testing.T) {
 	press(m, "enter")
 	assert.Equal(t, "Error: no command"+helmUsage, dialogText(t, m), "the arguments")
 
-	press(m, "esc", "0", ":delete jacob-1", "esc", ":pods", "enter", "/", "jacob", "enter")
+	press(m, "esc", "0", ":delete jacob-1", "esc", ":pods", "enter", "/", "jacob", "enter", "d")
 	assert.Contains(t, strings.Join(screenLines(m), "\n"), "Insufficient coffee", "what waits for it")
 }
 

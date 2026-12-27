@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -205,6 +206,96 @@ func TestPreview(t *testing.T) {
 			"the URL shows in %d lines",
 			h,
 		)
+	}
+}
+
+// The rows of the cluster take the whole height, as in k9s. Only the content of
+// the site has a preview.
+func TestPreviewShowsOnlySiteContent(t *testing.T) {
+	t.Parallel()
+
+	for view, want := range map[string]bool{
+		"posts": true, "projects": true, "cv": true, "links": true, "sponsors": true, "events": true,
+		podsView: false, secretsView: false,
+	} {
+		for _, s := range [][2]int{{80, 24}, {160, 45}} {
+			t.Run(fmt.Sprintf("%s at %dx%d", view, s[0], s[1]), func(t *testing.T) {
+				t.Parallel()
+
+				m := start(t, s[0], s[1])
+				press(m, ":"+view, "enter")
+				fits(t, m, view)
+
+				frames := strings.Count(strings.Join(screenLines(m), "\n"), "└")
+				if want {
+					assert.Contains(t, strings.Join(screenLines(m), "\n"), "preview("+m.top().resource().name+")")
+					assert.Equal(t, 2, frames)
+				} else {
+					assert.NotContains(t, strings.Join(screenLines(m), "\n"), "preview(")
+					assert.Equal(t, 1, frames)
+				}
+			})
+		}
+	}
+}
+
+// The tables of the cluster have no preview, so describe holds what their rows
+// do not show.
+func TestDescribeShowsWhatClusterTablesOmit(t *testing.T) {
+	t.Parallel()
+
+	for _, w := range []int{56, 76} {
+		m := start(t, w+4, 24)
+
+		check := func(r *resource) {
+			t.Helper()
+
+			text := strings.Join(strings.Fields(plainText(strings.Join(r.describe(w), "\n"))), " ")
+			assert.Contains(t, text, "Description: "+r.about, r.name)
+
+			for _, n := range r.notes {
+				assert.Contains(t, text, n, r.name)
+			}
+		}
+
+		for _, r := range podsTable(m.kube, m.site).rows {
+			check(r.res)
+			assert.NotEmpty(t, r.res.notes, r.res.name)
+			assert.Regexp(t, `Restarts: +`+r.cells[3].text+`\n`, plainText(strings.Join(r.res.describe(w), "\n")))
+		}
+
+		for _, r := range secretsTable(m.kube).rows {
+			check(r.res)
+			check(r.res.other)
+		}
+	}
+}
+
+func TestClusterTableHints(t *testing.T) {
+	t.Parallel()
+
+	for view, want := range map[string][]string{
+		podsView: {
+			"enter Logs", "d Describe", "y YAML", "s Shell", "ctrl-k Delete",
+			"/ Filter", "esc Back", ": Command", "shift-n Sort name", "shift-a Sort age",
+		},
+		secretsView: {
+			"enter Describe", "y YAML", "x Decode",
+			"/ Filter", "esc Back", ": Command", "shift-n Sort name", "shift-a Sort age",
+		},
+	} {
+		m := start(t, 120, 36)
+		press(m, ":"+view, "enter")
+
+		var got []string
+
+		for _, h := range topAs[*table](t, m).hints() {
+			if h.show != hintAliases.show && h.show != hintHelp.show && h.show != hintQuit.show {
+				got = append(got, h.show+" "+h.what)
+			}
+		}
+
+		assert.Equal(t, want, got, view)
 	}
 }
 

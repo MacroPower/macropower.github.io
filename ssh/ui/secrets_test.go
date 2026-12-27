@@ -120,20 +120,18 @@ func TestSecretValues(t *testing.T) {
 func TestSecretsTable(t *testing.T) {
 	t.Parallel()
 
-	var got [][5]string
+	var got [][4]string
 
 	for _, r := range secretsTable(start(t, 80, 24).kube).rows {
-		got = append(got, [5]string{
-			r.cells[0].text, r.cells[1].text, r.cells[2].text, r.cells[3].text, r.res.sub[1],
-		})
+		got = append(got, [4]string{r.cells[0].text, r.cells[1].text, r.cells[2].text, r.cells[3].text})
 	}
 
-	assert.Equal(t, [][5]string{
-		{"admin-credentials", "Opaque", "2", "412d", "2 values"},
-		{"bootstrap-token-nggyup", "bootstrap.kubernetes.io/token", "4", "412d", "4 values"},
-		{"etcd-encryption-key", "Opaque", "1", "412d", "1 value"},
-		{"promises", "Opaque", "3", "412d", "3 values"},
-		{releaseName, "helm.sh/release.v1", "1", "3d", "1 value"},
+	assert.Equal(t, [][4]string{
+		{"admin-credentials", "Opaque", "2", "412d"},
+		{"bootstrap-token-nggyup", "bootstrap.kubernetes.io/token", "4", "412d"},
+		{"etcd-encryption-key", "Opaque", "1", "412d"},
+		{"promises", "Opaque", "3", "412d"},
+		{releaseName, "helm.sh/release.v1", "1", "3d"},
 	}, got)
 }
 

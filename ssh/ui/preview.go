@@ -19,8 +19,8 @@ func previewHeight(r *resource, w int) int {
 
 // preview describes a resource in at most h lines. The title, the facts, the
 // text, and the URL come first. The sections of a post or the notes of a CV
-// entry follow when they fit. The URL always shows in two lines or more. A pod
-// has no URL, and its notes are its events.
+// entry follow when they fit. The URL always shows in two lines or more. A
+// sponsor can have no URL.
 func preview(r *resource, w, h int) []string {
 	read := min(w, measure)
 

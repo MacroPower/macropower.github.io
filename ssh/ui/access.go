@@ -82,7 +82,7 @@ func (m *model) leaveLists() {
 // ofResources reports whether the top screen is about resources. A table of
 // resources is, even when it shows no rows.
 func (m *model) ofResources() bool {
-	if t, ok := m.top().(*table); ok && t.previews() {
+	if t, ok := m.top().(*table); ok && t.ofResources() {
 		return true
 	}
 

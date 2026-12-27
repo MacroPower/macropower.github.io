@@ -132,17 +132,11 @@ func (m *model) deletePod(r *resource) tea.Cmd {
 // podResource describes the pod of a as it is now. It does not change with the
 // pod.
 func podResource(c *cluster, a app, s *content.Site) *resource {
-	p, now := c.pods[a], c.clock()
+	p := c.pods[a]
 	bad := p.status == pending || p.status == failed || p.status == crashLoop
-
-	restarts := fmt.Sprintf("%d restarts", p.restarts)
-	if p.restarts == 1 {
-		restarts = "1 restart"
-	}
 
 	r := &resource{
 		kind: podKind, api: "v1", name: p.name, title: p.name, about: podAbout[a], bad: bad,
-		sub:   []string{p.status, restarts, uptime(now.Sub(p.created)) + " old"},
 		notes: podEvents(c, a),
 		logs:  func() []string { return podLogs(c, a, p, s) },
 	}
@@ -178,7 +172,10 @@ func podResource(c *cluster, a app, s *content.Site) *resource {
 	}
 
 	r.fields = append(r.fields, podStatus(a, p)...)
-	r.fields = append(r.fields, field{label: "Events", list: r.notes, kind: paragraphField})
+	r.fields = append(r.fields,
+		field{label: "Description", str: r.about, kind: proseField},
+		field{label: "Events", list: r.notes, kind: paragraphField},
+	)
 
 	return r
 }
@@ -192,6 +189,7 @@ func podStatus(a app, p pod) []field {
 			{label: "Node", str: none},
 			{label: "Status", str: p.status},
 			{path: "status.phase", str: pending},
+			{label: "Restarts", str: fmt.Sprint(p.restarts)},
 			{label: "Reason", str: pendingReason},
 			{label: "Message", str: noCoffee},
 			{path: "status.conditions", kind: itemsField, items: [][]field{{

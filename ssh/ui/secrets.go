@@ -107,7 +107,7 @@ func secretsTable(c *cluster) *table {
 
 	for _, s := range c.secrets() {
 		t.add(
-			secretResource(&s, now), word(s.name), word(s.typ), number(len(s.data)),
+			secretResource(&s), word(s.name), word(s.typ), number(len(s.data)),
 			cell{text: uptime(now.Sub(s.created)), num: -float64(s.created.UnixNano())},
 		)
 	}
@@ -117,12 +117,7 @@ func secretsTable(c *cluster) *table {
 
 // secretResource describes s with its values in base64. The other of the
 // returned resource holds the decoded values, and its other is the first one again.
-func secretResource(s *secret, now time.Time) *resource {
-	count := fmt.Sprintf("%d values", len(s.data))
-	if len(s.data) == 1 {
-		count = "1 value"
-	}
-
+func secretResource(s *secret) *resource {
 	fields := []field{
 		{label: "Namespace", path: "metadata.namespace", str: namespace},
 		{path: "metadata.creationTimestamp", str: s.created.UTC().Format(time.RFC3339)},
@@ -137,11 +132,11 @@ func secretResource(s *secret, now time.Time) *resource {
 	fields = append(fields,
 		field{label: "Labels", list: labels, kind: listField},
 		field{label: "Type", path: "type", str: s.typ},
+		field{label: "Description", str: s.about, kind: proseField},
 	)
 
 	encoded := &resource{
 		kind: secretKind, api: "v1", name: s.name, title: s.name, about: s.about, fields: fields,
-		sub: []string{s.typ, count, uptime(now.Sub(s.created)) + " old"},
 	}
 	decoded := *encoded
 	encoded.other, decoded.other = &decoded, encoded

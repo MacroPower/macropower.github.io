@@ -302,11 +302,17 @@ func TestPodRestarts(t *testing.T) {
 	t.Parallel()
 
 	m := start(t, 80, 24)
-	assert.Contains(t, podResource(m.kube, coffeeOperator, m.site).sub, "847 restarts")
+	shows := func(n string) {
+		t.Helper()
+
+		r := podResource(m.kube, coffeeOperator, m.site)
+		assert.Regexp(t, `Restarts: +`+n+`\n`, plainText(strings.Join(r.describe(76), "\n")))
+	}
+	shows("847")
 
 	m.kube.remove(coffeeOperator)
 	settle(t, m)
-	assert.Contains(t, podResource(m.kube, coffeeOperator, m.site).sub, "1 restart")
+	shows("1")
 }
 
 // A deletion by name does not close a text about another pod.
