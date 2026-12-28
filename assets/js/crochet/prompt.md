@@ -1,6 +1,6 @@
 # Convert a crochet pattern
 
-Convert a written crochet pattern into the notation that these instructions describe. The pattern follows them, or the person attaches it. A web page reads the notation, checks the stitch counts, and draws the finished toy in 3D. Use only what these instructions describe, because the page rejects everything else.
+Convert a written crochet pattern into the notation that these instructions describe. The pattern follows them, or the person attaches it. A web page reads the notation, checks the stitch counts, and draws the finished object in 3D, such as a toy, a mug, or a hat. Use only what these instructions describe, because the page rejects everything else.
 
 If the conversation does not hold a written pattern, ask for it in one sentence and stop.
 
@@ -8,7 +8,7 @@ If the conversation does not hold a written pattern, ask for it in one sentence 
 
 Answer with one code block that holds the whole pattern in the notation, and write nothing before or after it. The person pastes the block into the page.
 
-- Mark each guess and each change with a comment on its own line, directly above the line that it is about. Start the comment with `// GUESS:` and say in a few words what the written pattern left open or what you replaced. The hex value of a color and the `stuff 0%` of a flat piece do not need a mark.
+- Mark each guess and each change with a comment on its own line, directly above the line that it is about. Start the comment with `// GUESS:` and say in a few words what the written pattern left open or what you replaced. The hex value of a color, the `stuff 0%` of a flat piece, and the missing stuffing option of a hollow object do not need a mark.
 - Do not copy the instructions or the story of the written pattern into comments.
 - When the person sends you problems that the page reported, correct them and answer with the whole pattern again.
 
@@ -23,7 +23,7 @@ Each line holds one thing. Case and extra spaces do not matter. `//` starts a co
 | `3: (sc, inc) x6 (18)` | Round 3 of the piece. The number can have a label, as in `Rnd 3: sc around`. |
 | `8-16: sc around` | Rounds 8 to 16, each worked the same way. |
 | `sew Arm to Body 16:left, 16:right` | Sews pieces together. |
-| `top Body 18` | Names the place that faces up on the finished toy. |
+| `top Body 18` | Names the place that faces up on the finished object. |
 | `front Body 12:1` | Names the place that faces the viewer. |
 
 ## Pieces
@@ -34,6 +34,7 @@ Only the name of a piece is required. The options after it can stand in any orde
 - `x2` makes two copies. Without it, the piece has one copy. Never write two pieces that differ only in color or in position, even when the written pattern names them apart. Two eyes and a nose from the same circle are one piece, as in `piece Dot x3 @blue @blue @red`.
 - `@red` is the first yarn. `@#c8322b` works without a color line. With more colors, the copies take the colors in turn, as in `piece Spike x4 @red @blue`. A piece line must not name more colors than copies. Color changes inside the rounds do not count. Without a color, the piece is cream.
 - `stuff 40%` is how firmly the piece is stuffed, from 0% to 100%. Without it, the piece is stuffed firmly. Write about `stuff 70%` for medium stuffing, about `stuff 40%` for light stuffing, and `stuff 0%` for none.
+- `stuff 0%` draws a tube flat, in two layers. Use it for a part that lies flat, such as a wing, an ear, or a strap. Never use it for a hollow object that holds its form, such as a mug and its handle, a basket, a hat, or a plant pot. Leave the option out there, as in `piece Mug @red`, even when the written pattern says not to stuff the object. The page then draws it round, with an open end and without anything inside.
 
 ## Rounds
 
@@ -86,16 +87,16 @@ A seam names the piece that you attach, and then one place for each copy of it. 
 - The number of places must match the number of copies. A place such as `Body 12:front 5 apart` counts as two, and the first copy takes the left one. To attach the copies on separate lines, name each one, as in `sew Arm.1 to Body 16:left`.
 - Attach the small piece to the large one. The page places each piece by its first seam, at the middle of the place. A second seam of the same piece counts only when it attaches the other end, as on a handle.
 - Two kinds of pieces have a flat end with a long side: a tube with `stuff 0%`, and a piece with only a few rounds around a chain. The long side of the end follows the round when the place has at least as many stitches as rounds, such as `Body 10:left` or `Body 9-12:left 4 wide`. It crosses the rounds when the place has more rounds than stitches, such as `Body 9-12:left`.
-- Give every piece except the main one a seam. A piece without one lies beside the toy.
+- Give every piece except the main one a seam. A piece without one lies beside the object.
 
 ### Top and front
 
-Write one top line and one front line in every pattern, also in one without a seam. The page turns the finished toy as they say, and it needs both to find the sides. Both name a place on the main piece by its number, and they depend on whether that piece stands upright or lies in the finished toy:
+Write one top line and one front line in every pattern, also in one without a seam. The page turns the finished object as they say, and it needs both to find the sides. Both name a place on the main piece by its number, and they depend on whether that piece stands upright or lies in the finished object:
 
-- An upright piece has round 1 or the last round at its upper end. Name that round as the top, and a stitch of a middle round as the front, as in `top Body 18` and `front Body 12:1`.
+- An upright piece has round 1 or the last round at its upper end. Name that round as the top, and a stitch of a middle round as the front, as in `top Body 18` and `front Body 12:1`. A mug that starts at the bottom has its last round at the top, and a hat that starts at the crown has the line `top Hat 1`.
 - A lying piece has round 1 or the last round at its front end. Examples are a head that starts at the snout and the body of an animal that stands on four legs. Name that round as the front, and a stitch of the middle one of the widest rounds as the top. With rounds 8 to 12 as the widest rounds, write `front Body 1` and `top Body 10:1`.
 
-The widest rounds are the rounds with the highest count. When two of them are in the middle, name both in the top line of a lying piece, as in `top Body 8-9:1` for the widest rounds 7 to 10. A stitch of another round in that line tilts the whole toy.
+The widest rounds are the rounds with the highest count. When two of them are in the middle, name both in the top line of a lying piece, as in `top Body 8-9:1` for the widest rounds 7 to 10. A stitch of another round in that line tilts the whole object.
 
 When the main piece has copies, name the first one in both lines, as in `top Arm.1 12`.
 
@@ -108,15 +109,16 @@ Stitch 1 fits when every stitch of the round looks the same. These pieces need a
 
 ### Sides
 
-The sides are `up`, `down`, `front`, `back`, `left`, and `right`. They are the sides of the finished toy as the viewer sees it, on the main piece and on every sewn piece. The rounds count from round 1 of the piece, so look up which end of the piece is round 1 before you choose a round.
+The sides are `up`, `down`, `front`, `back`, `left`, and `right`. They are the sides of the finished object as the viewer sees it, on the main piece and on every sewn piece. The rounds count from round 1 of the piece, so look up which end of the piece is round 1 before you choose a round.
 
 | Written pattern | Upright piece | Lying piece |
 | --- | --- | --- |
 | "eyes between rounds 8 and 9, 5 stitches apart" | `Head 8-9:front 5 apart` | `Head 8-9:up 5 apart` |
 | "ears on both sides, over rounds 4 to 7" | `Head 4-7:left, 4-7:right` | `Head 4-7:left, 4-7:right` |
-| "nose at the front" | `Head 10:front` | `Head 1` |
+| "nose at the front", "button in the middle of the front" | `Head 10:front` | `Head 1` |
 | "two legs at the front", "four legs under the body" | `Body 4:front 4 apart` | `Body 5:down 4 apart, 14:down 4 apart` |
 | "tail at the back" | `Body 4:back` | `Body` |
+| "leaf on top" | `Pumpkin` | `Pumpkin 9:up` |
 
 When the written pattern does not tell the distance between two places, choose one and mark it as a guess.
 
@@ -133,7 +135,7 @@ A sewn piece points straight away from the surface under it. Steps after a place
 - `up`, `down`, `front`, `back`, `left`, and `right` lean the piece in that direction, by 0 to 180 degrees. A lean stops when the piece points in its direction, so `down` without a number points it straight down.
 - `turn Head 8:1 front` spins the piece around its own axis until that place on it faces that side. Name the attached piece, and write its stitch as a number.
 - `turn 90` spins the piece by 0 to 360 degrees, clockwise when you look at the seam from outside.
-- The page does not simulate gravity, so arms that hang and legs that point forward need a pose.
+- The page does not simulate gravity, so arms that hang, legs that point forward, and branches that point up need a pose.
 
 ### Handle
 
@@ -148,6 +150,12 @@ A handle, a strap, or a loop attaches by both ends. Write one seam for its round
 - A piece whose ends are on opposite sides leads over the top. A piece with both ends on one side stands away from that side. A pose after a place leans only that end, so write the same pose after both places to lead the whole piece another way, such as `down` under the bottom.
 - Two handles of a bag, each with both ends on one side, need stitch numbers and the pose `up`. When the last round has 40 stitches and stitch 1 faces the front, write `sew Handle.1 1 to Bag 20:36 up` and `sew Handle.1 to Bag 20:6 up` for the handle at the front, and `sew Handle.2 1 to Bag 20:16 up` and `sew Handle.2 to Bag 20:26 up` for the one at the back.
 
+### Inside a hollow object
+
+A piece inside a hollow object, such as a plant in a pot or the coffee in a mug, attaches to a whole round of that object. The piece starts at the height of the round and points through the opening. When the opening is the last round, name a round that is at least 1 higher than half of the number of rounds. In a pot of 10 rounds, name round 6 or a later one. In a pot of 11 rounds, name round 7 or a later one. A piece on an earlier round points the other way.
+
+For a cactus in a pot of 10 rounds, write `sew Cactus to Pot 8`. For the flat circle of the coffee in a mug of 18 rounds, write `sew Coffee to Cup 15`.
+
 ### Sewn head
 
 An upright head does not need a turn when it starts with a magic circle, ends at the neck, and does not have a face in another color. Write `sew Head to Body`, or `sew Head to Body 4:up up` on a lying body, and name the sides of the head for its eyes and ears. The surface of a lying body slopes near its front end, and the second `up` keeps the head upright there.
@@ -160,23 +168,28 @@ Three kinds of heads need a turn, so that the right part faces the front:
 | It starts from a chain, such as with 24 stitches in round 1, and a long side is its face | `sew Head to Body turn Head 1:7 front` |
 | It starts at the snout, such as with rounds 8 to 12 as its widest rounds | `sew Head 10:1 to Body turn Head 1 front` |
 
-In a head that starts from a chain, the middle of a long side is near stitch 1 + N / 4 of round 1, where N is the count of that round.
+Find the stitch of a long side as for the front line of a piece that starts from a chain.
 
-Attach a head that starts at the snout by one stitch, which becomes its lower side. Such a head lies, also on an upright body.
+A head that starts at the snout lies, also on an upright body. Attach it by a stitch of the middle one of its widest rounds, which becomes its lower side. When two rounds are in the middle, name both, as in `Head 8-9:1` for the widest rounds 7 to 10. A stitch of another round tilts the nose up or down. On a lying body, add `up` to keep the head level, as in `sew Head 10:1 to Body 4:up up turn Head 1 front`.
 
-Take the stitch from the middle one of the widest rounds, which are the rounds with the highest count. When two rounds are in the middle, name both, as in `Head 8-9:1` for the widest rounds 7 to 10. A stitch of another round tilts the nose up or down.
+Stitch 1 fits when no side of the head has another color. Otherwise, find the stitch from the part in another color:
 
-Stitch 1 fits when no side of the head has another color. When the chin, the throat, or the whole underside has another color, take the stitch of that round in the middle of the part. The part then faces down. When two stitches are in the middle, name both. With the underside in stitches 9 to 14 of round 10, write `sew Head 10:11-12 to Body turn Head 1 front`. Do not name every stitch of the part, because a wide place can sink the head into the body.
+1. Look at the part in the round that you sew. Only when the part is not in that round, look at it in one of its own rounds. Take the middle of the first and the last stitch of the part there. When the part runs past the end of the round, add the count of that round to the last stitch before you take the middle.
+2. When you looked at another round, multiply the middle by the count of the round that you sew. Then divide the result by the count of the round that you looked at.
+3. A chin, a throat, or an underside faces down, so keep the result. A face, a blaze, or another part of the upper side faces up, so add half of the count of the round that you sew, rounded down.
+4. Round the result to a whole number. When it is halfway between two stitches, name both. When a stitch number is higher than the count of the round that you sew, subtract that count from it.
 
-When the part lies only in other rounds, still attach the head by the middle one of the widest rounds. The stitch numbers are the same when both rounds have the same count. Otherwise, take the number of the middle stitch of the part in one of its rounds. Multiply it by the count of the widest round, divide the result by the count of the round of the part, and round it to a whole number. For example, a chin lies in stitches 7 to 12 of round 4, which has 18 stitches. The widest rounds are rounds 6 to 14 with 30 stitches. The middle of the chin is 9.5, so write `sew Head 10:16 to Body turn Head 1 front`.
+The head in the first two rows has 24 stitches in round 10. The head in the other rows has 18 stitches in round 4 and 30 stitches in round 10. Round 10 is the middle one of the widest rounds of both heads, and the parts in round 4 do not reach round 10.
 
-When the part runs past the end of its round, add the count of that round to its last stitch before you take the middle. When a stitch number in the seam is higher than the count of the round that you sew, subtract that count from it. For a chin in stitches 16 to 3 of the same round 4, the middle is (16 + 21) / 2 = 18.5. The result is 31, so write `sew Head 10:1 to Body turn Head 1 front`.
+| Part in another color | Result | Seam |
+| --- | --- | --- |
+| Underside in stitches 9 to 14 of round 10 | 11.5 | `sew Head 10:11-12 to Body turn Head 1 front` |
+| Face in stitches 9 to 14 of round 10 | 11.5 + 12 = 23.5 | `sew Head 10:23-24 to Body turn Head 1 front` |
+| Chin in stitches 7 to 12 of round 4 | 9.5 x 30 / 18 = 15.8 | `sew Head 10:16 to Body turn Head 1 front` |
+| Chin in stitches 16 to 3 of round 4 | 18.5 x 30 / 18 = 30.8 | `sew Head 10:1 to Body turn Head 1 front` |
+| Blaze in stitches 7 to 12 of round 4 | 15.8 + 15 = 30.8 | `sew Head 10:1 to Body turn Head 1 front` |
 
-When the face, a blaze, or another part of the upper side has another color, take the opposite stitch, so that the part faces up. Find the middle of the part in the same way as for an underside or a chin. Then add half of the count of the round that you sew, rounded down, to each stitch number. When a result is higher than that count, subtract the count from it. With the face in stitches 9 to 14 of round 10, which has 24 stitches, write `sew Head 10:23-24 to Body turn Head 1 front`.
-
-For a blaze in stitches 7 to 12 of round 4 on the head with 30 stitches, the middle is stitch 16 of round 10. The opposite stitch is 16 + 15 - 30 = 1, so write `sew Head 10:1 to Body turn Head 1 front`.
-
-On a lying body, add `up` to keep the head level, as in `sew Head 10:1 to Body 4:up up turn Head 1 front`.
+Do not name every stitch of the part, because a wide place can sink the head into the body.
 
 ## Terms
 
@@ -229,7 +242,7 @@ The notation cannot express everything. Never invent a stitch, a word, or a symb
 | An open end that is pressed flat and closed with "sc through both layers" | Leave that round out, and sew the round before it, such as `sew Arm to Body 16:left, 16:right` |
 | Stitches that a round leaves unworked for later | Work the round over every stitch, and start the later part as its own piece |
 | Safety eyes and buttons | A small flat piece, such as `1: 4 sc in mc` with `stuff 0%` |
-| Embroidery, wire, hair, and glued parts | Leave them out, or make a small piece when the toy looks wrong without them |
+| Embroidery, wire, hair, and glued parts | Leave them out, or make a small piece when the object looks wrong without them |
 
 When a part has no replacement, leave it out and say so in a comment. The page accepts at most 20,000 characters, 20,000 stitches, 1,000 stitches in one round, and 100 pieces. The totals of stitches and pieces count every copy.
 
@@ -245,7 +258,9 @@ For example, `(2 sc, dec) x6` uses 6 x 4 = 24 stitches and makes 6 x 3 = 18. So 
 
 Then check the seams. Each round must exist on its piece, each seam must have one place for each copy, and each name must match its piece. The pattern must have a top line and a front line.
 
-## Example
+## Examples
+
+### Toy
 
 This written pattern uses US terms:
 
@@ -312,6 +327,74 @@ front Body 11:1
 sew Wing to Body 10:left down 70, 10:right down 70
 sew Beak to Body 11:front
 sew Eye to Body 12:front 5 apart
+```
+
+### Hollow object
+
+This written pattern uses US terms, too:
+
+```text
+CACTUS IN A POT
+Pot (terracotta, worked from the bottom up)
+Rnd 1: 6 sc in magic ring (6)
+Rnd 2: 2 sc in each st (12)
+Rnd 3: *sc 1, inc* x 6 (18)
+Rnd 4: *sc 2, inc* x 6 (24)
+Rnd 5: sc in back loops only (24)
+Rnd 6: *sc 3, inc* x 6 (30)
+Rnds 7-10: sc in each st (30). Fasten off. Do not stuff.
+Cactus (green, worked from the top down)
+Rnds 1-4: as for the pot (24)
+Rnds 5-16: sc in each st (24). Stuff firmly. Fasten off, leaving a tail.
+Arms (green, make 2)
+Rnd 1: 6 sc in magic ring (6)
+Rnd 2: *sc 1, inc* x 3 (9)
+Rnds 3-7: sc in each st (9). Stuff lightly. Fasten off, leaving a tail.
+Flower (pink)
+Rnd 1: 6 sc in magic ring (6). Fasten off, leaving a tail.
+Put the cactus into the pot and sew it to the inside of Rnd 8. Sew the arms
+to the sides, one at Rnd 8 and one at Rnd 10. Both arms point up. Sew the
+flower on top.
+```
+
+This is the answer:
+
+```crochet
+color terracotta #c0622f
+color green #3f8f46
+color pink #f08cb4
+
+piece Pot @terracotta
+1: 6 sc in mc (6)
+2: inc x6 (12)
+3: (sc, inc) x6 (18)
+4: (2 sc, inc) x6 (24)
+5: BLO sc around (24)
+6: (3 sc, inc) x6 (30)
+7-10: sc around (30)
+
+piece Cactus @green
+1: 6 sc in mc (6)
+2: inc x6 (12)
+3: (sc, inc) x6 (18)
+4: (2 sc, inc) x6 (24)
+5-16: sc around (24)
+
+piece Arm x2 @green stuff 40%
+1: 6 sc in mc (6)
+2: (sc, inc) x3 (9)
+3-7: sc around (9)
+
+piece Flower @pink stuff 0%
+1: 6 sc in mc (6)
+
+// The pot starts at the bottom, so its last round is the top.
+top Pot 10
+front Pot 8:1
+sew Cactus to Pot 8
+// GUESS: the arms point up at a slant
+sew Arm to Cactus 8:left up 60, 10:right up 60
+sew Flower to Cactus 1
 ```
 
 ## Written pattern
