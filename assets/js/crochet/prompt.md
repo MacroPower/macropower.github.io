@@ -137,11 +137,15 @@ An upright head does not need a turn when it starts with a magic circle, ends at
 | --- | --- |
 | It has a face in another color, such as in stitches 9 to 14 of round 8 | `sew Head to Body turn Head 8:9-14 front` |
 | It starts from a chain, such as with 24 stitches in round 1, and a long side is its face | `sew Head to Body turn Head 1:7 front` |
-| It starts at the snout | `sew Head 8:1 to Body turn Head 1 front` |
+| It starts at the snout, such as with rounds 8 to 12 as its widest rounds | `sew Head 10:1 to Body turn Head 1 front` |
 
 In a head that starts from a chain, the middle of a long side is near stitch 1 + N / 4 of round 1, where N is the count of that round.
 
-Attach a head that starts at the snout by one stitch of a middle round, which becomes its lower side. Such a head lies, also on an upright body. On a lying body, write `sew Head 8:1 to Body 4:up turn Head 1 front`.
+Attach a head that starts at the snout by one stitch, which becomes its lower side. Such a head lies, also on an upright body.
+
+Take the stitch from the middle one of the widest rounds, which are the rounds with the highest count. When two rounds are in the middle, name both, as in `Head 8-9:1` for the widest rounds 7 to 10. A stitch of another round tilts the nose up or down.
+
+On a lying body, add `up` to keep the head level, as in `sew Head 10:1 to Body 4:up up turn Head 1 front`.
 
 ## Terms
 

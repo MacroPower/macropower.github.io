@@ -246,14 +246,39 @@ describe("the prompt", () => {
       expect(width).toBeGreaterThan(1.3 * depth);
     });
 
-    it("turns the snout to the front", () => {
-      const [, lying = ""] = /On a lying body, write `(sew Head [^`]+)`/.exec(prompt) ?? [];
+    it("turns the snout level to the front", () => {
+      const [, first = "", last = "", seam = ""] =
+        /^\| It starts at the snout, such as with rounds (\d+) to (\d+) as its widest rounds \| `(sew Head [^`]+)` \|$/m.exec(prompt) ?? [];
+      const [, lying = ""] = /On a lying body, add `up` to keep the head level, as in `(sew Head [^`]+)`/.exec(prompt) ?? [];
+      const [, both = "", from = "", to = ""] = /name both, as in `(Head [^`]+)` for the widest rounds (\d+) to (\d+)\./.exec(prompt) ?? [];
+      /** A head with a blue tip and a red end. Its rounds have 36 stitches
+       *  from the start to the end, and fewer on both sides of them.
+       *  @param {string} start @param {string} end */
+      const headOf = (start, end) => {
+        const [low, high] = [Number(start), Number(end)];
+        const even = low > 7 ? [`4-${low - 4}: sc around`] : [];
+        return ["piece Head", "1: @#00f 6 sc in mc", "2: @#0f0 inc x6", "3: (sc, inc) x6", ...even,
+          `${low - 3}: (2 sc, inc) x6`, `${low - 2}: (3 sc, inc) x6`, `${low - 1}: (4 sc, inc) x6`, `${low}-${high}: sc around`,
+          `${high + 1}: (4 sc, dec) x6`, `${high + 2}: (3 sc, dec) x6`, `${high + 3}: (2 sc, dec) x6`,
+          `${high + 4}: (sc, dec) x6`, `${high + 5}: @#f00 dec x6`];
+      };
+      const swap = (/** @type {string} */ line) => line.replace(/Head \S+/, both);
+      for (const [body, line, head] of /** @type {const} */ ([
+        [UPRIGHT, seam, headOf(first, last)], [LYING, lying, headOf(first, last)],
+        [UPRIGHT, swap(seam), headOf(from, to)], [LYING, swap(lying), headOf(from, to)],
+      ])) {
+        const [x = 0, y = 0, z = 0] = offsetOf([...body, ...head, line], "#0000ff", "#ff0000");
+        expect(z, line).toBeGreaterThan(8);
+        expect(Math.abs(x), line).toBeLessThan(0.5);
+        const tilt = (Math.atan2(y, z) * 180) / Math.PI;
+        expect(Math.abs(tilt), `${line} tilts the nose by ${tilt} degrees`).toBeLessThan(10);
+      }
+    });
+
+    it("puts the sewn stitch of a snout head on its lower side", () => {
+      const [, lying = ""] = /as in `(sew Head [^`]+ up turn Head 1 front)`/.exec(prompt) ?? [];
       for (const [body, line] of /** @type {const} */ ([[UPRIGHT, seamOf("It starts at the snout")], [LYING, lying]])) {
-        const head = [...body, "piece Head @#0f0", "1: 6 sc in mc", "2: @#00f inc x6", ...BALL.slice(2), "17: dec x6", line];
-        const [x = 0, , z = 0] = offsetOf(head, GREEN, "#0000ff");
-        expect(z).toBeGreaterThan(3);
-        expect(Math.abs(x)).toBeLessThan(0.5);
-        // The sewn stitch becomes the lower side of the head.
+        const head = [...body, "piece Head @#0f0", ...BALL, "17: dec x6", line];
         expect(offsetOf([...head, ...SPOT, "sew Spot to Head 8:up"], "#ff0000")[1]).toBeGreaterThan(8);
       }
     });
