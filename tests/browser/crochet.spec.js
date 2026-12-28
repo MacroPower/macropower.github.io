@@ -606,6 +606,17 @@ test("a side that a round does not have is a problem, whatever the page draws", 
   await expect(problems).toHaveCount(1);
 });
 
+test("a handle that does not reach both of its places is a problem", async ({ page }) => {
+  // The seams do not name a side, but only the whole toy tells the distance.
+  const lines = ["piece Cup", "1: 24 sc in mc", "2-20: sc around", "piece Handle", "1: 6 sc in mc"];
+  const seams = ["sew Handle 1 to Cup 17:1", "sew Handle to Cup 5:1"];
+  await page.goto(address() + await patternToHash([...lines, "2-5: sc around", ...seams].join("\n")));
+  const problems = page.locator("[data-crochet-problems] button");
+  await expect(problems).toHaveText([/^Line 8 Handle is too short to reach from its first place to this place on Cup\./]);
+  await page.getByLabel("Pattern").fill([...lines, "2-18: sc around", ...seams].join("\n"));
+  await expect(page.locator("[data-crochet-summary]")).toContainText("Every round fits.");
+});
+
 test("a damaged link and markup in a pattern do no harm", async ({ page }) => {
   await page.goto(`${address()}#p=AAAA`);
   await expect(page.getByText("This link is damaged")).toBeVisible();

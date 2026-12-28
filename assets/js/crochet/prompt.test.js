@@ -17,6 +17,7 @@ const COLORS = "color red #f00\ncolor blue #00f\n";
 /** The pieces that the seams in the prompt name. */
 const PARTS = `${COLORS}${[
   ["Body", 36], ["Head", 36], ["Eye", 36], ["Pupil", 6], ["Arm x2", 12], ["Leg x2", 12], ["Spike x3", 6], ["Foot x4", 6],
+  ["Cup", 36], ["Basket", 36], ["Bag", 40], ["Handle x2", 6],
 ].map(([name, count]) => `piece ${name}\n1: ${count} sc in mc\n2-20: sc around`).join("\n")}\n`;
 /** The same pieces with the lines that make the sides of the toy known. */
 const TOY = `${PARTS}top Body 1\nfront Body 9:1\n`;
@@ -47,6 +48,7 @@ function isNotation(span) {
     () => parses(`${COLORS}piece A ${span}\n1: 6 sc in mc`),
     () => parses(`${TOY}${span}`),
     () => parses(`${TOY}sew Head to Body ${span}`),
+    () => parses(`${TOY.replace("Handle x2", "Handle")}${span}`),
     // Two places that are apart need two copies, and two such pairs need four.
     ...["Pupil", "Arm", "Foot"].flatMap((name) => [
       () => parses(`${TOY}sew ${name} to ${span}`),
@@ -290,6 +292,57 @@ describe("the prompt", () => {
     const [x = 0, y = 0] = offsetOf([...body.slice(0, -2), "top Body", front, "piece Leg x2 @#f00 @#00f", ...LIMB, legs], "#ff0000");
     expect(x).toBeLessThan(-5);
     expect(y).toBeLessThan(-3);
+  });
+
+  describe("on a handle", () => {
+    /** Reads the two seams of a row.
+     *  @param {string} row */
+    const seamsOf = (row) => new RegExp(`^\\| ${row} \\| \`(sew [^\`]+)\` \\| \`(sew [^\`]+)\` \\|$`, "m").exec(prompt)?.slice(1) ?? [];
+    /** An open tube of 20 rounds that stands on its round 1.
+     *  @param {string} name @param {number} count */
+    const tube = (name, count) => [`piece ${name}`, `1: ${count} sc in mc`, "2-20: sc around", `top ${name} 20`, `front ${name} 12:1`];
+    /** @param {number} rounds */
+    const handle = (rounds) => ["piece Handle @#f00 stuff 0%", "1: 6 sc in mc", `2-${rounds}: sc around`];
+
+    it("bends it to the side of a mug", () => {
+      const seams = seamsOf("The handle of a mug");
+      expect(seams).toHaveLength(2);
+      const [upper = 0, lower = 0] = seams.map((seam) => Number(/ (\d+):/.exec(seam)?.[1]));
+      expect(prompt).toContain("about one and a half times as many rounds as lie between its two places");
+      const [x = 0, y = 0, z = 0] = offsetOf([...tube("Cup", 36), ...handle(1.5 * (upper - lower)), ...seams], "#ff0000");
+      expect(x).toBeGreaterThan(36 / (2 * Math.PI) + 1);
+      expect(y).toBeCloseTo(((upper + lower) / 2 - 10.5) * 0.93, 0);
+      expect(z).toBeCloseTo(0, 0);
+    });
+
+    it("bends it over a basket", () => {
+      expect(prompt).toContain("A handle over an opening of N stitches needs about 2 N / 3 rounds.");
+      const seams = seamsOf("A handle over the opening of a basket");
+      expect(seams).toHaveLength(2);
+      const over = [...tube("Basket", 36), ...handle((2 * 36) / 3)];
+      const [x = 0, y = 0, z = 0] = offsetOf([...over, ...seams], "#ff0000");
+      expect(x).toBeCloseTo(0, 0);
+      expect(z).toBeCloseTo(0, 0);
+      // The basket ends 9 stitches above its middle, and most of the handle
+      // is higher.
+      expect(y).toBeGreaterThan(11);
+      expect(prompt).toContain("such as `down` under the bottom");
+      expect(offsetOf([...tube("Basket", 36), ...handle(60), ...seams.map((seam) => `${seam} down`)], "#ff0000")[1]).toBeLessThan(0);
+    });
+
+    it("counts the stitches for the handles of a bag", () => {
+      const [, count, ...seams] =
+        /When the last round has (\d+) stitches and stitch 1 faces the front, write `([^`]+)` and `([^`]+)` for the handle at the front, and `([^`]+)` and `([^`]+)`/.exec(prompt) ?? [];
+      expect(seams).toHaveLength(4);
+      const lines = [...tube("Bag", Number(count)), "piece Handle x2 @#f00 @#00f stuff 0%", "1: 6 sc in mc", "2-24: sc around", ...seams];
+      const [front, back] = ["#ff0000", "#0000ff"].map((color) => offsetOf(lines, color));
+      expect(front?.[2]).toBeGreaterThan(4);
+      expect(back?.[2]).toBeLessThan(-4);
+      for (const [x = 0, y = 0] of [front ?? [], back ?? []]) {
+        expect(x).toBeCloseTo(0, 0);
+        expect(y).toBeGreaterThan(11);
+      }
+    });
   });
 
   describe("on a sewn head", () => {

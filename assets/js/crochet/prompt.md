@@ -84,7 +84,7 @@ A seam names the piece that you attach, and then one place for each copy of it. 
 - A flat circle attaches by its last round, too, so its round 1 faces out. To put a second circle on top of it, write `sew Pupil to Eye 1`.
 - A place without a name is on the same piece and the same copy as the place before it, as in `sew Spike to Head 9-12:back, Body 3-6:back, 8-11:back`.
 - The number of places must match the number of copies. A place such as `Body 12:front 5 apart` counts as two, and the first copy takes the left one. To attach the copies on separate lines, name each one, as in `sew Arm.1 to Body 16:left`.
-- Attach the small piece to the large one. The page places each piece by its first seam, at the middle of the place.
+- Attach the small piece to the large one. The page places each piece by its first seam, at the middle of the place. A second seam of the same piece counts only when it attaches the other end, as on a handle.
 - Two kinds of pieces have a flat end with a long side: a tube with `stuff 0%`, and a piece with only a few rounds around a chain. The long side of the end follows the round when the place has at least as many stitches as rounds, such as `Body 10:left` or `Body 9-12:left 4 wide`. It crosses the rounds when the place has more rounds than stitches, such as `Body 9-12:left`.
 - Give every piece except the main one a seam. A piece without one lies beside the toy.
 
@@ -134,6 +134,19 @@ A sewn piece points straight away from the surface under it. Steps after a place
 - `turn Head 8:1 front` spins the piece around its own axis until that place on it faces that side. Name the attached piece, and write its stitch as a number.
 - `turn 90` spins the piece by 0 to 360 degrees, clockwise when you look at the seam from outside.
 - The page does not simulate gravity, so arms that hang and legs that point forward need a pose.
+
+### Handle
+
+A handle, a strap, or a loop attaches by both ends. Write one seam for its round 1 and one seam for its last round. The page bends the piece from one place to the other.
+
+| Piece | Seam of round 1 | Seam of the last round |
+| --- | --- | --- |
+| The handle of a mug | `sew Handle 1 to Cup 17:right` | `sew Handle to Cup 9:right` |
+| A handle over the opening of a basket | `sew Handle 1 to Basket 20:left` | `sew Handle to Basket 20:right` |
+
+- The handle of a mug needs about one and a half times as many rounds as lie between its two places. A handle over an opening of N stitches needs about 2 N / 3 rounds. The page reports a piece that is too short, and it then attaches only the end of the first seam.
+- A piece whose ends are on opposite sides leads over the top. A piece with both ends on one side stands away from that side. A pose after a place leans only that end, so write the same pose after both places to lead the whole piece another way, such as `down` under the bottom.
+- Two handles of a bag, each with both ends on one side, need stitch numbers and the pose `up`. When the last round has 40 stitches and stitch 1 faces the front, write `sew Handle.1 1 to Bag 20:36 up` and `sew Handle.1 to Bag 20:6 up` for the handle at the front, and `sew Handle.2 1 to Bag 20:16 up` and `sew Handle.2 to Bag 20:26 up` for the one at the back.
 
 ### Sewn head
 

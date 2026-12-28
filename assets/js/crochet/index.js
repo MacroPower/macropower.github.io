@@ -4,7 +4,7 @@
 // HTML. The page writes that text only as text, as form values, and as the
 // label of the canvas. viewer.js draws the whole toy or one of its pieces.
 
-import { assemble } from "./assembly.js";
+import { assemble, doublySewn } from "./assembly.js";
 import { shapePiece } from "./geometry.js";
 import { hashToPattern, hashToYarn, LinkError, patternToHash } from "./link.js";
 import { parsePattern, sidesOf } from "./notation.js";
@@ -210,8 +210,9 @@ function start(root) {
   function show() {
     pattern = parsePattern(text.value);
     // Only the whole toy tells whether a stitch faces the side that a seam
-    // names.
-    const lost = pattern.seams.some((seam) => sidesOf(seam).length > 0) ? wholeToy()?.problems ?? [] : [];
+    // names, and whether a piece reaches both of its places.
+    const checked = doublySewn(pattern).size > 0 || pattern.seams.some((seam) => sidesOf(seam).length > 0);
+    const lost = checked ? wholeToy()?.problems ?? [] : [];
     const found = [
       ...pattern.problems,
       ...lost.map(({ seam, message }) => ({ line: pattern.seams[seam]?.line ?? 1, message })),

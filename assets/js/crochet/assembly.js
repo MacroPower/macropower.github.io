@@ -1,10 +1,12 @@
 // Puts the pieces of a pattern together at the places that its seams name.
 // The first piece of each seam starts at the surface of the second one and
-// points away from it. The pose on the seam leans it from there. A place can
-// name a side of the finished toy, and the module finds its stitch. The module
-// does not simulate gravity or test for pieces that cross. It does not touch
-// the DOM or Three.js, so its tests run in Node.
+// points away from it. The pose on the seam leans it from there. A piece with
+// both ends sewn, such as a handle, follows a curve between its two places. A
+// place can name a side of the finished toy, and the module finds its stitch.
+// The module does not simulate gravity or test for pieces that cross. It does
+// not touch the DOM or Three.js, so its tests run in Node.
 
+import { curveBetween } from "./curve.js";
 import { pointOn, SAMPLES, shapePiece, smoothstep, stitchColors } from "./geometry.js";
 import { NEEDS, sidesOf, towards } from "./notation.js";
 import { add, cross, dot, rotate, scale, subtract, turnBetween, unit } from "./vector.js";
@@ -45,10 +47,32 @@ import { add, cross, dot, rotate, scale, subtract, turnBetween, unit } from "./v
  * @property {(point: Vec3, direction: Vec3) => Vec3} turn Maps a direction
  *   at a point of the piece.
  *
+ * @typedef {object} Seat How the end of a piece sits on a surface. The
+ *   vectors after the first three are directions of the toy.
+ * @property {Spot} spot The end, in the coordinates of its piece.
+ * @property {Vec3} long The long side of the end, in the same coordinates.
+ * @property {Vec3} third The direction at right angles to the long side and
+ *   to the axis of the piece, in the same coordinates.
+ * @property {Vec3} origin The middle of the seam in the toy.
+ * @property {Vec3} out Away from the surface.
+ * @property {Vec3} points Where the pose leans the piece.
+ * @property {Vec3} goalLong Where the long side lies.
+ * @property {Vec3} goalThird
+ * @property {number} most Half the width of the end.
+ * @property {(way: Vec3) => number} extent How far the end extends from its
+ *   middle in a direction of the toy.
+ * @property {(side: Vec3) => number} drop How far the surface lies behind the
+ *   plane of the seam at an offset from the middle of the seam.
+ * @property {number} fade How far from the seam the piece takes the curves of
+ *   the surface.
+ *
+ * @typedef {{ shape: Shape, spot: Spot, anchor: Position }} Ground A place
+ *   on a piece that has its position.
+ *
  * @typedef {{ low: Vec3, high: Vec3 }} Box
  *
  * @typedef {object} SeamProblem A seam that names a side of the toy that the
- *   page cannot find.
+ *   page cannot find, or a place that the end of its piece does not reach.
  * @property {number} seam The index into the seams of the pattern.
  * @property {string} message
  *
@@ -71,6 +95,12 @@ const ACROSS = 0.5;
 /** The greatest angle between a side and a stitch in the part of a round that
  *  faces it, in radians. It splits a round evenly between four sides. */
 const SPREAD = Math.PI / 4;
+/** How far a piece between two places stretches before it is too short for
+ *  them. */
+const STRETCH = 1.25;
+/** The most that a piece in a bend takes of the radius of the bend. More of
+ *  it folds the inner side. */
+const INNER = 0.8;
 
 /**
  * @param {Pattern} pattern
@@ -96,6 +126,7 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
   }
   const groups = joined();
   const main = groups[0] ?? [];
+  const curved = bridges();
 
   // The first pass finds which way the toy stands without the leans, whose
   // directions depend on it.
@@ -282,13 +313,50 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
     return [first, ...groups.filter((group) => group !== first)];
   }
 
+  /** Finds the pieces that hang between two places of their group. The end of
+   *  a piece can also carry another one, as a neck carries a head. So both
+   *  places need a way to the first piece of the group that does not pass the
+   *  piece between them. Such a way follows each piece to the one that its
+   *  own seam attaches it to. A piece without a seam of its own hangs on the
+   *  first seam that names it.
+   *  @returns {Map<number, [first: number, second: number]>} The seams of
+   *    each piece. */
+  function bridges() {
+    const found = doublySewn({ pieces, seams });
+    /** The pieces that each piece carries.
+     *  @type {Map<number, number[]>} */
+    const carried = new Map();
+    if (found.size > 0) {
+      const sewn = new Set(seams.map(({ from }) => from.piece));
+      for (const { from, to } of seams) {
+        carried.set(to.piece, [...(carried.get(to.piece) ?? []), from.piece]);
+        if (sewn.has(to.piece)) continue;
+        sewn.add(to.piece);
+        carried.set(from.piece, [...(carried.get(from.piece) ?? []), to.piece]);
+      }
+    }
+    for (const [piece, ends] of found) {
+      const root = groups.find((group) => group.includes(piece))?.[0] ?? piece;
+      const held = new Set([root]);
+      if (root !== piece) {
+        // The loop also visits the pieces that it adds.
+        for (const under of held) {
+          for (const i of carried.get(under) ?? []) if (i !== piece) held.add(i);
+        }
+      }
+      if (root === piece || !ends.every((i) => held.has(/** @type {Seam} */ (seams[i]).to.piece))) found.delete(piece);
+    }
+    return found;
+  }
+
   /** Places the first piece of a group and then the others. Each step takes
    *  the first seam of the pattern that joins a new piece to the placed ones,
-   *  so later seams of that piece do not move it.
+   *  so later seams of that piece do not move it. A piece between two places
+   *  waits until both of them have their position.
    *  @param {number[]} group @param {(v: Vec3) => Vec3} start
    *  @param {boolean} standing Whether the start gives the toy its sides.
-   *    Before that, the pieces do not lean, and a place that names a side is
-   *    at stitch 1.
+   *    Before that, the pieces do not lean or curve, and a place that names
+   *    a side is at stitch 1.
    *  @returns {{ places: Map<number, Position>, via: Map<number, { seam: number, under: number }> }}
    *    The seam that places each piece, and the piece under it. */
   function position(group, start, standing) {
@@ -298,8 +366,22 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
     const via = new Map();
     for (const i of group.slice(0, 1)) places.set(i, { move: start, turn: (_, v) => start(v) });
     for (;;) {
-      const index = seams.findIndex(({ from, to }) => places.has(from.piece) !== places.has(to.piece)
-        && pieceAt(from.piece).rounds.length && pieceAt(to.piece).rounds.length);
+      const joins = (/** @type {Seam} */ { from, to }) => places.has(from.piece) !== places.has(to.piece)
+        && pieceAt(from.piece).rounds.length > 0 && pieceAt(to.piece).rounds.length > 0;
+      /** The two seams of a piece whose first seam has this index, when both
+       *  of its places have their position.
+       *  @param {number} i */
+      const spanned = (i) => {
+        const ends = curved.get(seams[i]?.from.piece ?? -1);
+        return ends?.[0] === i && ends.every((end) => places.has(seams[end]?.to.piece ?? -1)) ? ends : undefined;
+      };
+      let index = seams.findIndex((seam, i) => {
+        const { from, to } = seam;
+        return joins(seam) && (!curved.has(places.has(to.piece) ? from.piece : to.piece) || spanned(i));
+      });
+      // Two such pieces can wait for each other, so the first one takes only
+      // its first seam.
+      if (index < 0) index = seams.findIndex(joins);
       const seam = seams[index];
       if (!seam) break;
       const { from, to, pose, aim } = seam;
@@ -316,12 +398,18 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
         const [name, base] = [pieceAt(there.piece).name, pieceAt(here.piece).name];
         report(index, `This seam puts ${name} in its place, so it cannot turn ${base}. Name ${name} first, as in "sew ${name} to ${base}".`);
       }
+      via.set(there.piece, { seam: index, under: here.piece });
+      const ends = standing ? spanned(index) : undefined;
+      const curve = ends && between(ends, places);
+      if (curve) {
+        places.set(there.piece, curve);
+        continue;
+      }
       const turn = standing && there === from
         ? aimed(index, (degrees) => attach(ground, added, [...pose.filter(({ toward }) => toward !== "turn"), { toward: "turn", degrees }]))
         : 0;
       places.set(there.piece, attach(ground, added,
         [...(standing ? pose : pose.filter(({ toward }) => toward === "turn")), { toward: "turn", degrees: turn }]));
-      via.set(there.piece, { seam: index, under: here.piece });
     }
     if (standing) {
       // A seam that does not place a piece can still name a wrong side.
@@ -336,6 +424,37 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
     return { places, via };
   }
 
+  /** Bends a piece between the places of two seams.
+   *  @param {[first: number, second: number]} ends The indexes of the seams.
+   *  @param {Map<number, Position>} places
+   *  @returns {Position | null} Null when the piece is too short, so that
+   *    only its first seam attaches it. */
+  function between(ends, places) {
+    const [first, second] = /** @type {[Seam, Seam]} */ (ends.map((i) => seams[i]));
+    const { name, rounds } = pieceAt(first.from.piece);
+    const shape = shapeOf(first.from.piece);
+    /** @param {Seam} seam @param {boolean} turned Whether the piece takes the
+     *    turns of the pose. */
+    const sit = ({ from, to, pose }, turned) => {
+      const anchor = /** @type {Position} */ (places.get(to.piece));
+      const ground = { shape: shapeOf(to.piece), spot: spotOf(to, false, anchor), anchor };
+      return seat(ground, spotOf(from, true), turned ? pose : pose.filter(({ toward }) => toward !== "turn"), true);
+    };
+    /** @param {number} [aiming] The index of the seam whose own turns do not
+     *    count, because they add to its aim. */
+    const bend = (aiming) => bridge(sit(first, ends[0] !== aiming), sit(second, ends[1] !== aiming), isFlat(shape));
+    const { stretch, spun } = bend();
+    if (stretch > STRETCH) {
+      const over = pieceAt(second.to.piece).name;
+      report(ends[1], `${name} is too short to reach from its first place to this place on ${over}. It has ${rounds.length} rounds and needs about ${Math.ceil(rounds.length * stretch)}.`);
+      return null;
+    }
+    // Clockwise at one end is counterclockwise at the other one.
+    const [index, sign] = first.aim || !second.aim ? [ends[0], 1] : [ends[1], -1];
+    const still = seams[index]?.aim ? bend(index).spun : spun;
+    return spun(sign * aimed(index, (degrees) => still(sign * degrees)));
+  }
+
   /** @param {Place | null} place @param {Map<number, Position>} places
    *  @returns {Vec3 | null} The direction that the place faces. */
   function facing(place, places) {
@@ -343,6 +462,35 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
     if (!at) return null;
     const spot = spotOf(place, false);
     return at.turn(spot.at, spot.out);
+  }
+}
+
+/** Finds the pieces that seams attach by both ends, such as the handle of a
+ *  mug. The first seam of such a piece attaches one end, and a later seam
+ *  attaches the other end.
+ *  @param {Pick<Pattern, "pieces" | "seams">} pattern
+ *  @returns {Map<number, [first: number, second: number]>} The indexes of the
+ *    two seams of each piece. */
+export function doublySewn({ pieces, seams }) {
+  /** @type {Map<number, number>} */
+  const firsts = new Map();
+  /** @type {Map<number, [number, number]>} */
+  const found = new Map();
+  for (const [i, { from, to }] of seams.entries()) {
+    const { piece } = from;
+    if (found.has(piece) || !pieces[to.piece]?.rounds.length) continue;
+    const first = seams[firsts.get(piece) ?? -1];
+    if (!first) firsts.set(piece, i);
+    else if (endOf(first.from) * endOf(from) < 0) found.set(piece, [seams.indexOf(first), i]);
+  }
+  return found;
+
+  /** @param {Place} place @returns {number} 1 for round 1 of a piece, -1 for
+   *    its last round, and 0 for another place. */
+  function endOf({ piece, rounds: [first, last], stitches }) {
+    const count = pieces[piece]?.rounds.length ?? 0;
+    if (stitches || count < 2) return 0;
+    return last === count ? -1 : Number(last === 1 && first === 1);
   }
 }
 
@@ -549,16 +697,26 @@ function curvature(shape, spot, way, reach) {
   return spread > 0.01 ? (2 * drops) / spread : 0;
 }
 
+/** Whether a piece bends more easily to its flat sides than to its edges.
+ *  @param {Shape} shape */
+function isFlat({ rings }) {
+  const { width = 0, depth = 0 } = rings[Math.floor(rings.length / 2)] ?? {};
+  return width > 1.5 * depth;
+}
+
 /**
- * Joins a piece to one that has its position. The edge of the piece follows
- * the surface under it, and a leaning piece bends out of its seam, as a limb
- * does when its end is sewn down.
- * @param {{ shape: Shape, spot: Spot, anchor: Position }} base
- * @param {{ shape: Shape, spot: Spot }} added
+ * Puts the end of a piece on a surface. The edge of the end follows the
+ * surface under it.
+ * @param {Ground} ground
+ * @param {Spot} spot The end of the piece.
  * @param {Pose[]} pose
- * @returns {Position}
+ * @param {boolean} [level] Whether the pose starts from the direction in which
+ *   the place lies from the axis of the ground, not from the direction away
+ *   from the surface. A wall that slopes outward then does not lead the piece
+ *   down. The more the surface faces up, the less this changes the start.
+ * @returns {Seat}
  */
-function attach({ shape: ground, spot: on, anchor }, { shape, spot }, pose) {
+function seat({ shape: ground, spot: on, anchor }, spot, pose, level = false) {
   const origin = anchor.move(on.at);
   // The position of a piece builds on the one under it. Without unit vectors
   // at right angles here, the rounding error grows with each piece of a chain.
@@ -570,8 +728,7 @@ function attach({ shape: ground, spot: on, anchor }, { shape, spot }, pose) {
   // The long side of the end lies along the long side of the place.
   const goal = on.wide ? along : later;
   const long = spot.whole ? spot.along : spot.wide ? scale(spot.along, -1) : spot.later;
-  const inward = scale(spot.out, -1);
-  const third = cross(long, inward);
+  const third = cross(long, scale(spot.out, -1));
   const degrees = pose.reduce((sum, { toward, degrees }) => toward === "turn" ? sum + degrees : sum, 0);
   // Clockwise, seen from outside.
   const spin = (-degrees * Math.PI) / 180;
@@ -580,8 +737,7 @@ function attach({ shape: ground, spot: on, anchor }, { shape, spot }, pose) {
   const [halfLong, halfThird] = spot.wide
     ? [spot.length / 2, spot.height / 2]
     : [spot.height / 2, spot.length / 2];
-  /** The extent of the end from its middle in a direction of the toy.
-   *  @param {Vec3} way */
+  /** @param {Vec3} way */
   const extent = (way) => Math.max(0.5, Math.hypot(halfLong * dot(way, goalLong), halfThird * dot(way, goalThird)));
 
   const bends = {
@@ -589,8 +745,7 @@ function attach({ shape: ground, spot: on, anchor }, { shape, spot }, pose) {
     later: curvature(ground, on, "later", extent(later)),
   };
   const most = Math.max(halfLong, halfThird, 0.5);
-  /** How far the surface lies behind the plane of the seam.
-   *  @param {Vec3} side An offset from the middle of the seam. */
+  /** @param {Vec3} side */
   const drop = (side) => {
     const depth = (bends.along * dot(side, along) ** 2 + bends.later * dot(side, later) ** 2) / 2;
     return Math.min(most, Math.max(-most, depth));
@@ -599,19 +754,37 @@ function attach({ shape: ground, spot: on, anchor }, { shape, spot }, pose) {
     Math.abs(drop(scale(goalLong, halfLong))),
     Math.abs(drop(scale(goalThird, halfThird))),
   );
-  const fade = 4 * deepest + 1;
-
-  // How far the piece reaches from its seam, and how flat it is.
-  const reach = shape.sections.reduce((far, { y }) => Math.max(far, (y - spot.at[1]) * inward[1]), 0);
-  const lift = spot.whole ? LIFT * (1 - smoothstep(0.1, 0.35, reach / (2 * most))) : 0;
 
   let points = out;
+  if (level && !on.whole) {
+    const up = Math.max(0, out[1]);
+    points = unit(add(scale(unit(anchor.turn(on.at, outward(ground, on.ring, on.turn))), 1 - up), scale(out, up)));
+  }
   for (const { toward, degrees } of pose) {
     if (toward === "turn") continue;
     const [dx, dy, dz] = DIRECTIONS[toward];
     const { axis, angle } = turnBetween(points, [dx, dy, dz]);
     points = unit(rotate(points, axis, Math.min(angle, (degrees * Math.PI) / 180)));
   }
+  return { spot, long, third, origin, out, points, goalLong, goalThird, most, extent, drop, fade: 4 * deepest + 1 };
+}
+
+/**
+ * Joins a piece to one that has its position. A leaning piece bends out of
+ * its seam, as a limb does when its end is sewn down.
+ * @param {Ground} ground
+ * @param {{ shape: Shape, spot: Spot }} added
+ * @param {Pose[]} pose
+ * @returns {Position}
+ */
+function attach(ground, { shape, spot }, pose) {
+  const { long, third, origin, out, points, goalLong, goalThird, most, extent, drop, fade } = seat(ground, spot, pose);
+  const inward = scale(spot.out, -1);
+
+  // How far the piece reaches from its seam, and how flat it is.
+  const reach = shape.sections.reduce((far, { y }) => Math.max(far, (y - spot.at[1]) * inward[1]), 0);
+  const lift = spot.whole ? LIFT * (1 - smoothstep(0.1, 0.35, reach / (2 * most))) : 0;
+
   const { axis, angle } = turnBetween(out, points);
   const toward = cross(axis, out);
   // A bend that is tighter than the piece is thick folds its inner side.
@@ -647,6 +820,71 @@ function attach({ shape: ground, spot: on, anchor }, { shape, spot }, pose) {
       return rotate(turned, axis, angleAt(locate(point).far));
     },
   };
+}
+
+/**
+ * Bends a piece along a curve between two seats, one for each end.
+ * @param {Seat} first @param {Seat} second
+ * @param {boolean} flat Whether the piece bends to its flat sides.
+ * @returns {{ stretch: number, spun: (degrees: number) => Position }} How
+ *   much longer the curve is than the piece, and the position of the piece
+ *   after a turn around its own axis. The turn is clockwise when you look at
+ *   the first end from outside.
+ */
+function bridge(first, second, flat) {
+  const { spot, long, third } = first;
+  const inward = scale(spot.out, -1);
+  const rest = Math.max(dot(subtract(second.spot.at, spot.at), inward), 0.01);
+  const [from, to] = [first, second].map(({ origin, out, points }) => ({ at: origin, out, toward: points }));
+  const curve = curveBetween(/** @type {NonNullable<typeof from>} */ (from), /** @type {NonNullable<typeof to>} */ (to), rest,
+    flat ? first.goalThird : first.goalLong, first.goalLong);
+  const stretch = curve.length / rest;
+  // Each end has the direction that its own seam gives it. An end looks the
+  // same after a half turn, so the piece twists by a quarter turn at most.
+  const { side, ahead } = curve.station(curve.length);
+  const whole = Math.atan2(dot(cross(side, second.goalLong), ahead), dot(side, second.goalLong));
+  const twist = whole - Math.PI * Math.round(whole / Math.PI);
+
+  return { stretch, spun: (degrees) => {
+    const spin = (-degrees * Math.PI) / 180;
+    /** Finds the directions across the piece at a point of the curve.
+     *  @param {number} far */
+    const frame = (far) => {
+      const { at, ahead, side, bend } = curve.station(far);
+      const part = Math.min(1, Math.max(0, far / curve.length));
+      const x = rotate(side, ahead, spin + twist * part);
+      return { at, ahead, bend, x, z: cross(x, ahead) };
+    };
+    const [start, end] = [frame(0), frame(curve.length)];
+    /** Splits a point into its distance along the curve and its offset across
+     *  the piece.
+     *  @param {Vec3} point */
+    const locate = (point) => {
+      const offset = subtract(point, spot.at);
+      const [x, z] = [dot(offset, long), dot(offset, third)];
+      let far = dot(offset, inward) * stretch;
+      // Both edges follow the surfaces under them.
+      const [near, left] = [far, curve.length - far];
+      for (const [{ drop, fade }, at, distance, sign] of /** @type {const} */ ([[first, start, near, -1], [second, end, left, 1]])) {
+        const part = Math.min(1, Math.max(0, 1 - distance / Math.min(fade, curve.length / 2)));
+        far += sign * drop(add(scale(at.x, x), scale(at.z, z))) * part * part;
+      }
+      return { far, x, z };
+    };
+    return {
+      move(point) {
+        const { far, x, z } = locate(point);
+        const { at, bend, ...on } = frame(far);
+        const side = add(scale(on.x, x), scale(on.z, z));
+        const inner = dot(side, bend);
+        return add(at, inner > INNER ? subtract(side, scale(bend, (inner - INNER) / dot(bend, bend))) : side);
+      },
+      turn(point, way) {
+        const on = frame(locate(point).far);
+        return add(scale(on.ahead, dot(way, inward)), add(scale(on.x, dot(way, long)), scale(on.z, dot(way, third))));
+      },
+    };
+  } };
 }
 
 /** @param {Shape} shape @param {Position} position */
