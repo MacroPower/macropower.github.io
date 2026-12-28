@@ -2,6 +2,7 @@
 // test server sends the Content Security Policy that the theme's README
 // documents, so an inline script or style on the page fails the tests.
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -481,6 +482,55 @@ test("an edit reaches the address, and a second link replaces the pattern", asyn
   await expect(page.getByLabel("Pattern")).toHaveValue("piece One\n1: 6 sc in mc");
 });
 
+/** Opens a link at the moment when the page has compressed the next edit for
+ *  the address, before the browser reports the new fragment to the page.
+ *  @param {import("@playwright/test").Page} page @param {string} link */
+async function openLinkDuringNextUpdate(page, link) {
+  await page.evaluate((hash) => {
+    const Real = window.CompressionStream;
+    window.CompressionStream = /** @type {typeof CompressionStream} */ (/** @type {unknown} */ (class {
+      /** @param {CompressionFormat} format */
+      constructor(format) {
+        window.CompressionStream = Real;
+        const { writable, readable } = new Real(format);
+        this.writable = writable;
+        this.readable = readable.pipeThrough(new TransformStream({
+          flush() { location.href = hash; },
+        }));
+      }
+    }));
+  }, link);
+}
+
+test("a link that opens while an edit reaches the address replaces the edit", async ({ page }) => {
+  await page.goto(address());
+  const text = page.getByLabel("Pattern");
+  const link = await patternToHash("piece New\n1: 6 sc in mc", "chenille");
+  await openLinkDuringNextUpdate(page, link);
+  await text.fill("piece Old\n1: 6 sc in mc");
+  await expect(text).toHaveValue("piece New\n1: 6 sc in mc");
+  await expect(page.getByLabel("Yarn", { exact: true })).toHaveValue("chenille");
+  expect(page.url()).toBe(address() + link);
+
+  // The next edit still reaches the address.
+  await text.fill("piece Newer\n1: 6 sc in mc");
+  await expect(page).toHaveURL(address() + await patternToHash("piece Newer\n1: 6 sc in mc", "chenille"));
+});
+
+test("a link that opens after an edit too long for a link replaces the edit", async ({ page }) => {
+  await page.goto(address());
+  const text = page.getByLabel("Pattern");
+  const link = await patternToHash("piece New\n1: 6 sc in mc");
+  // Text that does not compress passes the limit only after the compression.
+  let noise = "";
+  for (let i = 0; noise.length < 18_000; i++) noise += createHash("sha256").update(String(i)).digest("base64url");
+  await openLinkDuringNextUpdate(page, link);
+  await text.fill(`piece Old\n1: 6 sc in mc\n// ${noise}`);
+  await expect(text).toHaveValue("piece New\n1: 6 sc in mc");
+  expect(page.url()).toBe(address() + link);
+  await expect(page.locator("[data-crochet-share]")).toBeEmpty();
+});
+
 test("Back returns from a shared pattern to the example", async ({ page }) => {
   await page.goto(address());
   const link = await patternToHash("piece One\n1: 6 sc in mc");
@@ -498,6 +548,16 @@ test("a pattern that is too long for a link leaves no old link in the address", 
   await page.getByLabel("Pattern").fill(`piece Two\n1: 6 sc in mc\n// ${"x".repeat(20_000)}`);
   await expect(page.getByText("The pattern is too long for a link.")).toBeVisible();
   expect(page.url()).toBe(address());
+});
+
+test("an edit reaches an address with two slashes before the path", async ({ page }) => {
+  await page.goto(address());
+  await page.evaluate(() => history.replaceState(null, "", `${location.origin}//crochet/`));
+  await page.getByLabel("Pattern").fill("piece One\n1: 6 sc in mc");
+  await expect(page).toHaveURL(/[^:]\/\/crochet\/#p=/);
+  await page.getByLabel("Pattern").fill(`piece Two\n1: 6 sc in mc\n// ${"x".repeat(20_000)}`);
+  await expect(page.getByText("The pattern is too long for a link.")).toBeVisible();
+  expect(page.url()).toMatch(/[^:]\/\/crochet\/$/);
 });
 
 test("a refused copy points to the address, which holds the pattern", async ({ page }) => {

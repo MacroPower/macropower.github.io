@@ -68,6 +68,10 @@ function start(root) {
   // Every load and every update of the link takes the next number, and a
   // slow one stops when its number is no longer the last.
   let turn = 0;
+  // The fragment that the page last read or wrote. The browser changes
+  // location.hash before it sends the hashchange event, so another value
+  // there belongs to a link that load has yet to read.
+  let known = location.hash;
 
   text.addEventListener("input", () => {
     show();
@@ -125,10 +129,12 @@ function start(root) {
   async function load() {
     const mine = ++turn;
     clearTimeout(timer);
+    const hash = location.hash;
+    known = hash;
     try {
-      const pattern = await hashToPattern(location.hash);
+      const pattern = await hashToPattern(hash);
       if (mine !== turn) return;
-      if (!location.hash) {
+      if (!hash) {
         // Back can return from a shared pattern to the page without one.
         text.value = example;
         yarns.value = DEFAULT_YARN;
@@ -144,7 +150,7 @@ function start(root) {
         return;
       }
       text.value = pattern;
-      yarns.value = hashToYarn(location.hash);
+      yarns.value = hashToYarn(hash);
       picked = null;
       share.textContent = "";
       show();
@@ -162,7 +168,8 @@ function start(root) {
     timer = setTimeout(() => void updateLink(), LINK_DELAY);
   }
 
-  /** Writes the pattern and the yarn to the URL.
+  /** Writes the pattern and the yarn to the URL, unless a link opened that
+   *  the page has yet to read.
    *  @returns {Promise<boolean>} Whether the URL holds the pattern. */
   async function updateLink() {
     const mine = ++turn;
@@ -170,17 +177,25 @@ function start(root) {
     timer = undefined;
     try {
       const hash = await patternToHash(text.value, yarn());
-      if (mine !== turn) return false;
-      if (hash !== location.hash) history.replaceState(history.state, "", hash);
+      if (mine !== turn || location.hash !== known) return false;
+      if (hash !== known) replaceHash(hash);
       return true;
     } catch (err) {
       if (!(err instanceof LinkError)) throw err;
-      if (mine !== turn) return false;
+      if (mine !== turn || location.hash !== known) return false;
       // Without this, the URL keeps an older pattern than the page shows.
-      history.replaceState(history.state, "", location.pathname + location.search);
+      replaceHash("");
       share.textContent = err.message;
       return false;
     }
+  }
+
+  /** @param {string} hash The new fragment with its #, or "" for none. */
+  function replaceHash(hash) {
+    // An absolute URL, because a path that starts with two slashes, such as
+    // //crochet/, names a host.
+    history.replaceState(history.state, "", new URL(hash, location.href));
+    known = location.hash;
   }
 
   async function copyLink() {
