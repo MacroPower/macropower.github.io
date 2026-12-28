@@ -21,6 +21,7 @@ import { add, cross, dot, rotate, scale, subtract, turnBetween, unit } from "./v
  * @typedef {import("./notation.js").Facing} Facing
  * @typedef {import("./geometry.js").Model} Model
  * @typedef {import("./geometry.js").Shape} Shape
+ * @typedef {import("./torus.js").Frame} Frame
  * @typedef {import("./vector.js").Vec3} Vec3
  *
  * @typedef {object} Spot The middle of a place, in the coordinates of its
@@ -243,7 +244,9 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
     const end = along(toward) > 0 ? 1 : rounds.at(-1)?.number;
     const other = /** @type {const} */ (["left", "front", "up"])
       .reduce((best, side) => Math.abs(along(side)) < Math.abs(along(best)) - 0.01 ? side : best);
-    report(seam, `Round ${first} of ${name} faces sideways, so none of its stitches faces ${towards(toward)}. Name the end "${name} ${end}" or another side, such as "${name} ${first}:${other}".`);
+    // A ring does not have an end.
+    const instead = shapeOf(piece).torus ? "Name" : `Name the end "${name} ${end}" or`;
+    report(seam, `Round ${first} of ${name} faces sideways, so none of its stitches faces ${towards(toward)}. ${instead} another side, such as "${name} ${first}:${other}".`);
   }
 
   /** Finds the turn that a seam adds so that a place on the new piece faces
@@ -272,7 +275,11 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
       if (!now || !then) return 0;
       const { name, rounds } = pieceAt(from.piece);
       if (Math.hypot(...now) < ACROSS) {
-        const other = spot.whole ? `${name} ${Math.ceil(rounds.length / 2)}:1` : `${name} 1`;
+        // Stitch 1 of a bent tube faces along the axis of the ring, and a whole
+        // round faces away from the hole.
+        const across = shape.torus === "bent" && Math.abs(out[2]) < 0.7;
+        const stitch = across ? 1 : Math.ceil(rounds.length / 2);
+        const other = across || spot.whole ? `${name} ${stitch}:1` : `${name} 1`;
         report(index, `${name} turns around the place after "turn", so the place cannot face ${towards(aim.toward)}. Name another place, such as "${other}".`);
         return 0;
       }
@@ -486,10 +493,10 @@ export function doublySewn({ pieces, seams }) {
   return found;
 
   /** @param {Place} place @returns {number} 1 for round 1 of a piece, -1 for
-   *    its last round, and 0 for another place. */
+   *    its last round, and 0 for another place or for a ring. */
   function endOf({ piece, rounds: [first, last], stitches }) {
     const count = pieces[piece]?.rounds.length ?? 0;
-    if (stitches || count < 2) return 0;
+    if (stitches || count < 2 || pieces[piece]?.torus) return 0;
     return last === count ? -1 : Number(last === 1 && first === 1);
   }
 }
@@ -532,8 +539,22 @@ function findSpot({ rounds }, shape, place, sewn, position) {
   const [from, to] = place.rounds.map((number) => rounds.findIndex((round) => round.number === number));
   const first = from ?? 0;
   const last = to ?? 0;
-  const { sections, offsets, rings } = shape;
-  if (!place.stitches) {
+  const { sections, offsets, rings, torus } = shape;
+  if (!place.stitches && torus === "folded") {
+    // The rounds lie around the hole, so a whole round stands for the side of
+    // the ring that holds it. The widest rounds lie on the outside wherever
+    // they are in the piece, so only the height of a round tells its side.
+    const heights = rings.map(({ y }) => y);
+    const middle = (Math.min(...heights) + Math.max(...heights)) / 2;
+    const facing = surfaceAt(shape, (first + last + 1) / 2, 0)[1] > middle - 0.01 ? 1 : -1;
+    const ring = rings.reduce((best, { y }, i) => facing * y > facing * (rings[best]?.y ?? 0) ? i : best, 0);
+    const { y = 0, width = 0, depth = 0 } = rings[ring] ?? {};
+    return {
+      at: [0, y, 0], out: [0, facing, 0], along: [1, 0, 0], later: [0, 0, -facing],
+      whole: true, ring, turn: 0, length: width, height: depth, wide: true,
+    };
+  }
+  if (!place.stitches && !torus) {
     const end = last === rounds.length - 1 && (rounds.length > 1 || sewn);
     const ring = end ? rounds.length : first === 0 ? 0 : (first + last + 1) / 2;
     const facing = end || ring > rounds.length / 2 ? -1 : 1;
@@ -552,6 +573,10 @@ function findSpot({ rounds }, shape, place, sewn, position) {
     const [a, b] = place.stitches;
     span = ((b - a + count) % count) + 1;
     turn = start + (a - 1 + span / 2) / count;
+  } else if (!place.stitches) {
+    // A whole round of a bent tube stands for its stitch on the outer side of
+    // the ring.
+    turn = 0.25;
   } else {
     span = place.stitches.width;
     if (position) turn = turnToward(shape, ring, place.stitches, count, position);
@@ -571,14 +596,38 @@ function findSpot({ rounds }, shape, place, sewn, position) {
   return {
     at: surfaceAt(shape, ring, turn), out, along, later: cross(out, along),
     whole: false, ring, turn, length: ((sections[first + 1]?.length ?? 0) * span) / count, height,
-    wide: span >= last - first + 1,
+    // The long side of a bent tube follows the ring.
+    wide: place.stitches !== null && span >= last - first + 1,
   };
+}
+
+/** Finds the ring of an index that can pass the ends of a piece. A closed tube
+ *  continues at its other end.
+ *  @param {Shape} shape @param {number} ring */
+function holdRing({ sections, torus }, ring) {
+  const last = sections.length - 1;
+  return torus ? ring - last * Math.floor(ring / last) : Math.min(last, Math.max(0, ring));
+}
+
+/** The middle of a ring and the directions of its piece there. The y axis
+ *  leads to earlier rounds, and the other two lie in the plane of the ring.
+ *  @param {Shape} shape @param {number} ring @returns {Frame} */
+function frameAt(shape, ring) {
+  const held = holdRing(shape, ring);
+  const low = shape.sections[Math.floor(held)]?.frame;
+  const high = shape.sections[Math.ceil(held)]?.frame;
+  if (!low || !high) return { at: [0, surfaceAt(shape, ring, 0)[1], 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+  /** @param {(frame: Frame) => Vec3} pick */
+  const mix = (pick) => add(scale(pick(low), Math.ceil(held) - held), scale(pick(high), held - Math.floor(held)));
+  if (low === high) return low;
+  return { at: mix(({ at }) => at), x: unit(mix(({ x }) => x)), y: unit(mix(({ y }) => y)), z: unit(mix(({ z }) => z)) };
 }
 
 /** @param {Shape} shape @param {number} ring @param {number} turn
  *  @returns {Vec3} */
-function surfaceAt({ sections }, ring, turn) {
-  const held = Math.min(sections.length - 1, Math.max(0, ring));
+function surfaceAt(shape, ring, turn) {
+  const { sections } = shape;
+  const held = holdRing(shape, ring);
   const low = Math.floor(held);
   const [a, b] = [low, Math.ceil(held)].map((i) => pointOn(/** @type {Shape["sections"][number]} */ (sections[i]), turn));
   const from = /** @type {Vec3} */ (a);
@@ -604,18 +653,17 @@ function onward(shape, ring, turn) {
  *  @param {Shape} shape @param {number} ring @param {number} turn
  *  @returns {Vec3} A unit vector at a right angle to the axis. */
 function outward(shape, ring, turn) {
-  const [x, , z] = onward(shape, ring, turn);
-  return unit([-z, 0, x]);
+  return unit(cross(onward(shape, ring, turn), frameAt(shape, ring).y));
 }
 
 /** Finds a direction of the toy as a ring of a piece sees it.
  *  @param {Shape} shape @param {number} ring @param {Direction} toward
- *  @param {Position} position @returns {Vec3} In the coordinates of the
- *    piece. */
+ *  @param {Position} position @returns {Vec3} In the directions of the frame
+ *    of the ring. */
 function lookFrom(shape, ring, toward, { turn }) {
-  const middle = /** @type {Vec3} */ ([0, surfaceAt(shape, ring, 0)[1], 0]);
+  const { at, x, y, z } = frameAt(shape, ring);
   const goal = /** @type {Vec3} */ ([...DIRECTIONS[toward]]);
-  return [dot(turn(middle, [1, 0, 0]), goal), dot(turn(middle, [0, 1, 0]), goal), dot(turn(middle, [0, 0, 1]), goal)];
+  return [dot(turn(at, x), goal), dot(turn(at, y), goal), dot(turn(at, z), goal)];
 }
 
 /** Finds the middle of the part of a ring that faces a side of the toy. The
@@ -627,6 +675,7 @@ function lookFrom(shape, ring, toward, { turn }) {
  *  @returns {number} How far along the ring, in turns. */
 function turnToward(shape, ring, { toward, offset }, count, position) {
   const [x, , z] = lookFrom(shape, ring, toward, position);
+  const frame = frameAt(shape, ring);
   // Every stitch of a flat side faces almost the same way, so a small tilt of
   // the toy moves the stitch that faces the side best by several stitches. The
   // two ends of the flat side curve away, so a tilt barely moves them.
@@ -643,11 +692,12 @@ function turnToward(shape, ring, { toward, offset }, count, position) {
   /** Finds the place that faces a direction near the side.
    *  @param {number} tilt The angle between the direction and the side. */
   function placeAt(tilt) {
-    const goal = rotate([x, 0, z], [0, 1, 0], tilt);
+    const [ahead, , aside] = rotate([x, 0, z], [0, 1, 0], tilt);
+    const goal = add(scale(frame.x, ahead), scale(frame.z, aside));
     // The place on a circle is less than a quarter turn from the one on any
     // other outline. Later stitches lie further toward the direction only
     // before the place.
-    const guess = Math.atan2(-goal[2], goal[0]) / (2 * Math.PI);
+    const guess = Math.atan2(-aside, ahead) / (2 * Math.PI);
     let low = guess - 0.25;
     let high = guess + 0.25;
     for (let i = 0; i < 30; i++) {
@@ -783,12 +833,14 @@ function attach(ground, { shape, spot }, pose) {
 
   // How far the piece reaches from its seam, and how flat it is.
   const reach = shape.sections.reduce((far, { y }) => Math.max(far, (y - spot.at[1]) * inward[1]), 0);
-  const lift = spot.whole ? LIFT * (1 - smoothstep(0.1, 0.35, reach / (2 * most))) : 0;
+  // A folded ring rests on its lower side, because it has no edge to sew down.
+  const lift = spot.whole ? LIFT * (shape.torus ? 1 : 1 - smoothstep(0.1, 0.35, reach / (2 * most))) : 0;
 
   const { axis, angle } = turnBetween(out, points);
   const toward = cross(axis, out);
-  // A bend that is tighter than the piece is thick folds its inner side.
-  const bend = spot.whole ? Math.min(1.2 * Math.max(extent(toward), 1) * angle, 0.6 * reach) : 0;
+  // A bend that is tighter than the piece is thick folds its inner side. A
+  // ring leans without a bend.
+  const bend = spot.whole && !shape.torus ? Math.min(1.2 * Math.max(extent(toward), 1) * angle, 0.6 * reach) : 0;
 
   /** Splits a point into its distance from the seam and its offset
    *  across it.

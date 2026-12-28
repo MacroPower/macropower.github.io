@@ -280,7 +280,7 @@ describe("seams", () => {
     ["sew Arm.1 to Body 1-2:7", "Round 1 of Body has stitches 1 to 6, not 7."],
     ["sew Arm.1 to Body 3-2", "Rounds 3-2 run backwards."],
     ["sew Arm.1 to Body 3:", '"Body 3:" is not a place such as "Body 12:1-4" or "Body 12:left".'],
-    ["sew Arm.1 to Arm.1 1", "The seam joins Arm to itself."],
+    ["sew Arm.1 to Arm.1 1", 'The seam joins Arm to itself. To close every copy into a ring, write "sew Arm to Arm 1".'],
   ])("explains %s", (seam, message) => {
     expect(problems(body + seam)).toEqual([`8: ${message}`]);
   });

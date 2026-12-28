@@ -85,7 +85,7 @@ A seam names the piece that you attach, and then one place for each copy of it. 
 - A flat circle attaches by its last round, too, so its round 1 faces out. To put a second circle on top of it, write `sew Pupil to Eye 1`.
 - A place without a name is on the same piece and the same copy as the place before it, as in `sew Spike to Head 9-12:back, Body 3-6:back, 8-11:back`.
 - The number of places must match the number of copies. A place such as `Body 12:front 5 apart` counts as two, and the first copy takes the left one. To attach the copies on separate lines, name each one, as in `sew Arm.1 to Body 16:left`.
-- Attach the small piece to the large one. The page places each piece by its first seam, at the middle of the place. A second seam of the same piece counts only when it attaches the other end, as on a handle.
+- Attach the small piece to the large one. The page places each piece by its first seam, at the middle of the place. A second seam of the same piece counts only when it attaches the other end, as on a handle. The seam that closes a ring does not count as one of these seams.
 - Two kinds of pieces have a flat end with a long side: a tube with `stuff 0%`, and a piece with only a few rounds around a chain. The long side of the end follows the round when the place has at least as many stitches as rounds, such as `Body 10:left` or `Body 9-12:left 4 wide`. It crosses the rounds when the place has more rounds than stitches, such as `Body 9-12:left`.
 - Give every piece except the main one a seam. A piece without one lies beside the object.
 
@@ -106,6 +106,7 @@ Stitch 1 fits when every stitch of the round looks the same. These pieces need a
 - When a lying piece has a face in another color, name the stitches of that part in the top line, as in `top Head 10:9-14`. The face is then on the upper side.
 - When a lying piece has a belly in another color, name the stitches on the opposite side of the round in the top line. The belly then faces down. Add half of the count of the round, rounded down, to the first and the last stitch of the belly. When a result is higher than the count, subtract the count from it. With the belly in stitches 9 to 14 of round 10, which has 24 stitches, write `top Body 10:21-2`.
 - When the piece starts from a chain, stitch 1 lies at one end of the chain. The middle of a long side is near stitch 1 + N / 4 of round 1, where N is the count of that round. With 36 stitches, write `front Body 1:10`.
+- When the piece is a ring, such as a donut or a wreath, take both lines from the "Ring" section.
 
 ### Sides
 
@@ -149,6 +150,26 @@ A handle, a strap, or a loop attaches by both ends. Write one seam for its round
 - The handle of a mug needs about one and a half times as many rounds as lie between its two places. A handle over an opening of N stitches needs about 2 N / 3 rounds. The page reports a piece that is too short, and it then attaches only the end of the first seam.
 - A piece whose ends are on opposite sides leads over the top. A piece with both ends on one side stands away from that side. A pose after a place leans only that end, so write the same pose after both places to lead the whole piece another way, such as `down` under the bottom.
 - Two handles of a bag, each with both ends on one side, need stitch numbers and the pose `up`. When the last round has 40 stitches and stitch 1 faces the front, write `sew Handle.1 1 to Bag 20:36 up` and `sew Handle.1 to Bag 20:6 up` for the handle at the front, and `sew Handle.2 1 to Bag 20:16 up` and `sew Handle.2 to Bag 20:26 up` for the one at the back.
+
+### Ring
+
+A donut, a wreath, or the ring of a teether is a tube whose two ends meet. Write its rounds as one piece, and join its last round to its own round 1 with a seam such as `sew Donut to Donut 1`. The page then draws a closed ring with a hole.
+
+- The seam closes every copy of the piece, so write it one time, also for a piece with `x2`. It does not take a pose.
+- The piece needs at least 3 rounds. When the written pattern starts with a chain of 36 stitches that is joined into a ring, write `1: 36 sc in mc`.
+- The seam does not attach the ring to another piece. A ring that is not the main piece needs a second seam for that, such as `sew Ring to Head 1 turn Ring 1:1 front` for a loop on top of a head whose round 1 faces up. The turn makes the hole of a thin ring face the viewer.
+
+The page closes the tube in one of two ways:
+
+| Tube | Ring | Lines |
+| --- | --- | --- |
+| Wide and short, such as 36 to 60 stitches for 18 rounds | A donut. The tube folds, and its two edges meet in the hole. The rounds on one side of the widest rounds face up, and the ones on the other side face down. | `top Donut 14` and `front Donut 9:1` |
+| Thin and long, such as 12 stitches for 40 rounds | A wreath. The tube bends, and its two ends meet. The rounds follow each other clockwise around the hole. | `top Wreath 1` and `front Wreath 1:1` |
+
+- In the top line of a donut, name a round from the middle of the rounds that face up. For icing in rounds 10 to 18, write `top Donut 14`. The front line names a stitch of the middle one of the widest rounds.
+- The lines in the table hang a wreath with round 1 at the top, and its hole faces the viewer. For a wreath that lies on a table, write `top Wreath 1:1` and `front Wreath 1`.
+- Sew parts to the upper side of a donut at a round that faces up, as in `sew Sprinkle to Donut 14:front, 14:back`. Sew parts to the front of a wreath at the front of a round. With 40 rounds, `sew Flower to Wreath 1:front, 21:front` puts one flower at the top and one at the bottom.
+- A donut that is not the main piece attaches by the side that holds the round in its seam. Name a round from the middle of the rounds that face the other piece, not round 1 or the last round, because both can lie on the same side. For icing in rounds 10 to 18, write `sew Donut 5 to Plate 1`, so that the icing faces away from the plate. For icing in rounds 1 to 9, write `sew Donut 14 to Plate 1`.
 
 ### Inside a hollow object
 
@@ -217,6 +238,7 @@ This table uses US terms on its left side:
 | "work even for 5 rounds" after round 3 | `4-8: sc around` |
 | "in back loops only" | `BLO sc around` |
 | "make 2" | `piece Ear x2` |
+| "sew the last round to the first round", "sew both open edges together" around a hole | `sew Donut to Donut 1` |
 | "change to blue" | `@#3366cc sc around` |
 
 Leave out everything that does not make a stitch of a round, such as a "ch 1" at the start, a "sl st to join" at the end, and stitch markers. When the pattern says that a chain at the start of a round counts as a stitch, write that stitch. Leave out "fasten off", "leave a long tail", and the closing of the last hole. The page closes a last round of 8 stitches or fewer by itself.
@@ -256,7 +278,7 @@ Check every round before you answer:
 
 For example, `(2 sc, dec) x6` uses 6 x 4 = 24 stitches and makes 6 x 3 = 18. So it fits only after a round of 24.
 
-Then check the seams. Each round must exist on its piece, each seam must have one place for each copy, and each name must match its piece. The pattern must have a top line and a front line.
+Then check the seams. Each round must exist on its piece, and each name must match its piece. Each seam must have one place for each copy, except a seam that closes a ring. The pattern must have a top line and a front line.
 
 ## Examples
 

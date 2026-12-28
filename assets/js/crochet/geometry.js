@@ -1,20 +1,24 @@
 // The 3D shape of one crocheted piece, computed from its stitch counts.
 // Each round is a ring whose length is its count of stitches, and
-// neighboring rings sit one stitch apart along the surface. The module does
+// neighboring rings sit one stitch apart along the surface. torus.js closes
+// the rings of a tube whose two ends meet, such as a donut. The module does
 // not use random numbers, so the same piece always gives the same shape. It
 // does not touch the DOM or Three.js, so its tests run in Node.
 
-import { cross, scale, subtract, unit } from "./vector.js";
+import { bendTube, folds, foldTube } from "./torus.js";
+import { add, cross, scale, subtract, unit } from "./vector.js";
 
 /**
  * @typedef {import("./notation.js").Piece} Piece
  * @typedef {import("./notation.js").StitchType} StitchType
+ * @typedef {import("./torus.js").Frame} Frame
  * @typedef {import("./vector.js").Vec3} Vec3
  *
  * @typedef {object} Ring The upper edge of a round. Lengths are in widths
  *   of a single crochet.
  * @property {number} radius The radius of a circle as long as the ring.
- * @property {number} y The height. Round 1 is at the top of the piece.
+ * @property {number} y The height. Round 1 is at the top of a piece with two
+ *   ends. On a bent tube, it is the height that the ring has before the bend.
  * @property {number} width The extent of the ring along x.
  * @property {number} depth The extent of the ring along z.
  *
@@ -24,7 +28,8 @@ import { cross, scale, subtract, unit } from "./vector.js";
  *   rises from the round before it at y = 0 to its own round at y = 1, and
  *   that faces outward along z. An open piece adds the loops along its last
  *   edge, one for each stitch of the last round. A last round of one stitch
- *   does not add a loop.
+ *   does not add a loop, and a tube that closes into a ring does not have an
+ *   edge.
  * @property {string[]} colors The yarn of each matrix, as `#rrggbb`.
  * @property {Skin} skin The fabric behind the stitches, which closes the
  *   gaps between them.
@@ -37,6 +42,10 @@ import { cross, scale, subtract, unit } from "./vector.js";
  * @property {Ring[]} rings
  * @property {Section[]} sections The outline of each ring.
  * @property {number[]} offsets Where stitch 1 of each ring starts, in turns.
+ * @property {"folded" | "bent" | null} torus How a tube closes into a ring, or
+ *   null for a piece with two ends. The last ring of a closed tube lies on
+ *   ring 0. The rounds of a folded tube lie around the hole, and the ones of a
+ *   bent tube lie around the fabric.
  *
  * @typedef {Model & Surface} Shape
  *
@@ -49,6 +58,8 @@ import { cross, scale, subtract, unit } from "./vector.js";
  *
  * @typedef {object} Section A ring with its outline.
  * @property {number} y
+ * @property {Frame | null} frame Where the ring of a bent tube lies, or null
+ *   for a ring that lies level around the y axis.
  * @property {Float64Array} outline The x, the z, and the distance along the
  *   ring of each sample.
  * @property {number} length
@@ -81,6 +92,9 @@ const MAX_STEPS = 1_000_000;
 export const MODEL_STEPS = 3_000_000;
 /** The most rounds of a model whose skin follows each ring closely. */
 const FINE_ROUNDS = 500;
+/** The rounds that each end of a bent tube takes from the other end while its
+ *  profile settles. */
+const LAP = 8;
 
 const COS = Array.from({ length: SAMPLES + 1 }, (_, i) => Math.cos((TAU * i) / SAMPLES));
 const SIN = Array.from({ length: SAMPLES + 1 }, (_, i) => Math.sin((TAU * i) / SAMPLES));
@@ -93,9 +107,8 @@ const SIN = Array.from({ length: SAMPLES + 1 }, (_, i) => Math.sin((TAU * i) / S
  * @returns {Shape}
  */
 export function shapePiece(piece, { pieces, rounds } = { pieces: 1, rounds: piece.rounds.length }) {
-  const { radii, heights } = settle(piece, countSweeps(piece.rounds.length, pieces));
-  const sections = outlines(piece, radii, heights);
-  const { stitches, offsets } = placeStitches(piece, sections);
+  const { radii, sections, torus } = arrange(piece, pieces);
+  const { stitches, offsets } = placeStitches(piece, sections, torus);
   return {
     rings: sections.map(({ y, outline }, i) => ({
       radius: radii[i] ?? 0,
@@ -105,11 +118,41 @@ export function shapePiece(piece, { pieces, rounds } = { pieces: 1, rounds: piec
     })),
     sections,
     offsets,
+    torus,
     stitches,
     colors: stitchColors(piece),
     skin: buildSkin(piece, sections, offsets, rounds > FINE_ROUNDS ? 12 : 48),
     ...bounds(sections),
   };
+}
+
+/** Finds the radius and the outline of every ring.
+ *  @param {Piece} piece @param {number} pieces The pieces of the model.
+ *  @returns {{ radii: Float64Array, sections: Section[], torus: Shape["torus"] }} */
+function arrange(piece, pieces) {
+  const { rounds, stuffing } = piece;
+  const n = rounds.length;
+  if (!piece.torus) {
+    const { radii, heights } = settle(piece, countSweeps(n, pieces));
+    return { radii, sections: outlines(piece, radii, heights), torus: null };
+  }
+  const { rest, rise, bend } = measureRounds(rounds);
+  // The seam joins the edge of the last round to the edge under round 1.
+  rest[0] = rest[n] = ((rest[1] ?? 0) + (rest[n] ?? 0)) / 2;
+  if (folds(rounds.map(({ count }) => count), rise.reduce((sum, h) => sum + h, 0))) {
+    const { radii, heights } = foldTube({ rest, rise, bend }, stuffing, countSweeps(n, pieces));
+    return { radii, sections: Array.from(radii, (radius, i) => section(radius, radius, 1, -(heights[i] ?? 0))), torus: "folded" };
+  }
+  // Each end continues with the rounds of the other one, so the profile does
+  // not change where the two ends meet.
+  const more = Math.min(n, LAP);
+  const lapped = { ...piece, chain: 0, rounds: [...rounds.slice(-more), ...rounds, ...rounds.slice(0, more)] };
+  const settled = settle(lapped, countSweeps(n + 2 * more, pieces));
+  const radii = settled.radii.slice(more, more + n + 1);
+  radii[0] = radii[n] = ((radii[0] ?? 0) + (radii[n] ?? 0)) / 2;
+  const tube = outlines({ ...piece, chain: 0 }, radii, settled.heights.slice(more, more + n + 1));
+  const frames = bendTube(tube.map(({ y }) => -y), Math.max(...tube.map(({ outline }) => Math.abs(outline[3 * (SAMPLES / 4) + 1] ?? 0))));
+  return { radii, sections: tube.map((ring, i) => ({ ...ring, frame: frames[i] ?? null })), torus: "bent" };
 }
 
 /** How often the profile of a piece updates each of its rings. Every piece
@@ -123,7 +166,8 @@ export function countSweeps(rounds, pieces) {
 
 /** Whether the yarn tail draws the last round closed.
  *  @param {Piece} piece */
-function drawnClosed({ rounds }) {
+function drawnClosed({ rounds, torus }) {
+  if (torus) return false;
   const last = rounds.at(-1)?.count ?? 0;
   return last <= DRAWN && last < (rounds.at(-2)?.count ?? 0);
 }
@@ -132,7 +176,7 @@ function drawnClosed({ rounds }) {
  *  @param {Piece} piece */
 function edgeLoops(piece) {
   const last = piece.rounds.at(-1)?.count ?? 0;
-  return last < 2 || drawnClosed(piece) ? 0 : last;
+  return last < 2 || piece.torus || drawnClosed(piece) ? 0 : last;
 }
 
 /** The yarn of each matrix of a Shape, as `#rrggbb`.
@@ -141,6 +185,25 @@ export function stitchColors(piece) {
   const colors = piece.rounds.flatMap(({ stitches }) =>
     stitches.flatMap(({ type, color }) => type === "inc" ? [color, color] : [color]));
   return colors.concat(colors.slice(colors.length - edgeLoops(piece)));
+}
+
+/** Finds the goals of a profile. The first ring does not have a radius yet.
+ *  @param {Piece["rounds"]} rounds
+ *  @returns {{ rest: Float64Array, rise: Float64Array, bend: Float64Array }} The
+ *    radius of each ring, its distance from the ring before it, and how much
+ *    it evens out a fold. */
+function measureRounds(rounds) {
+  const rest = new Float64Array(rounds.length + 1);
+  const rise = new Float64Array(rounds.length + 1);
+  const bend = new Float64Array(rounds.length + 1);
+  for (const [i, round] of rounds.entries()) {
+    rest[i + 1] = round.count / TAU;
+    rise[i + 1] = round.stitches.reduce((sum, s) => sum + HEIGHTS[s.type], 0) / round.stitches.length;
+    // Fabric folds sharply along a round that works into single loops.
+    const creased = round.stitches.filter((s) => s.loop !== "both").length / round.stitches.length;
+    bend[i] = 0.05 * (1 - creased);
+  }
+  return { rest, rise, bend };
 }
 
 /**
@@ -154,16 +217,7 @@ export function stitchColors(piece) {
 function settle(piece, sweeps) {
   const { rounds, stuffing, chain } = piece;
   const n = rounds.length;
-  const rest = new Float64Array(n + 1);
-  const rise = new Float64Array(n + 1);
-  const bend = new Float64Array(n + 1);
-  for (const [i, round] of rounds.entries()) {
-    rest[i + 1] = round.count / TAU;
-    rise[i + 1] = round.stitches.reduce((sum, s) => sum + HEIGHTS[s.type], 0) / round.stitches.length;
-    // Fabric folds sharply along a round that works into single loops.
-    const creased = round.stitches.filter((s) => s.loop !== "both").length / round.stitches.length;
-    bend[i] = 0.05 * (1 - creased);
-  }
+  const { rest, rise, bend } = measureRounds(rounds);
   const first = rest[1] ?? 0;
   // A long first round leaves a hole that its stitches cannot reach across.
   rest[0] = chain ? Math.min((2 * chain) / TAU, first) : Math.max(MAGIC_CIRCLE, first - (rise[1] ?? 0));
@@ -277,7 +331,13 @@ function section(radius, depth, soft, y) {
   }
   const fit = (TAU * radius) / length;
   for (let i = 0; i < outline.length; i++) outline[i] = (outline[i] ?? 0) * fit;
-  return { y, outline, length: length * fit };
+  return { y, frame: null, outline, length: length * fit };
+}
+
+/** Finds a point in the plane of a ring.
+ *  @param {Section} section @param {number} x @param {number} z @returns {Vec3} */
+function place({ y, frame }, x, z) {
+  return frame ? add(frame.at, add(scale(frame.x, x), scale(frame.z, z))) : [x, y, z];
 }
 
 /**
@@ -285,7 +345,8 @@ function section(radius, depth, soft, y) {
  * @param {number} turn How far along the ring, where 1 is a whole turn.
  * @returns {Vec3}
  */
-export function pointOn({ y, outline, length }, turn) {
+export function pointOn(section, turn) {
+  const { outline, length } = section;
   const target = (turn - Math.floor(turn)) * length;
   let low = 0;
   let high = SAMPLES;
@@ -298,23 +359,25 @@ export function pointOn({ y, outline, length }, turn) {
   const t = (target - from) / ((outline[3 * high + 2] ?? 0) - from || 1);
   const x = outline[3 * low] ?? 0;
   const z = outline[3 * low + 1] ?? 0;
-  return [x + t * ((outline[3 * high] ?? 0) - x), y, z + t * ((outline[3 * high + 1] ?? 0) - z)];
+  return place(section, x + t * ((outline[3 * high] ?? 0) - x), z + t * ((outline[3 * high + 1] ?? 0) - z));
 }
 
 /**
  * Stands each stitch on the stitches that it works into. The stitches of a
  * round share its ring evenly, and the round turns so that its stitches
  * lean as little as possible.
- * @param {Piece} piece @param {Section[]} sections
+ * @param {Piece} piece @param {Section[]} sections @param {Shape["torus"]} torus
  * @returns {{ stitches: Float32Array, offsets: number[] }}
  *   The offsets hold where stitch 1 of each ring starts, in turns.
  */
-function placeStitches(piece, sections) {
+function placeStitches(piece, sections, torus) {
   const { rounds } = piece;
   const total = rounds.reduce((sum, round) => sum + round.count, 0);
   const edge = edgeLoops(piece);
   const stitches = new Float32Array(16 * (total + edge));
-  const offsets = [0];
+  // The middle of stitch 1 of a bent tube faces exactly along the axis of the
+  // ring, so a pattern can lay the ring level by that stitch.
+  const offsets = [torus === "bent" ? -0.5 / (rounds[0]?.count ?? 1) : 0];
   let first = 0;
   for (const [i, round] of rounds.entries()) {
     const below = /** @type {Section} */ (sections[i]);
@@ -390,8 +453,9 @@ function buildSkin(piece, sections, offsets, columns) {
   /** @param {number} ring @param {number} turn @param {number} owner */
   const vertex = (ring, turn, owner) => {
     const at = /** @type {Section} */ (sections[ring]);
-    const before = sections[ring - 1] ?? at;
-    const after = sections[ring + 1] ?? at;
+    // The two ends of a closed tube are the same ring.
+    const before = sections[ring - 1] ?? (piece.torus ? sections.at(-2) : at) ?? at;
+    const after = sections[ring + 1] ?? (piece.torus ? sections[1] : at) ?? at;
     const point = pointOn(at, turn);
     const side = subtract(pointOn(at, turn - 0.01), pointOn(at, turn + 0.01));
     const out = unit(cross(side, subtract(pointOn(after, turn), pointOn(before, turn))));
@@ -427,7 +491,7 @@ function buildSkin(piece, sections, offsets, columns) {
       const b = a + columns + 1;
       indices.push(a, b, a + 1, a + 1, b, b + 1);
     }
-    if (i === 0 && (piece.chain || count <= 2 * DRAWN)) cap(start, 0, 1);
+    if (i === 0 && !piece.torus && (piece.chain || count <= 2 * DRAWN)) cap(start, 0, 1);
     if (i === rounds.length - 1 && drawnClosed(piece)) cap(start + columns + 1, i + 1, -1);
     first += count;
   }
@@ -441,12 +505,15 @@ function buildSkin(piece, sections, offsets, columns) {
 
 /** @param {Section[]} sections @returns {{ center: Vec3, radius: number }} */
 function bounds(sections) {
-  const low = Math.min(sections.at(-1)?.y ?? 0, 0);
-  const middle = low / 2;
+  const heights = sections.map(({ y }) => y);
+  // A bent tube lies around the origin.
+  const middle = sections[0]?.frame ? 0 : (Math.min(...heights) + Math.max(...heights)) / 2;
   let radius = 0;
-  for (const { y, outline } of sections) {
+  for (const section of sections) {
+    const { outline } = section;
     for (let i = 0; i < outline.length; i += 3) {
-      radius = Math.max(radius, Math.hypot(outline[i] ?? 0, y - middle, outline[i + 1] ?? 0));
+      const [x, y, z] = place(section, outline[i] ?? 0, outline[i + 1] ?? 0);
+      radius = Math.max(radius, Math.hypot(x, y - middle, z));
     }
   }
   // The yarn of the stitches stands out from the rings.

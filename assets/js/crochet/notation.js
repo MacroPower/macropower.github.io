@@ -10,6 +10,8 @@ export const MAX_TEXT = 20_000;
 export const MAX_STITCHES = 20_000;
 /** The most stitches in one round. */
 export const MAX_ROUND = 1_000;
+/** The fewest rounds of a tube that closes into a ring. */
+const MIN_TORUS = 3;
 /** The most pieces in a pattern, counting each copy. */
 export const MAX_PIECES = 100;
 /** The deepest nesting of groups in a round. */
@@ -45,6 +47,9 @@ export const DEFAULT_COLOR = "#e8dcc8";
  * @property {number} stuffing From 0 for an empty piece to 1 for a firm one.
  * @property {number} chain The length of the chain that round 1 works
  *   around, or 0 for a magic circle.
+ * @property {boolean} torus Whether the last round joins the start of round 1,
+ *   so that the piece is a ring with a hole. Such a piece has at least 3
+ *   rounds and does not start around a chain.
  * @property {Round[]} rounds
  *
  * @typedef {[from: number, to: number]} Range Both ends are inclusive.
@@ -162,6 +167,7 @@ class PatternError extends Error {}
  * @property {string[]} colors
  * @property {number} stuffing
  * @property {number} chain
+ * @property {boolean} torus
  * @property {{ number: number, line: number, stitches: DraftStitch[], count: number }[]} rounds
  * @property {Map<number, number>} counts The count of each round by its
  *   number, without the rounds that the parser cannot read.
@@ -269,7 +275,7 @@ export function parsePattern(text) {
     for (let i = 0; i < d.copies; i++) {
       const color = d.colors[i % d.colors.length] ?? DEFAULT_COLOR;
       pieces.push({
-        name: d.name, copy: i + 1, copies: d.copies, line: d.line, color, stuffing: d.stuffing, chain: d.chain,
+        name: d.name, copy: i + 1, copies: d.copies, line: d.line, color, stuffing: d.stuffing, chain: d.chain, torus: false,
         rounds: d.rounds.map((r) => ({
           ...r,
           stitches: r.stitches.map((s) => ({ ...s, color: s.color ?? color })),
@@ -306,6 +312,10 @@ export function parsePattern(text) {
     });
   }
 
+  for (const d of drafts) {
+    if (d.torus) for (const piece of pieces.slice(d.index, d.index + d.copies)) piece.torus = true;
+  }
+
   const stitches = pieces.reduce((sum, p) => p.rounds.reduce((n, r) => n + r.count, sum), 0);
   problems.sort((a, b) => a.line - b.line);
   return { pieces, seams, ...faces, stitches, problems };
@@ -329,7 +339,7 @@ export function towards(direction) {
  *  @param {string} name @param {number} line @returns {Draft} */
 function newDraft(name, line) {
   return {
-    name, line, copies: 1, broken: true, colors: [], stuffing: 1, chain: 0,
+    name, line, copies: 1, broken: true, colors: [], stuffing: 1, chain: 0, torus: false,
     rounds: [], counts: new Map(), last: 0, empty: true, yarn: null, index: 0,
   };
 }
@@ -666,6 +676,38 @@ class RoundReader {
 }
 
 /**
+ * Closes each copy of a piece into a ring when a seam joins its last round to
+ * its round 1.
+ * @param {Side} source
+ * @param {(Side & { pose: Pose[], aim: unknown })[]} targets
+ * @returns {boolean} Whether the seam joins a piece to itself.
+ */
+function closeTorus(source, targets) {
+  const { draft } = source;
+  if (!targets.every((side) => side.draft === draft && (side.copy === source.copy || draft.copies === 1))) return false;
+  const { name } = draft;
+  // The parser reported the round that it cannot read on its own line.
+  if ([source, ...targets].some(({ rounds }) => !rounds)) return true;
+  const ends = targets.every((side) => [source, side].every(({ stitches }) => !stitches) &&
+    [[source, side], [side, source]].some(([a, b]) => a?.rounds?.[0] === draft.last && b?.rounds?.[1] === 1));
+  // The copies of a piece differ only in their colors.
+  if (!ends || (source.copy !== null && draft.copies > 1)) {
+    throw selfSeam(draft);
+  }
+  if (draft.last < MIN_TORUS) throw new PatternError(`${name} needs at least ${MIN_TORUS} rounds to close into a ring.`);
+  if (draft.chain) throw new PatternError(`${name} starts around both sides of a chain, so that end is closed. Start a ring with an open round, such as "36 sc in mc".`);
+  if (targets.some(({ pose, aim }) => pose.length > 0 || aim)) throw new PatternError("A seam that closes a ring does not take a pose.");
+  draft.torus = draft.rounds.length >= MIN_TORUS;
+  return true;
+}
+
+/** The error for a seam that joins a piece to itself without closing it.
+ *  @param {Draft} draft */
+function selfSeam({ name, copies }) {
+  return new PatternError(`The seam joins ${name} to itself. To close ${copies > 1 ? "every copy" : "a tube"} into a ring, write "sew ${name} to ${name} 1".`);
+}
+
+/**
  * Reads the two sides of a seam. The copies of the first piece take the
  * places of the second side in turn.
  * @param {number} line @param {string} from @param {string} to
@@ -690,6 +732,7 @@ function readSeam(line, from, to, named) {
   }
   // The parser reported the broken piece on its own line.
   if ([source, ...targets].some((side) => side.draft.broken)) return [];
+  if (closeTorus(source, targets)) return [];
   const copies = source.copy === null ? source.draft.copies : 1;
   if (targets.length !== copies) {
     throw new PatternError(`${source.draft.name} has ${copies} ${copies === 1 ? "copy" : "copies"} to sew, but the seam names ${targets.length} ${targets.length === 1 ? "place" : "places"}.`);
@@ -700,7 +743,7 @@ function readSeam(line, from, to, named) {
     needCopy(target);
     /** @type {Seam} */
     const seam = { line, from: toPlace(source, source.rounds ?? [0, 0], i), to: toPlace(target, target.rounds ?? [0, 0], 0), pose: target.pose };
-    if (seam.from.piece === seam.to.piece) throw new PatternError(`The seam joins ${target.draft.name} to itself.`);
+    if (seam.from.piece === seam.to.piece) throw selfSeam(target.draft);
     const { aim } = target;
     if (aim) seam.aim = { place: toPlace(aim.place, aim.place.rounds ?? [0, 0], i), toward: aim.toward };
     // The parser reported the round that it cannot read on its own line.

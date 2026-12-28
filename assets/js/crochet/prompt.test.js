@@ -20,7 +20,8 @@ const PARTS = `${COLORS}${[
   ["Body", 36], ["Head", 36], ["Eye", 36], ["Pupil", 6], ["Arm x2", 12], ["Leg x2", 12], ["Spike x3", 6], ["Foot x4", 6],
   ["Cup", 36], ["Basket", 36], ["Bag", 40], ["Handle x2", 6],
   ["Hat", 36], ["Pumpkin", 36], ["Pot", 36], ["Cactus", 12], ["Coffee", 12],
-].map(([name, count]) => `piece ${name}\n1: ${count} sc in mc\n2-20: sc around`).join("\n")}\n`;
+  ["Donut", 36], ["Wreath", 12, 40], ["Ring", 6], ["Sprinkle x2", 4], ["Flower x2", 6], ["Plate", 36],
+].map(([name, count, rounds = 20]) => `piece ${name}\n1: ${count} sc in mc\n2-${rounds}: sc around`).join("\n")}\n`;
 /** The same pieces with the lines that make the sides of the toy known. */
 const TOY = `${PARTS}top Body 1\nfront Body 9:1\n`;
 
@@ -346,6 +347,90 @@ describe("the prompt", () => {
         expect(x).toBeCloseTo(0, 0);
         expect(y).toBeGreaterThan(11);
       }
+    });
+  });
+
+  describe("on a ring", () => {
+    /** Reads the top line and the front line of a row.
+     *  @param {string} name */
+    const linesOf = (name) => new RegExp(`\\| \`(top ${name} [^\`]+)\` and \`(front ${name} [^\`]+)\` \\|$`, "m").exec(prompt)?.slice(1) ?? [];
+    const close = (/** @type {string} */ name) => {
+      expect(prompt).toContain(`\`sew ${name} to ${name} 1\``);
+      return `sew ${name} to ${name} 1`;
+    };
+
+    const [, first, last, icingUp = ""] = /For icing in rounds (\d+) to (\d+), write `(top Donut \d+)`/.exec(prompt) ?? [];
+    /** A donut with red icing in its later rounds. */
+    const iced = ["piece Donut", "1: 36 sc in mc", "2: (5 sc, inc) x6", "3: (6 sc, inc) x6", "4: (7 sc, inc) x6", "5: (8 sc, inc) x6",
+      `6-${Number(first) - 1}: sc around`, `${first}: @#f00 sc around`, `${Number(first) + 1}-14: sc around`, "15: (8 sc, dec) x6",
+      "16: (7 sc, dec) x6", "17: (6 sc, dec) x6", `${last}: (5 sc, dec) x6`];
+
+    it("turns the icing of a donut up", () => {
+      const lines = linesOf("Donut");
+      expect(lines[0]).toBe(icingUp);
+      const donut = [...iced, close("Donut"), ...lines];
+      const [x = 0, y = 0, z = 0] = offsetOf(donut, "#ff0000");
+      expect(y).toBeGreaterThan(2);
+      expect(Math.hypot(x, z)).toBeLessThan(0.1);
+      const [, seam = ""] = /as in `(sew Sprinkle to Donut [^`]+)`/.exec(prompt) ?? [];
+      const sprinkles = [...donut, "piece Sprinkle x2 @#0f0 @#00f", "1: 4 sc in mc", seam];
+      const [front, back] = ["#00ff00", "#0000ff"].map((color) => offsetOf(sprinkles, color));
+      expect(front?.[2]).toBeGreaterThan(6);
+      expect(back?.[2]).toBeLessThan(-6);
+      // The sprinkles lie on the icing.
+      for (const spot of [front, back]) expect(spot?.[1]).toBeGreaterThan(y + 0.5);
+    });
+
+    it("sews a donut to a plate with its icing away from the plate", () => {
+      const [, later = ""] = /For icing in rounds 10 to 18, write `(sew Donut [^`]+)`/.exec(prompt) ?? [];
+      const [, earlier = ""] = /For icing in rounds 1 to 9, write `(sew Donut [^`]+)`/.exec(prompt) ?? [];
+      const plate = ["piece Plate @#00f stuff 0%", "1: 6 sc in mc", "2: inc x6", ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `${n + 2}: (${n} sc, inc) x6`),
+        "top Plate 1", "front Plate 9:1"];
+      // The first and the last round of this donut lie on the same side.
+      const walled = ["piece Donut", "1: 36 sc in mc", "2-4: sc around", "5: (5 sc, inc) x6", "6: (6 sc, inc) x6", "7: (7 sc, inc) x6",
+        "8: (8 sc, inc) x6", "9: sc around", "10: @#f00 sc around", ...iced.slice(-5)];
+      // The later rounds are red, so the seam for icing in the earlier rounds
+      // turns the red side down.
+      for (const donut of [iced, walled]) {
+        for (const [seam, sign] of /** @type {const} */ ([[later, 1], [earlier, -1]])) {
+          const lines = [...plate, ...donut, close("Donut"), seam];
+          expect(sign * (offsetOf(lines, "#ff0000")[1] ?? NaN)).toBeGreaterThan(1);
+        }
+      }
+    });
+
+    it("hangs a wreath or lays it down", () => {
+      const [, rounds, seam = ""] = /With (\d+) rounds, `(sew Flower to Wreath [^`]+)` puts one flower at the top and one at the bottom/.exec(prompt) ?? [];
+      const [, ...lying] = /that lies on a table, write `(top Wreath [^`]+)` and `(front Wreath [^`]+)`/.exec(prompt) ?? [];
+      const wreath = ["piece Wreath", "1: 12 sc in mc", `2-${rounds}: sc around`, "sew Wreath to Wreath 1", "piece Flower x2 @#f00 @#00f", "1: 6 sc in mc"];
+      const radius = (0.93 * Number(rounds)) / (2 * Math.PI);
+      const [top = [], bottom = []] = ["#ff0000", "#0000ff"].map((color) => offsetOf([...wreath, seam, ...linesOf("Wreath")], color));
+      expect(top[1]).toBeGreaterThan(radius - 1);
+      expect(bottom[1]).toBeLessThan(1 - radius);
+      for (const [x = 0, , z] of [top, bottom]) {
+        expect(Math.abs(x)).toBeLessThan(1);
+        expect(z).toBeGreaterThan(1.5);
+      }
+      const flower = "sew Flower to Wreath 1:up, 21:up";
+      const [near = [], far = []] = ["#ff0000", "#0000ff"].map((color) => offsetOf([...wreath, flower, ...lying], color));
+      expect(near[2]).toBeGreaterThan(radius - 1);
+      expect(far[2]).toBeLessThan(1 - radius);
+      for (const [, y] of [near, far]) expect(y).toBeGreaterThan(1.5);
+    });
+
+    it("shows the hole of a ring on another piece", () => {
+      const [, seam = ""] = /needs a second seam for that, such as `(sew Ring to Head 1 [^`]+)`/.exec(prompt) ?? [];
+      const lines = ["piece Head", ...BALL, "top Head 1", "front Head 9:4", "piece Ring @#f00", "1: 6 sc in mc", "2-30: @#00f sc around", "sew Ring to Ring 1", seam];
+      // The ring attaches at its round 1, so its other rounds are above that.
+      const [x = 0, y = 0, z = 0] = offsetOf(lines, "#0000ff", "#ff0000");
+      expect(y).toBeGreaterThan(3);
+      expect(Math.hypot(x, z)).toBeLessThan(1);
+      const { stitches = [], colors = [] } = assemble(parsePattern(lines.join("\n"))) ?? {};
+      const [width = 0, depth = 0] = [0, 2].map((axis) => {
+        const feet = colors.flatMap((color, i) => color === "#0000ff" ? [stitches[16 * i + 12 + axis] ?? 0] : []);
+        return Math.max(...feet) - Math.min(...feet);
+      });
+      expect(width).toBeGreaterThan(3 * depth);
     });
   });
 

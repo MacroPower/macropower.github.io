@@ -980,6 +980,26 @@ test("the front line turns a pattern without a seam", async ({ page }) => {
   await expect.poll(red).toBeGreaterThan(2 * behind + 1000);
 });
 
+test("a seam from the last round to round 1 closes a tube into a ring", async ({ page }) => {
+  await page.goto(address());
+  const pattern = page.getByLabel("Pattern");
+  const summary = page.locator("[data-crochet-summary]");
+  const red = async () => (await modelPixels(page)).red;
+  const tube = "piece Wreath @#e01010\n1: 8 sc in mc\n2-40: sc around";
+  await pattern.fill(tube);
+  await expect(page.getByRole("application", { name: "3D model of Wreath" })).toBeVisible();
+  const open = await red();
+  expect(open).toBeGreaterThan(1000);
+  // The ring is much shorter than the tube, so the page draws it larger.
+  await pattern.fill(`${tube}\nsew Wreath to Wreath 1`);
+  await expect.poll(red).toBeGreaterThan(2 * open);
+  await expect(summary).toContainText("Every round fits.");
+  // A single piece is the whole toy, so the seam does not add an entry.
+  await expect(page.getByLabel("Piece", { exact: true }).locator("option")).toHaveText(["Wreath"]);
+  await pattern.fill(`${tube}\nsew Wreath to Wreath 2`);
+  await expect(summary).toHaveText("1 problem in the pattern.");
+});
+
 test("the menu offers the whole toy when a top or a front line turns several pieces", async ({ page }) => {
   await page.goto(address());
   const pattern = page.getByLabel("Pattern");
