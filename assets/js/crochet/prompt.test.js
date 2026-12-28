@@ -133,6 +133,29 @@ describe("the prompt", () => {
     return [0, 1, 2].map((axis) => middle(color, axis) - middle(from, axis));
   };
 
+  /** The rounds of a piece with a blue start and a red end. Its rounds have
+   *  36 stitches from the first widest one to the last, and fewer on both
+   *  sides of them.
+   *  @param {string} first @param {string} last */
+  const widestAt = (first, last) => {
+    const [low, high] = [Number(first), Number(last)];
+    return ["1: @#00f 6 sc in mc", "2: @#0f0 inc x6", "3: (sc, inc) x6", `4-${low - 3}: sc around`,
+      `${low - 2}: (2 sc, inc) x6`, `${low - 1}: (3 sc, inc) x6`, `${low}: (4 sc, inc) x6`, `${low + 1}-${high}: sc around`,
+      `${high + 1}: (4 sc, dec) x6`, `${high + 2}: (3 sc, dec) x6`, `${high + 3}: (2 sc, dec) x6`,
+      `${high + 4}: (sc, dec) x6`, `${high + 5}: @#f00 dec x6`];
+  };
+
+  /** Checks that the blue start of a piece points to the front, level with
+   *  its red end.
+   *  @param {string[]} lines @param {string} label */
+  const expectLevel = (lines, label) => {
+    const [x = 0, y = 0, z = 0] = offsetOf(lines, "#0000ff", "#ff0000");
+    expect(z, label).toBeGreaterThan(8);
+    expect(Math.abs(x), label).toBeLessThan(0.5);
+    const tilt = (Math.atan2(y, z) * 180) / Math.PI;
+    expect(Math.abs(tilt), `${label} tilts the piece by ${tilt} degrees`).toBeLessThan(5);
+  };
+
   /** Splits a cell of a table into its places, each with its piece.
    *  @param {string} cell */
   const placesOf = (cell) => {
@@ -148,6 +171,15 @@ describe("the prompt", () => {
       expect(top).not.toBeNull();
       expect(front).not.toBeNull();
     }
+  });
+
+  it("keeps a lying piece level", () => {
+    const [, first = "", last = "", front = "", top = ""] =
+      /With rounds (\d+) to (\d+) as the widest rounds, write `(front Body 1)` and `(top Body [^`]+)`\./.exec(prompt) ?? [];
+    const [, both = "", from = "", to = ""] =
+      /in the top line of a lying piece, as in `(top Body [^`]+)` for the widest rounds (\d+) to (\d+)\./.exec(prompt) ?? [];
+    expectLevel(["piece Body", ...widestAt(first, last), front, top], top);
+    expectLevel(["piece Body", ...widestAt(from, to), front, both], both);
   });
 
   it("names every side", () => {
@@ -277,28 +309,11 @@ describe("the prompt", () => {
         /^\| It starts at the snout, such as with rounds (\d+) to (\d+) as its widest rounds \| `(sew Head [^`]+)` \|$/m.exec(prompt) ?? [];
       const [, lying = ""] = /On a lying body, add `up` to keep the head level, as in `(sew Head [^`]+)`/.exec(prompt) ?? [];
       const [, both = "", from = "", to = ""] = /name both, as in `(Head [^`]+)` for the widest rounds (\d+) to (\d+)\./.exec(prompt) ?? [];
-      /** A head with a blue tip and a red end. Its rounds have 36 stitches
-       *  from the start to the end, and fewer on both sides of them.
-       *  @param {string} start @param {string} end */
-      const headOf = (start, end) => {
-        const [low, high] = [Number(start), Number(end)];
-        const even = low > 7 ? [`4-${low - 4}: sc around`] : [];
-        return ["piece Head", "1: @#00f 6 sc in mc", "2: @#0f0 inc x6", "3: (sc, inc) x6", ...even,
-          `${low - 3}: (2 sc, inc) x6`, `${low - 2}: (3 sc, inc) x6`, `${low - 1}: (4 sc, inc) x6`, `${low}-${high}: sc around`,
-          `${high + 1}: (4 sc, dec) x6`, `${high + 2}: (3 sc, dec) x6`, `${high + 3}: (2 sc, dec) x6`,
-          `${high + 4}: (sc, dec) x6`, `${high + 5}: @#f00 dec x6`];
-      };
       const swap = (/** @type {string} */ line) => line.replace(/Head \S+/, both);
       for (const [body, line, head] of /** @type {const} */ ([
-        [UPRIGHT, seam, headOf(first, last)], [LYING, lying, headOf(first, last)],
-        [UPRIGHT, swap(seam), headOf(from, to)], [LYING, swap(lying), headOf(from, to)],
-      ])) {
-        const [x = 0, y = 0, z = 0] = offsetOf([...body, ...head, line], "#0000ff", "#ff0000");
-        expect(z, line).toBeGreaterThan(8);
-        expect(Math.abs(x), line).toBeLessThan(0.5);
-        const tilt = (Math.atan2(y, z) * 180) / Math.PI;
-        expect(Math.abs(tilt), `${line} tilts the nose by ${tilt} degrees`).toBeLessThan(10);
-      }
+        [UPRIGHT, seam, widestAt(first, last)], [LYING, lying, widestAt(first, last)],
+        [UPRIGHT, swap(seam), widestAt(from, to)], [LYING, swap(lying), widestAt(from, to)],
+      ])) expectLevel([...body, "piece Head", ...head, line], line);
     });
 
     it("puts the sewn stitch of a snout head on its lower side", () => {

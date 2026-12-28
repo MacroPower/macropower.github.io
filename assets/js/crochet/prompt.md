@@ -93,7 +93,9 @@ A seam names the piece that you attach, and then one place for each copy of it. 
 Write one top line and one front line in every pattern, also in one without a seam. The page turns the finished toy as they say, and it needs both to find the sides. Both name a place on the main piece by its number, and they depend on whether that piece stands upright or lies in the finished toy:
 
 - An upright piece has round 1 or the last round at its upper end. Name that round as the top, and a stitch of a middle round as the front, as in `top Body 18` and `front Body 12:1`.
-- A lying piece has round 1 or the last round at its front end. Examples are a head that starts at the snout and the body of an animal that stands on four legs. Name that round as the front, and a stitch of a middle round as the top, as in `front Body 1` and `top Body 9:1`.
+- A lying piece has round 1 or the last round at its front end. Examples are a head that starts at the snout and the body of an animal that stands on four legs. Name that round as the front, and a stitch of the middle one of the widest rounds as the top. With rounds 8 to 12 as the widest rounds, write `front Body 1` and `top Body 10:1`.
+
+The widest rounds are the rounds with the highest count. When two of them are in the middle, name both in the top line of a lying piece, as in `top Body 8-9:1` for the widest rounds 7 to 10. A stitch of another round in that line tilts the whole toy.
 
 When the main piece has copies, name the first one in both lines, as in `top Arm.1 12`.
 
