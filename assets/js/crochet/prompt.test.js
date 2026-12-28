@@ -378,7 +378,7 @@ describe("the prompt", () => {
     });
 
     it("turns the face in another color to the front", () => {
-      const seam = seamOf("It has a face in another color");
+      const seam = seamOf("It is upright and has a face in another color");
       const [, first = "", last = ""] = /turn Head 8:(\d+)-(\d+) front$/.exec(seam) ?? [];
       const face = `5-14: ${Number(first) - 1} sc, @#f00 ${Number(last) - Number(first) + 1} sc, @#0f0 ${24 - Number(last)} sc`;
       const [x = 0, , z = 0] = offsetOf([...UPRIGHT, "piece Head @#0f0", ...BALL.map((line) => line.startsWith("5-14") ? face : line), seam], "#ff0000", GREEN);
@@ -418,26 +418,53 @@ describe("the prompt", () => {
       }
     });
 
+    /** Finds how far the red part of a snout head is to the right and up, on
+     *  an upright body and on a lying one. The part is in all of the widest
+     *  rounds, or only near the snout.
+     *  @param {number} first @param {number} last The stitches of the part.
+     *  @param {string} seam The seam on the upright body. */
+    const snoutPart = (first, last, seam) => {
+      const [place = ""] = /Head \S+/.exec(seam) ?? [];
+      const [, lying = ""] = /On a lying body, add `up` to keep the head level, as in `(sew Head [^`]+)`/.exec(prompt) ?? [];
+      const part = `${first - 1} sc, @#f00 ${last - first + 1} sc, @#0f0 ${24 - last} sc`;
+      return [[`5-14: ${part}`], [`5-6: ${part}`, "7-14: sc around"]].flatMap((rounds) => {
+        const head = ["piece Head @#0f0", ...BALL.flatMap((line) => line.startsWith("5-14") ? rounds : line), "17: dec x6"];
+        return /** @type {const} */ ([[UPRIGHT, seam], [LYING, lying.replace(/Head \S+/, place)]]).map(([body, line]) => {
+          const [x = 0, y = 0] = offsetOf([...body, ...head, line], "#ff0000", GREEN);
+          return { x, y, label: `${line} with ${rounds[0]}` };
+        });
+      });
+    };
+
     it("turns the colored underside of a snout head down", () => {
       const [, first = "", last = "", round, seam = "", place = ""] =
         /With the underside in stitches (\d+) to (\d+) of round (\d+), write `(sew (Head [^ `]+) to Body turn Head 1 front)`\./.exec(prompt) ?? [];
       const middle = (Number(first) + Number(last)) / 2;
       expect(place).toBe(`Head ${round}:${Math.floor(middle)}-${Math.ceil(middle)}`);
-      const [, lying = ""] = /On a lying body, add `up` to keep the head level, as in `(sew Head [^`]+)`/.exec(prompt) ?? [];
-      const part = `${Number(first) - 1} sc, @#f00 ${Number(last) - Number(first) + 1} sc, @#0f0 ${24 - Number(last)} sc`;
       expect(prompt).toContain("The stitch numbers are the same when both rounds have the same count.");
-      // The red part is in all of the widest rounds, or only near the snout.
-      for (const rounds of [[`5-14: ${part}`], [`5-6: ${part}`, "7-14: sc around"]]) {
-        const head = ["piece Head @#0f0", ...BALL.flatMap((line) => line.startsWith("5-14") ? rounds : line), "17: dec x6"];
-        for (const [body, line] of /** @type {const} */ ([[UPRIGHT, seam], [LYING, lying.replace(/Head \S+/, place)]])) {
-          const [x = 0, y = 0] = offsetOf([...body, ...head, line], "#ff0000", GREEN);
-          expect(y, `${line} with ${rounds[0]}`).toBeLessThan(-3);
-          expect(Math.abs(x), `${line} with ${rounds[0]}`).toBeLessThan(0.5);
-        }
+      for (const { x, y, label } of snoutPart(Number(first), Number(last), seam)) {
+        expect(y, label).toBeLessThan(-3);
+        expect(Math.abs(x), label).toBeLessThan(0.5);
       }
     });
 
-    it("turns a chin outside the widest rounds of a snout head down", () => {
+    it("turns the colored face of a snout head up", () => {
+      expect(prompt).toContain("Then add half of the count of the round that you sew, rounded down, to each stitch number. When a result is higher than that count, subtract the count from it.");
+      const [, first = "", last = "", round, count, seam = "", place = ""] =
+        /With the face in stitches (\d+) to (\d+) of round (\d+), which has (\d+) stitches, write `(sew (Head [^ `]+) to Body turn Head 1 front)`\./.exec(prompt) ?? [];
+      const middle = (Number(first) + Number(last)) / 2;
+      const opposite = [Math.floor(middle), Math.ceil(middle)].map((stitch) => {
+        const result = stitch + Math.floor(Number(count) / 2);
+        return result > Number(count) ? result - Number(count) : result;
+      });
+      expect(place).toBe(`Head ${round}:${opposite.join("-")}`);
+      for (const { x, y, label } of snoutPart(Number(first), Number(last), seam)) {
+        expect(y, label).toBeGreaterThan(3);
+        expect(Math.abs(x), label).toBeLessThan(0.5);
+      }
+    });
+
+    it("turns a chin down and a blaze up outside the widest rounds of a snout head", () => {
       const [, first = "", last = "", round, count, low, high, widest, middle, seam = "", place = ""] =
         /a chin lies in stitches (\d+) to (\d+) of round (\d+), which has (\d+) stitches\. The widest rounds are rounds (\d+) to (\d+) with (\d+) stitches\. The middle of the chin is ([\d.]+), so write `(sew (Head [^ `]+) to Body turn Head 1 front)`\./.exec(prompt) ?? [];
       expect(Number(middle)).toBe((Number(first) + Number(last)) / 2);
@@ -449,6 +476,14 @@ describe("the prompt", () => {
       expect(Number(half)).toBe((Number(start) + Number(sum)) / 2);
       expect(Number(result)).toBe(Math.round((Number(half) * Number(widest)) / Number(count)));
       expect(Number(stitch)).toBe(Number(result) - Number(widest));
+      // The blaze has the stitches of the first chin, so its seam is opposite.
+      const [, from, to, blazeRound, total, near, shift, whole, far, blaze = "", sewn] =
+        /For a blaze in stitches (\d+) to (\d+) of round (\d+) on the head with (\d+) stitches, the middle is stitch (\d+) of round \d+\. The opposite stitch is \d+ \+ (\d+) - (\d+) = (\d+), so write `(sew (Head \d+:\d+) to Body turn Head 1 front)`\./.exec(prompt) ?? [];
+      expect([from, to, blazeRound, total, whole]).toEqual([first, last, round, widest, widest]);
+      expect(place).toBe(`${place.split(":")[0]}:${near}`);
+      expect(Number(shift)).toBe(Number(widest) / 2);
+      expect(Number(far)).toBe(Number(near) + Number(shift) - Number(widest));
+      expect(sewn).toBe(`${place.split(":")[0]}:${far}`);
       const chin = `${Number(first) - 1} sc, @#f00 ${Number(last) - Number(first) + 1} sc, @#0f0 ${Number(count) - Number(last)} sc`;
       const wrappedChin = `@#f00 ${end} sc, @#0f0 ${Number(start) - Number(end) - 1} sc, @#f00 ${Number(count) - Number(start) + 1} sc`;
       const headWith = (/** @type {string} */ part) => [
@@ -457,11 +492,11 @@ describe("the prompt", () => {
       ];
       expect(parsePattern(headWith(chin).join("\n")).pieces[0]?.rounds[Number(low) - 1]?.count).toBe(Number(widest));
       const [, lying = ""] = /On a lying body, add `up` to keep the head level, as in `(sew Head [^`]+)`/.exec(prompt) ?? [];
-      for (const [part, upright] of /** @type {const} */ ([[chin, seam], [wrappedChin, wrapped]])) {
+      for (const [part, upright, sign] of /** @type {const} */ ([[chin, seam, -1], [wrappedChin, wrapped, -1], [chin, blaze, 1]])) {
         const [where = ""] = /Head \S+/.exec(upright) ?? [];
         for (const [body, line] of /** @type {const} */ ([[UPRIGHT, upright], [LYING, lying.replace(/Head \S+/, where)]])) {
           const [x = 0, y = 0] = offsetOf([...body, ...headWith(part), line], "#ff0000", GREEN);
-          expect(y, `${line} with ${part}`).toBeLessThan(-1.5);
+          expect(y * sign, `${line} with ${part}`).toBeGreaterThan(1.5);
           expect(Math.abs(x), `${line} with ${part}`).toBeLessThan(1);
         }
       }

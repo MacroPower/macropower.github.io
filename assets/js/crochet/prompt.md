@@ -156,7 +156,7 @@ Three kinds of heads need a turn, so that the right part faces the front:
 
 | Head | Seam |
 | --- | --- |
-| It has a face in another color, such as in stitches 9 to 14 of round 8 | `sew Head to Body turn Head 8:9-14 front` |
+| It is upright and has a face in another color, such as in stitches 9 to 14 of round 8 | `sew Head to Body turn Head 8:9-14 front` |
 | It starts from a chain, such as with 24 stitches in round 1, and a long side is its face | `sew Head to Body turn Head 1:7 front` |
 | It starts at the snout, such as with rounds 8 to 12 as its widest rounds | `sew Head 10:1 to Body turn Head 1 front` |
 
@@ -171,6 +171,10 @@ Stitch 1 fits when no side of the head has another color. When the chin, the thr
 When the part lies only in other rounds, still attach the head by the middle one of the widest rounds. The stitch numbers are the same when both rounds have the same count. Otherwise, take the number of the middle stitch of the part in one of its rounds. Multiply it by the count of the widest round, divide the result by the count of the round of the part, and round it to a whole number. For example, a chin lies in stitches 7 to 12 of round 4, which has 18 stitches. The widest rounds are rounds 6 to 14 with 30 stitches. The middle of the chin is 9.5, so write `sew Head 10:16 to Body turn Head 1 front`.
 
 When the part runs past the end of its round, add the count of that round to its last stitch before you take the middle. When a stitch number in the seam is higher than the count of the round that you sew, subtract that count from it. For a chin in stitches 16 to 3 of the same round 4, the middle is (16 + 21) / 2 = 18.5. The result is 31, so write `sew Head 10:1 to Body turn Head 1 front`.
+
+When the face, a blaze, or another part of the upper side has another color, take the opposite stitch, so that the part faces up. Find the middle of the part in the same way as for an underside or a chin. Then add half of the count of the round that you sew, rounded down, to each stitch number. When a result is higher than that count, subtract the count from it. With the face in stitches 9 to 14 of round 10, which has 24 stitches, write `sew Head 10:23-24 to Body turn Head 1 front`.
+
+For a blaze in stitches 7 to 12 of round 4 on the head with 30 stitches, the middle is stitch 16 of round 10. The opposite stitch is 16 + 15 - 30 = 1, so write `sew Head 10:1 to Body turn Head 1 front`.
 
 On a lying body, add `up` to keep the head level, as in `sew Head 10:1 to Body 4:up up turn Head 1 front`.
 
