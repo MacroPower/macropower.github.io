@@ -99,9 +99,11 @@ The widest rounds are the rounds with the highest count. When two of them are in
 
 When the main piece has copies, name the first one in both lines, as in `top Arm.1 12`.
 
-Stitch 1 fits when every stitch of the round looks the same. Two kinds of pieces need another stitch:
+Stitch 1 fits when every stitch of the round looks the same. These pieces need another stitch:
 
-- When the piece has a face or a belly in another color, name the stitches of that part, as in `front Body 8:9-14`.
+- When an upright piece has a face or a belly in another color, name the stitches of that part, as in `front Body 8:9-14`.
+- When a lying piece has a face in another color, name the stitches of that part in the top line, as in `top Head 10:9-14`. The face is then on the upper side.
+- When a lying piece has a belly in another color, name the stitches on the opposite side of the round in the top line. The belly then faces down. Add half of the count of the round, rounded down, to the first and the last stitch of the belly. When a result is higher than the count, subtract the count from it. With the belly in stitches 9 to 14 of round 10, which has 24 stitches, write `top Body 10:21-2`.
 - When the piece starts from a chain, stitch 1 lies at one end of the chain. The middle of a long side is near stitch 1 + N / 4 of round 1, where N is the count of that round. With 36 stitches, write `front Body 1:10`.
 
 ### Sides

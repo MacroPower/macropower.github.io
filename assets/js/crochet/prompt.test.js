@@ -182,6 +182,47 @@ describe("the prompt", () => {
     expectLevel(["piece Body", ...widestAt(from, to), front, both], both);
   });
 
+  /** Finds the red stitches of a ball that has them in its widest rounds.
+   *  @param {string[]} ball @param {number} count The stitches of a widest round.
+   *  @param {number} first @param {number} last @param {string[]} lines */
+  const partOf = (ball, count, first, last, lines) => {
+    const part = `${first - 1} sc, @#f00 ${last - first + 1} sc, @#0f0 ${count - last} sc`;
+    return offsetOf(["piece Body @#0f0", ...ball.map((line) => line.replace("sc around", part)), ...lines], "#ff0000", "#00ff00");
+  };
+
+  it("turns a face in another color to the front or up", () => {
+    const [, front = "", start = "", end = ""] =
+      /When an upright piece has a face or a belly in another color, name the stitches of that part, as in `(front Body \d+:(\d+)-(\d+))`\./.exec(prompt) ?? [];
+    const [x = 0, , z = 0] = partOf(BALL, 24, Number(start), Number(end), ["top Body 16", front]);
+    expect(z).toBeGreaterThan(3);
+    expect(Math.abs(x)).toBeLessThan(0.5);
+    const [, top = "", first = "", last = ""] =
+      /When a lying piece has a face in another color, name the stitches of that part in the top line, as in `(top Head \d+:(\d+)-(\d+))`\./.exec(prompt) ?? [];
+    const [side = 0, up = 0] = partOf(BALL, 24, Number(first), Number(last), ["front Body 1", top.replace("Head", "Body")]);
+    expect(up).toBeGreaterThan(3);
+    expect(Math.abs(side)).toBeLessThan(0.5);
+  });
+
+  it("turns the belly of a lying piece down", () => {
+    expect(prompt).toContain("Add half of the count of the round, rounded down, to the first and the last stitch of the belly. When a result is higher than the count, subtract the count from it.");
+    /** @param {number} count @param {number} stitch */
+    const opposite = (count, stitch) => {
+      const result = stitch + Math.floor(count / 2);
+      return result > count ? result - count : result;
+    };
+    const [, first = "", last = "", round, top = ""] =
+      /With the belly in stitches (\d+) to (\d+) of round (\d+), which has 24 stitches, write `(top Body [^`]+)`\./.exec(prompt) ?? [];
+    expect(top).toBe(`top Body ${round}:${opposite(24, Number(first))}-${opposite(24, Number(last))}`);
+    const [side = 0, up = 0] = partOf(BALL, 24, Number(first), Number(last), ["front Body 1", top]);
+    expect(up).toBeLessThan(-3);
+    expect(Math.abs(side)).toBeLessThan(0.5);
+    // Half of an odd count is not a stitch number, so the belly is half a stitch off.
+    const odd = ["1: 9 sc in mc", "2: inc x9", "3: (sc, inc) x9", "4-14: sc around", "15: (sc, dec) x9", "16: dec x9"];
+    const [aside = 0, height = 0] = partOf(odd, 27, 10, 15, ["front Body 1", `top Body 9:${opposite(27, 10)}-${opposite(27, 15)}`]);
+    expect(height).toBeLessThan(-3);
+    expect(Math.abs(aside)).toBeLessThan(1);
+  });
+
   it("names every side", () => {
     const [, list = ""] = /^The sides are (.+?)\. They are the sides of the finished toy as the viewer sees it/m.exec(prompt) ?? [];
     expect([...list.matchAll(/`(\w+)`/g)].map(([, side]) => side)).toEqual(Object.keys(NEEDS));
