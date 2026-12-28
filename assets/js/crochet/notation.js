@@ -6,7 +6,8 @@
 
 /** The most characters in a pattern. */
 export const MAX_TEXT = 20_000;
-/** The most stitches in a pattern, counted in every copy of every piece. */
+/** The most stitches in a pattern, counted in every copy of every piece. A
+ *  stitch of a panel counts twice, because the page draws both of its faces. */
 export const MAX_STITCHES = 20_000;
 /** The most stitches in one round. */
 export const MAX_ROUND = 1_000;
@@ -47,6 +48,8 @@ export const DEFAULT_COLOR = "#e8dcc8";
  * @property {number} stuffing From 0 for an empty piece to 1 for a firm one.
  * @property {number} chain The length of the chain that round 1 works
  *   around, or 0 for a magic circle.
+ * @property {boolean} panel Whether the piece is one flat layer. Its rounds
+ *   are then rows, and each row works back over the row before it.
  * @property {boolean} torus Whether the last round joins the start of round 1,
  *   so that the piece is a ring with a hole. Such a piece has at least 3
  *   rounds and does not start around a chain.
@@ -91,6 +94,9 @@ export const DEFAULT_COLOR = "#e8dcc8";
  * @property {Place} to
  * @property {Pose[]} pose In the order of the pattern.
  * @property {Aim} [aim] The turns of the pose add to this one.
+ * @property {true} [whole] Set when the seam names a panel without a row as
+ *   its first piece. Such a panel lies flat on the second piece, unless the
+ *   place there is an edge of a panel.
  *
  * @typedef {object} Problem
  * @property {number} line The line of the pattern, from 1.
@@ -132,7 +138,7 @@ const NAME = "[a-z][a-z0-9_-]*";
 // so no pattern backtracks over a long run.
 const COLOR_LINE = new RegExp(`^color (${NAME}) (#\\S+)$`, "i");
 const PIECE_LINE = new RegExp(`^piece (${NAME})(?= |$)(.*)$`, "i");
-const ROUND_LINE = /^(?:r|rnd|round)? ?(\d{1,5})(?: ?- ?(\d{1,5}))? ?:(.*)$/i;
+const ROUND_LINE = /^(?:r|rnd|round|row)? ?(\d{1,5})(?: ?- ?(\d{1,5}))? ?:(.*)$/i;
 const SEW_LINE = /^sew (.+?) to (.+)$/i;
 const POSE = /^(?:up|down|front|back|left|right|turn)$/;
 const RANGE = "(\\d{1,5})(?: ?- ?(\\d{1,5}))?";
@@ -167,6 +173,7 @@ class PatternError extends Error {}
  * @property {string[]} colors
  * @property {number} stuffing
  * @property {number} chain
+ * @property {boolean} panel
  * @property {boolean} torus
  * @property {{ number: number, line: number, stitches: DraftStitch[], count: number }[]} rounds
  * @property {Map<number, number>} counts The count of each round by its
@@ -275,7 +282,7 @@ export function parsePattern(text) {
     for (let i = 0; i < d.copies; i++) {
       const color = d.colors[i % d.colors.length] ?? DEFAULT_COLOR;
       pieces.push({
-        name: d.name, copy: i + 1, copies: d.copies, line: d.line, color, stuffing: d.stuffing, chain: d.chain, torus: false,
+        name: d.name, copy: i + 1, copies: d.copies, line: d.line, color, stuffing: d.stuffing, chain: d.chain, panel: d.panel, torus: false,
         rounds: d.rounds.map((r) => ({
           ...r,
           stitches: r.stitches.map((s) => ({ ...s, color: s.color ?? color })),
@@ -339,7 +346,7 @@ export function towards(direction) {
  *  @param {string} name @param {number} line @returns {Draft} */
 function newDraft(name, line) {
   return {
-    name, line, copies: 1, broken: true, colors: [], stuffing: 1, chain: 0, torus: false,
+    name, line, copies: 1, broken: true, colors: [], stuffing: 1, chain: 0, panel: false, torus: false,
     rounds: [], counts: new Map(), last: 0, empty: true, yarn: null, index: 0,
   };
 }
@@ -374,21 +381,27 @@ function quote(text) {
  */
 function readOptions(rest, draft, colors) {
   let copies = 1;
+  /** @type {number | null} */
+  let stuffed = null;
   while (rest) {
-    const option = /^(?:x ?(\d{1,5})|@(\S+)|stuff (\d{1,5}) ?%?)(?= |$) ?/i.exec(rest);
-    if (!option) throw new PatternError(`${quote(rest)} is not a number of copies such as x2, a color such as @red, or stuffing such as "stuff 50%".`);
+    const option = /^(?:x ?(\d{1,5})|@(\S+)|stuff (\d{1,5}) ?%?|panel)(?= |$) ?/i.exec(rest);
+    if (!option) throw new PatternError(`${quote(rest)} is not a number of copies such as x2, a color such as @red, stuffing such as "stuff 50%", or "panel".`);
     const [all, times, color, stuffing] = option;
     if (times) {
       copies = Number(times);
       if (copies < 1) throw new PatternError("A piece needs at least one copy.");
     } else if (color) {
       draft.colors.push(readColor(color, colors));
+    } else if (stuffing) {
+      stuffed = Number(stuffing) / 100;
+      if (stuffed > 1) throw new PatternError("Stuffing runs from 0% to 100%.");
     } else {
-      draft.stuffing = Number(stuffing) / 100;
-      if (draft.stuffing > 1) throw new PatternError("Stuffing runs from 0% to 100%.");
+      draft.panel = true;
     }
     rest = rest.slice(all.length);
   }
+  if (draft.panel && stuffed) throw new PatternError(`${draft.name} is a panel, which is one flat layer, so it cannot hold stuffing.`);
+  draft.stuffing = draft.panel ? 0 : stuffed ?? 1;
   if (draft.colors.length > copies) {
     throw new PatternError(`${draft.name} has more colors than copies. Give each copy one color, and change the yarn inside a round.`);
   }
@@ -420,7 +433,7 @@ function readRounds(draft, line, first, last, body, colors, budget) {
     /** @type {ReturnType<typeof work>} */
     let round;
     try {
-      round = work(parsed, number, under, draft.yarn);
+      round = work(parsed, number, under, draft.yarn, draft.panel);
     } catch (err) {
       if (problem) break;
       throw err;
@@ -429,8 +442,8 @@ function readRounds(draft, line, first, last, body, colors, budget) {
     draft.yarn = yarn;
     // The parser already reported why it cannot count the round before.
     if (count === null) break;
-    budget.stitches -= count * draft.copies;
-    if (budget.stitches < 0) throw new PatternError(`The pattern has more than ${MAX_STITCHES} stitches.`);
+    budget.stitches -= count * draft.copies * (draft.panel ? 2 : 1);
+    if (budget.stitches < 0) throw new PatternError(`The pattern has more than ${MAX_STITCHES} stitches${draft.panel ? ", because each stitch of a panel counts twice" : ""}.`);
     if (number === 1 && typeof parsed.start === "number") draft.chain = parsed.start;
     draft.rounds.push({ number, line, stitches, count });
     draft.counts.set(number, count);
@@ -449,10 +462,14 @@ function readRounds(draft, line, first, last, body, colors, budget) {
  * @param {number | null} under The count of the round before, or null when
  *   the parser cannot tell it.
  * @param {string | null} yarn
+ * @param {boolean} panel Whether the round is a row of a panel.
  * @returns {{ stitches: DraftStitch[], uses: number, count: number | null, yarn: string | null }}
  */
-function work(parsed, number, under, yarn) {
+function work(parsed, number, under, yarn, panel) {
   const { items, start } = parsed;
+  if (number === 1 && panel && typeof start !== "number") {
+    throw new PatternError('Row 1 of a panel starts from a chain, such as "12 sc in ch 12".');
+  }
   if (number === 1 && start === null) throw new PatternError('Round 1 needs a start, such as "6 sc in mc" or "26 sc in ch 12".');
   if (number > 1 && start !== null) throw new PatternError(`Only round 1 starts "in mc" or "in ch". This is round ${number}.`);
   const last = items.at(-1);
@@ -481,7 +498,10 @@ function work(parsed, number, under, yarn) {
   expand(nodes, "both", hand, stitches);
   if (number === 1) {
     if (stitches.some((s) => s.type === "dec")) throw new PatternError("Round 1 has no stitches to decrease.");
-    if (typeof start === "number" && fixed.makes < 2 * start) {
+    if (panel && fixed.uses !== start) {
+      throw new PatternError(`Row 1 of a panel works along one side of the chain, so ${fixed.uses} stitches need a chain of ${fixed.uses}, not ${start}.`);
+    }
+    if (!panel && typeof start === "number" && fixed.makes < 2 * start) {
       throw new PatternError(`Round 1 goes around both sides of the chain, so a chain of ${start} needs at least ${2 * start} stitches.`);
     }
   }
@@ -666,8 +686,9 @@ class RoundReader {
 
   /** @param {number} depth @returns {number | "around" | null} */
   times(depth) {
-    if (this.take("around")) {
-      if (depth > 0) throw new PatternError('"around" cannot stand inside a group. Put it after the group.');
+    const word = this.take("around", "across");
+    if (word) {
+      if (depth > 0) throw new PatternError(`"${word}" cannot stand inside a group. Put it after the group.`);
       return "around";
     }
     if (!this.take("x")) return null;
@@ -691,7 +712,7 @@ function closeTorus(source, targets) {
   const ends = targets.every((side) => [source, side].every(({ stitches }) => !stitches) &&
     [[source, side], [side, source]].some(([a, b]) => a?.rounds?.[0] === draft.last && b?.rounds?.[1] === 1));
   // The copies of a piece differ only in their colors.
-  if (!ends || (source.copy !== null && draft.copies > 1)) {
+  if (!ends || draft.panel || (source.copy !== null && draft.copies > 1)) {
     throw selfSeam(draft);
   }
   if (draft.last < MIN_TORUS) throw new PatternError(`${name} needs at least ${MIN_TORUS} rounds to close into a ring.`);
@@ -703,7 +724,8 @@ function closeTorus(source, targets) {
 
 /** The error for a seam that joins a piece to itself without closing it.
  *  @param {Draft} draft */
-function selfSeam({ name, copies }) {
+function selfSeam({ name, copies, panel }) {
+  if (panel) return new PatternError(`The seam joins ${name} to itself, but a panel cannot close into a ring. Work the piece in rounds, such as "36 sc in mc".`);
   return new PatternError(`The seam joins ${name} to itself. To close ${copies > 1 ? "every copy" : "a tube"} into a ring, write "sew ${name} to ${name} 1".`);
 }
 
@@ -744,6 +766,7 @@ function readSeam(line, from, to, named) {
     /** @type {Seam} */
     const seam = { line, from: toPlace(source, source.rounds ?? [0, 0], i), to: toPlace(target, target.rounds ?? [0, 0], 0), pose: target.pose };
     if (seam.from.piece === seam.to.piece) throw selfSeam(target.draft);
+    if (source.draft.panel && !source.named) seam.whole = true;
     const { aim } = target;
     if (aim) seam.aim = { place: toPlace(aim.place, aim.place.rounds ?? [0, 0], i), toward: aim.toward };
     // The parser reported the round that it cannot read on its own line.
@@ -804,7 +827,7 @@ function needCopy({ draft, copy }) {
   throw new PatternError(`${draft.name} has ${draft.copies} copies. Name one, such as ${draft.name}.1.`);
 }
 
-/** @param {Omit<Side, "apart">} side @param {Range} rounds
+/** @param {Omit<Side, "apart" | "named">} side @param {Range} rounds
  *  @param {number} turn The copy, from 0, for a side that does not name one.
  *  @returns {Place} */
 function toPlace({ draft, copy, stitches }, rounds, turn) {
@@ -813,8 +836,9 @@ function toPlace({ draft, copy, stitches }, rounds, turn) {
 
 /**
  * A place as the pattern writes it. A place with an `apart` stands for two
- * places that have that many stitches between them.
- * @typedef {{ draft: Draft, copy: number | null, rounds: Range | null, stitches: Place["stitches"], apart: number | null }} Side
+ * places that have that many stitches between them. A place is `named` when
+ * the pattern writes its round.
+ * @typedef {{ draft: Draft, copy: number | null, rounds: Range | null, stitches: Place["stitches"], apart: number | null, named: boolean }} Side
  *
  * @param {string} text
  * @param {{ draft: Draft, copy: number | null } | null} previous The place
@@ -836,11 +860,12 @@ function readPlace(text, previous, named) {
     throw new PatternError(`${quote(toward)} is not a side. The sides are up, down, front, back, left, and right.`);
   }
   const apart = apartText ? Number(apartText) : null;
-  if (draft.broken) return { draft, copy, rounds: null, stitches: null, apart };
+  const written = firstText !== undefined;
+  if (draft.broken) return { draft, copy, rounds: null, stitches: null, apart, named: written };
   if (copy !== null && (copy < 1 || copy > draft.copies)) throw new PatternError(`${draft.name} has no copy ${copy}.`);
 
   // The parser reported the missing or unreadable rounds on their own line.
-  if (draft.last === 0) return { draft, copy, rounds: null, stitches: null, apart };
+  if (draft.last === 0) return { draft, copy, rounds: null, stitches: null, apart, named: written };
   const first = firstText ? Number(firstText) : draft.last;
   const last = lastText ? Number(lastText) : first;
   if (last < first) throw new PatternError(`Rounds ${first}-${last} run backwards.`);
@@ -854,12 +879,15 @@ function readPlace(text, previous, named) {
     stitches = { toward, width: widthText ? Number(widthText) : 1, offset: 0 };
   }
   for (let number = first; number <= last; number++) {
-    if (!draft.counts.get(number)) return { draft, copy, rounds: null, stitches, apart };
+    if (!draft.counts.get(number)) return { draft, copy, rounds: null, stitches, apart, named: written };
   }
   const count = draft.counts.get(first) ?? 0;
   if (Array.isArray(stitches)) {
     for (const stitch of stitches) {
       if (stitch < 1 || stitch > count) throw new PatternError(`Round ${first} of ${draft.name} has stitches 1 to ${count}, not ${stitch}.`);
+    }
+    if (draft.panel && stitches[1] < stitches[0]) {
+      throw new PatternError(`Stitches ${stitches.join("-")} pass the end of round ${first}, but the rows of ${draft.name} do not close into a ring.`);
     }
   } else if (stitches) {
     const { width } = stitches;
@@ -867,5 +895,5 @@ function readPlace(text, previous, named) {
     const needs = apart === null ? width : 2 * width + apart;
     if (needs > count) throw new PatternError(`Round ${first} of ${draft.name} has ${count} stitches, but the place takes ${needs}.`);
   }
-  return { draft, copy, rounds: [first, last], stitches, apart };
+  return { draft, copy, rounds: [first, last], stitches, apart, named: written };
 }

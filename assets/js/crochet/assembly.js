@@ -2,12 +2,13 @@
 // The first piece of each seam starts at the surface of the second one and
 // points away from it. The pose on the seam leans it from there. A piece with
 // both ends sewn, such as a handle, follows a curve between its two places. A
-// place can name a side of the finished toy, and the module finds its stitch.
-// The module does not simulate gravity or test for pieces that cross. It does
-// not touch the DOM or Three.js, so its tests run in Node.
+// panel folds sharply at its seam, so that panels build a box. A place can name
+// a side of the finished toy, and the module finds its stitch. The module does
+// not simulate gravity or test for pieces that cross. It does not touch the DOM
+// or Three.js, so its tests run in Node.
 
 import { curveBetween } from "./curve.js";
-import { pointOn, SAMPLES, shapePiece, smoothstep, stitchColors } from "./geometry.js";
+import { isTurned, PANEL, pointOn, SAMPLES, shapePiece, smoothstep, stitchColors } from "./geometry.js";
 import { NEEDS, sidesOf, towards } from "./notation.js";
 import { add, cross, dot, rotate, scale, subtract, turnBetween, unit } from "./vector.js";
 
@@ -41,6 +42,8 @@ import { add, cross, dot, rotate, scale, subtract, turnBetween, unit } from "./v
  *   than across its rounds. A place does when it has at least as many
  *   stitches as rounds. The two extents of a single stitch are nearly equal,
  *   so a comparison of them changes from round to round.
+ * @property {"edge" | "face"} [panel] Which part of a panel the place is on.
+ *   A place on another piece does not set it.
  *
  * @typedef {object} Position Where a piece is in the toy. A pose bends a
  *   piece, so the direction depends on the point.
@@ -59,6 +62,7 @@ import { add, cross, dot, rotate, scale, subtract, turnBetween, unit } from "./v
  * @property {Vec3} points Where the pose leans the piece.
  * @property {Vec3} goalLong Where the long side lies.
  * @property {Vec3} goalThird
+ * @property {number} ease How much the seam stretches the long side.
  * @property {number} most Half the width of the end.
  * @property {(way: Vec3) => number} extent How far the end extends from its
  *   middle in a direction of the toy.
@@ -84,15 +88,38 @@ import { add, cross, dot, rotate, scale, subtract, turnBetween, unit } from "./v
 const DIRECTIONS = {
   up: [0, 1, 0], down: [0, -1, 0], front: [0, 0, 1], back: [0, 0, -1], left: [-1, 0, 0], right: [1, 0, 0],
 };
+/** How much longer than the distance between its two places a panel can be
+ *  and still lie straight between them. A longer one is a strap, which
+ *  bends. */
+const SLACK = 1.2;
+/** How much of its length an edge can differ from the edge of a panel that is
+ *  sewn to it, so that sewing evens them out. A panel that differs more, such
+ *  as a wide roof, keeps its overhang. */
+const EASE = 0.1;
+/** How many stitches more two long edges can differ. The counts of a written
+ *  pattern can be a stitch or two off. */
+const EXTRA = 2;
+/** The least length of a long edge. Two more stitches change how a narrow
+ *  panel looks, such as a strap. */
+const LONG = 7;
+/** The least cosine of the angle between the long sides of two ends that a
+ *  panel joins without a twist. */
+const ALIGNED = 0.9;
 /** How far a flat piece, such as an eye, lies in front of the surface under
  *  it. The yarn of both takes that much room. */
 const LIFT = 0.6;
+/** Where the middle of each face of a panel is along its ring, in turns. */
+const [RIGHT_SIDE, WRONG_SIDE] = [0.25, 0.75];
 /** The space between two parts that no seam joins. */
 const GAP = 2;
 /** The least part of a direction that lies across an axis, before a turn
  *  around the axis can face something that way. It is the sine of 30
  *  degrees. */
 const ACROSS = 0.5;
+/** How far a panel can lead into the side of a round piece and still lie
+ *  straight between two places. A line into a surface that bulges runs inside
+ *  the piece. It is the sine of 3 degrees. */
+const GRAZE = 0.05;
 /** The greatest angle between a side and a stitch in the part of a round that
  *  faces it, in radians. It splits a round evenly between four sides. */
 const SPREAD = Math.PI / 4;
@@ -192,6 +219,13 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
     return findSpot(pieceAt(place.piece), shapeOf(place.piece), place, sewn, position);
   }
 
+  /** Finds the end of the piece that a seam names first. A whole panel lies
+   *  flat on the other place, unless that is an edge of a panel.
+   *  @param {Seam} seam @param {Spot} on The other place. @returns {Spot} */
+  function attachedEnd({ from, whole }, on) {
+    return whole && on.panel !== "edge" ? wrongSide(shapeOf(from.piece)) : spotOf(from, true);
+  }
+
   /** @param {number} seam @param {string} message */
   function report(seam, message) {
     const { line } = /** @type {Seam} */ (seams[seam]);
@@ -233,14 +267,19 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
    *  @param {number} seam @param {Place} place @param {Position} position */
   function checkFacing(seam, { piece, rounds: [first, last], stitches }, position) {
     if (!stitches || Array.isArray(stitches)) return;
-    const { name, rounds } = pieceAt(piece);
-    const { toward } = stitches;
+    const { name, rounds, panel } = pieceAt(piece);
+    const { toward, offset } = stitches;
     const middle = (rounds.findIndex(({ number }) => number === first) + rounds.findIndex(({ number }) => number === last) + 1) / 2;
     /** How far the axis of the piece points to a side, from its last round to
      *  its first one.
      *  @param {Direction} side */
     const along = (side) => lookFrom(shapeOf(piece), middle, side, position)[1];
-    if (Math.sqrt(1 - Math.min(1, along(toward) ** 2)) >= ACROSS) return;
+    if (Math.sqrt(1 - Math.min(1, along(toward) ** 2)) >= ACROSS) {
+      if (panel && offset !== 0 && onEdge(panelSide(shapeOf(piece), middle, toward, position))) {
+        report(seam, `${name} has only an edge on that side, so two places do not fit beside each other there. Name other rounds for each place, such as "${name} 1:${toward}, ${rounds.length}:${toward}".`);
+      }
+      return;
+    }
     const end = along(toward) > 0 ? 1 : rounds.at(-1)?.number;
     const other = /** @type {const} */ (["left", "front", "up"])
       .reduce((best, side) => Math.abs(along(side)) < Math.abs(along(best)) - 0.01 ? side : best);
@@ -254,16 +293,17 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
    *  @param {number} index The index of the seam.
    *  @param {(turn: number) => Position} attached The position of the new
    *    piece after a turn in degrees.
+   *  @param {Spot} [end] The end of the piece that the seam attaches.
    *  @returns {number} In degrees, or 0 when no turn helps. */
-  function aimed(index, attached) {
+  function aimed(index, attached, end = spotOf(/** @type {Seam} */ (seams[index]).from, true)) {
     const { aim, from } = /** @type {Seam} */ (seams[index]);
     if (!aim) return 0;
     const shape = shapeOf(aim.place.piece);
     const spot = spotOf(aim.place, false);
     // The rounds near the ends face up or down more than sideways, so only
     // the part across the axis of the piece tells where a stitch lies.
-    const out = spot.whole ? spot.out : outward(shape, spot.ring, spot.turn);
-    const inward = scale(spotOf(from, true).out, -1);
+    const out = spot.whole || spot.panel ? spot.out : outward(shape, spot.ring, spot.turn);
+    const inward = scale(end.out, -1);
     const goal = DIRECTIONS[aim.toward];
     let degrees = 0;
     // The turn can change how a wide piece bends into its lean, so each pass
@@ -394,8 +434,10 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
       const { from, to, pose, aim } = seam;
       const [here, there] = places.has(to.piece) ? [to, from] : [from, to];
       const anchor = /** @type {Position} */ (places.get(here.piece));
-      const ground = { shape: shapeOf(here.piece), spot: spotOf(here, here === from, standing ? anchor : undefined), anchor };
-      const added = { shape: shapeOf(there.piece), spot: spotOf(there, there === from) };
+      const target = spotOf(to, false, standing && here === to ? anchor : undefined);
+      const end = here === from && !seam.whole ? spotOf(from, true, standing ? anchor : undefined) : attachedEnd(seam, target);
+      const ground = { shape: shapeOf(here.piece), spot: here === to ? target : end, anchor };
+      const added = { shape: shapeOf(there.piece), spot: here === to ? end : target };
       if (standing && there.stitches && !Array.isArray(there.stitches)) {
         const { name } = pieceAt(there.piece);
         report(index, `The sides of ${name} depend on this seam, so name its stitch by number and turn it, such as "sew ${name} ${there.rounds[0]}:1 to ${pieceAt(here.piece).name} turn ${name} 1 front".`);
@@ -413,7 +455,7 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
         continue;
       }
       const turn = standing && there === from
-        ? aimed(index, (degrees) => attach(ground, added, [...pose.filter(({ toward }) => toward !== "turn"), { toward: "turn", degrees }]))
+        ? aimed(index, (degrees) => attach(ground, added, [...pose.filter(({ toward }) => toward !== "turn"), { toward: "turn", degrees }]), end)
         : 0;
       places.set(there.piece, attach(ground, added,
         [...(standing ? pose : pose.filter(({ toward }) => toward === "turn")), { toward: "turn", degrees: turn }]));
@@ -435,21 +477,43 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
    *  @param {[first: number, second: number]} ends The indexes of the seams.
    *  @param {Map<number, Position>} places
    *  @returns {Position | null} Null when the piece is too short, so that
-   *    only its first seam attaches it. */
+   *    only its first seam attaches it. A panel without slack, such as a lid,
+   *    leads straight to its second place, unless that way leads through the
+   *    fabric at one of the places. */
   function between(ends, places) {
     const [first, second] = /** @type {[Seam, Seam]} */ (ends.map((i) => seams[i]));
-    const { name, rounds } = pieceAt(first.from.piece);
+    const { name, rounds, panel } = pieceAt(first.from.piece);
     const shape = shapeOf(first.from.piece);
-    /** @param {Seam} seam @param {boolean} turned Whether the piece takes the
-     *    turns of the pose. */
-    const sit = ({ from, to, pose }, turned) => {
-      const anchor = /** @type {Position} */ (places.get(to.piece));
-      const ground = { shape: shapeOf(to.piece), spot: spotOf(to, false, anchor), anchor };
-      return seat(ground, spotOf(from, true), turned ? pose : pose.filter(({ toward }) => toward !== "turn"), true);
+    /** @param {Place} place @returns {Ground} */
+    const under = (place) => {
+      const anchor = /** @type {Position} */ (places.get(place.piece));
+      return { shape: shapeOf(place.piece), spot: spotOf(place, false, anchor), anchor };
     };
+    /** How far the straight way can lead into the surface at a place. The
+     *  fabric of a panel and the end of a piece do not bulge as the side of a
+     *  round piece does, so the way can lean toward them.
+     *  @param {Place} place */
+    const steepest = (place) => pieceAt(place.piece).panel || under(place).spot.whole ? ACROSS : GRAZE;
     /** @param {number} [aiming] The index of the seam whose own turns do not
      *    count, because they add to its aim. */
-    const bend = (aiming) => bridge(sit(first, ends[0] !== aiming), sit(second, ends[1] !== aiming), isFlat(shape));
+    const bend = (aiming) => {
+      const [here, there] = /** @type {[Pose[], Pose[]]} */ (ends.map((i) => {
+        const { pose } = /** @type {Seam} */ (seams[i]);
+        return i === aiming ? pose.filter(({ toward }) => toward !== "turn") : pose;
+      }));
+      const start = seat(under(first.to), spotOf(first.from, true), here, true);
+      const end = seat(under(second.to), spotOf(second.from, true), there, true);
+      const across = subtract(end.origin, start.origin);
+      const lead = unit(across);
+      const stretch = Math.hypot(...across) / Math.abs(end.spot.at[1] - start.spot.at[1]);
+      if (!panel || stretch < 1 / SLACK || Math.abs(dot(start.goalLong, end.goalLong)) < ALIGNED ||
+        dot(lead, start.out) < -steepest(first.to) || dot(lead, end.out) > steepest(second.to)) return bridge(start, end, isFlat(shape));
+      return {
+        stretch,
+        /** @param {number} degrees @returns {Position} */
+        spun: (degrees) => attach(under(first.to), { shape, spot: start.spot }, [...here, { toward: "turn", degrees }], { toward: lead, stretch }),
+      };
+    };
     const { stretch, spun } = bend();
     if (stretch > STRETCH) {
       const over = pieceAt(second.to.piece).name;
@@ -533,9 +597,10 @@ function stand(top, front) {
  *    one round, such a place is on the back, and every other whole round is
  *    on the front.
  *  @param {Position} [position] Where the piece is in the toy. Without it, a
- *    place that names a side is at stitch 1.
+ *    place that names a side is at stitch 1. On a panel, it is in the middle
+ *    of the right side.
  *  @returns {Spot} */
-function findSpot({ rounds }, shape, place, sewn, position) {
+function findSpot({ rounds, panel }, shape, place, sewn, position) {
   const [from, to] = place.rounds.map((number) => rounds.findIndex((round) => round.number === number));
   const first = from ?? 0;
   const last = to ?? 0;
@@ -554,32 +619,40 @@ function findSpot({ rounds }, shape, place, sewn, position) {
       whole: true, ring, turn: 0, length: width, height: depth, wide: true,
     };
   }
-  if (!place.stitches && !torus) {
+  const inside = first !== last || (first > 0 && last < rounds.length - 1);
+  if (!place.stitches && !torus && !(panel && inside)) {
     const end = last === rounds.length - 1 && (rounds.length > 1 || sewn);
     const ring = end ? rounds.length : first === 0 ? 0 : (first + last + 1) / 2;
     const facing = end || ring > rounds.length / 2 ? -1 : 1;
     const { width = 0, depth = 0 } = rings[Math.round(ring)] ?? {};
     return {
       at: [0, surfaceAt(shape, ring, 0)[1], 0], out: [0, facing, 0], along: [1, 0, 0], later: [0, 0, -facing],
-      whole: true, ring, turn: 0, length: width, height: depth, wide: true,
+      whole: true, ring, turn: 0, length: width, height: depth, wide: true, ...(panel ? { panel: "edge" } : {}),
     };
   }
-  const { count } = /** @type {Piece["rounds"][number]} */ (rounds[first]);
+  const { count: made, number } = /** @type {Piece["rounds"][number]} */ (rounds[first]);
+  // The ring of a panel runs along both of its faces.
+  const count = panel ? 2 * made : made;
   const ring = (first + last + 1) / 2;
   const start = offsets[first + 1] ?? 0;
   let span = 1;
-  let turn = start + 0.5 / count;
-  if (Array.isArray(place.stitches)) {
-    const [a, b] = place.stitches;
-    span = ((b - a + count) % count) + 1;
-    turn = start + (a - 1 + span / 2) / count;
-  } else if (!place.stitches) {
+  let turn = panel ? RIGHT_SIDE : start + 0.5 / count;
+  // Which side of a panel the place is on.
+  let panelTurn = turn;
+  if (!place.stitches) {
+    if (panel) span = made;
     // A whole round of a bent tube stands for its stitch on the outer side of
     // the ring.
-    turn = 0.25;
+    else turn = 0.25;
+  } else if (Array.isArray(place.stitches)) {
+    const [from, to] = place.stitches;
+    const [a, b] = panel && isTurned(number) ? [made + 1 - to, made + 1 - from] : [from, to];
+    span = ((b - a + count) % count) + 1;
+    turn = start + (a - 1 + span / 2) / count;
   } else {
     span = place.stitches.width;
-    if (position) turn = turnToward(shape, ring, place.stitches, count, position);
+    if (position) turn = turnToward(shape, ring, place.stitches, count, position, panel);
+    if (position && panel) panelTurn = panelSide(shape, ring, place.stitches.toward, position);
   }
   // A wide place can bend around an edge, so its direction is the average
   // over its width.
@@ -593,12 +666,57 @@ function findSpot({ rounds }, shape, place, sewn, position) {
   for (let i = first; i <= last; i++) {
     height += Math.hypot(...subtract(surfaceAt(shape, i + 1, turn), surfaceAt(shape, i, turn)));
   }
+  if (panel) {
+    // The outline bends into the edges, but the fabric of a panel is flat.
+    const flat = panelOut(panelTurn);
+    const edge = onEdge(panelTurn);
+    return {
+      at: surfaceAt(shape, ring, turn), out: flat, along: cross([0, -1, 0], flat), later: [0, -1, 0],
+      whole: false, ring, turn, length: edge ? 2 * PANEL : span, height, wide: !edge && span >= last - first + 1,
+      panel: edge ? "edge" : "face",
+    };
+  }
   return {
     at: surfaceAt(shape, ring, turn), out, along, later: cross(out, along),
     whole: false, ring, turn, length: ((sections[first + 1]?.length ?? 0) * span) / count, height,
     // The long side of a bent tube follows the ring.
     wide: place.stitches !== null && span >= last - first + 1,
   };
+}
+
+/** Finds the wrong side of a whole panel, which the fabric under it hides.
+ *  @param {Shape} shape @returns {Spot} */
+function wrongSide(shape) {
+  const { rings } = shape;
+  const ring = (rings.length - 1) / 2;
+  return {
+    at: surfaceAt(shape, ring, WRONG_SIDE), out: panelOut(WRONG_SIDE), along: [-1, 0, 0], later: [0, -1, 0],
+    whole: true, ring, turn: WRONG_SIDE, length: Math.max(...rings.map(({ width }) => width)),
+    height: Math.abs(rings.at(-1)?.y ?? 0), wide: true, panel: "face",
+  };
+}
+
+/** Finds which side of a panel faces a side of the toy.
+ *  @param {Shape} shape @param {number} ring @param {Direction} toward
+ *  @param {Position} position
+ *  @returns {number} The middle of the side along the ring, in turns. The
+ *    edges are at 0 and 0.5, and the faces are between them. */
+function panelSide(shape, ring, toward, position) {
+  const [x, , z] = lookFrom(shape, ring, toward, position);
+  if (Math.abs(x) > Math.abs(z)) return x > 0 ? 0 : 0.5;
+  return z < 0 ? RIGHT_SIDE : WRONG_SIDE;
+}
+
+/** @param {number} side A side of a panel, as panelSide returns it. */
+function onEdge(side) {
+  return side === 0 || side === 0.5;
+}
+
+/** @param {number} side A side of a panel, as panelSide returns it.
+ *  @returns {Vec3} The direction away from it. */
+function panelOut(side) {
+  if (onEdge(side)) return [side === 0 ? 1 : -1, 0, 0];
+  return [0, 0, side === RIGHT_SIDE ? -1 : 1];
 }
 
 /** Finds the ring of an index that can pass the ends of a piece. A closed tube
@@ -672,15 +790,16 @@ function lookFrom(shape, ring, toward, { turn }) {
  *  @param {Shape} shape @param {number} ring @param {Facing} facing
  *  @param {number} count The stitches that the offset counts.
  *  @param {Position} position
+ *  @param {boolean} panel
  *  @returns {number} How far along the ring, in turns. */
-function turnToward(shape, ring, { toward, offset }, count, position) {
+function turnToward(shape, ring, { toward, offset }, count, position, panel) {
   const [x, , z] = lookFrom(shape, ring, toward, position);
   const frame = frameAt(shape, ring);
   // Every stitch of a flat side faces almost the same way, so a small tilt of
   // the toy moves the stitch that faces the side best by several stitches. The
   // two ends of the flat side curve away, so a tilt barely moves them.
   const [one, two] = [placeAt(-SPREAD), placeAt(SPREAD)];
-  const turn = one + (two - one - Math.round(two - one)) / 2;
+  const turn = panel ? panelSide(shape, ring, toward, position) : one + (two - one - Math.round(two - one)) / 2;
   if (offset === 0) return turn;
   // A negative offset leads to the left, up, or to the front.
   const later = position.turn(surfaceAt(shape, ring, turn), onward(shape, ring, turn));
@@ -747,6 +866,17 @@ function curvature(shape, spot, way, reach) {
   return spread > 0.01 ? (2 * drops) / spread : 0;
 }
 
+/** Finds how a panel that lies flat turns on its surface. Its last row is
+ *  then above its row 1. On a level surface, its row 1 is at the front.
+ *  @param {Vec3} out Away from the surface.
+ *  @returns {Vec3} Where the row of stitches runs. */
+function uprightOn(out) {
+  /** @param {Vec3} way */
+  const across = (way) => subtract(way, scale(out, dot(way, out)));
+  const up = across([0, 1, 0]);
+  return cross(out, unit(Math.hypot(...up) > ACROSS ? up : across([0, 0, -1])));
+}
+
 /** Whether a piece bends more easily to its flat sides than to its edges.
  *  @param {Shape} shape */
 function isFlat({ rings }) {
@@ -764,9 +894,10 @@ function isFlat({ rings }) {
  *   the place lies from the axis of the ground, not from the direction away
  *   from the surface. A wall that slopes outward then does not lead the piece
  *   down. The more the surface faces up, the less this changes the start.
+ * @param {Vec3} [goto] Where the piece points in place of the leans.
  * @returns {Seat}
  */
-function seat({ shape: ground, spot: on, anchor }, spot, pose, level = false) {
+function seat({ shape: ground, spot: on, anchor }, spot, pose, level = false, goto) {
   const origin = anchor.move(on.at);
   // The position of a piece builds on the one under it. Without unit vectors
   // at right angles here, the rounding error grows with each piece of a chain.
@@ -780,9 +911,28 @@ function seat({ shape: ground, spot: on, anchor }, spot, pose, level = false) {
   const long = spot.whole ? spot.along : spot.wide ? scale(spot.along, -1) : spot.later;
   const third = cross(long, scale(spot.out, -1));
   const degrees = pose.reduce((sum, { toward, degrees }) => toward === "turn" ? sum + degrees : sum, 0);
+  let points = out;
+  if (level && !on.whole) {
+    const up = Math.max(0, out[1]);
+    points = unit(add(scale(unit(anchor.turn(on.at, outward(ground, on.ring, on.turn))), 1 - up), scale(out, up)));
+  }
+  for (const { toward, degrees } of pose) {
+    if (toward === "turn") continue;
+    const [dx, dy, dz] = DIRECTIONS[toward];
+    const { axis, angle } = turnBetween(points, [dx, dy, dz]);
+    points = unit(rotate(points, axis, Math.min(angle, (degrees * Math.PI) / 180)));
+  }
+  if (goto) points = goto;
   // Clockwise, seen from outside.
   const spin = (-degrees * Math.PI) / 180;
-  const goalLong = rotate(goal, out, spin);
+  let start = goal;
+  if (spot.panel === "face" && spot.whole) start = uprightOn(out);
+  else if (spot.panel === "edge") {
+    // The wrong side of a panel that folds is inside the fold.
+    const right = scale(cross(goal, out), -third[2]);
+    if (dot(right, points) > 1e-3) start = scale(goal, -1);
+  }
+  const goalLong = rotate(start, out, spin);
   const goalThird = cross(goalLong, out);
   const [halfLong, halfThird] = spot.wide
     ? [spot.length / 2, spot.height / 2]
@@ -791,8 +941,8 @@ function seat({ shape: ground, spot: on, anchor }, spot, pose, level = false) {
   const extent = (way) => Math.max(0.5, Math.hypot(halfLong * dot(way, goalLong), halfThird * dot(way, goalThird)));
 
   const bends = {
-    along: curvature(ground, on, "along", extent(along)),
-    later: curvature(ground, on, "later", extent(later)),
+    along: on.panel ? 0 : curvature(ground, on, "along", extent(along)),
+    later: on.panel ? 0 : curvature(ground, on, "later", extent(later)),
   };
   const most = Math.max(halfLong, halfThird, 0.5);
   /** @param {Vec3} side */
@@ -805,59 +955,64 @@ function seat({ shape: ground, spot: on, anchor }, spot, pose, level = false) {
     Math.abs(drop(scale(goalThird, halfThird))),
   );
 
-  let points = out;
-  if (level && !on.whole) {
-    const up = Math.max(0, out[1]);
-    points = unit(add(scale(unit(anchor.turn(on.at, outward(ground, on.ring, on.turn))), 1 - up), scale(out, up)));
+  let ease = 1;
+  if (spot.panel === "edge" && on.panel === "edge") {
+    // The seam of the panel under this one can change the length of its edge.
+    const half = scale(on.wide ? on.along : on.later, (on.wide ? on.length : on.height) / 2);
+    const edge = Math.hypot(...subtract(anchor.move(add(on.at, half)), anchor.move(subtract(on.at, half))));
+    const room = EASE * edge + (Math.min(edge, spot.length) >= LONG ? EXTRA : 0);
+    if (Math.abs(edge - spot.length) <= room) ease = edge / spot.length;
   }
-  for (const { toward, degrees } of pose) {
-    if (toward === "turn") continue;
-    const [dx, dy, dz] = DIRECTIONS[toward];
-    const { axis, angle } = turnBetween(points, [dx, dy, dz]);
-    points = unit(rotate(points, axis, Math.min(angle, (degrees * Math.PI) / 180)));
-  }
-  return { spot, long, third, origin, out, points, goalLong, goalThird, most, extent, drop, fade: 4 * deepest + 1 };
+  return { spot, long, third, origin, out, points, goalLong, goalThird, ease, most, extent, drop, fade: 4 * deepest + 1 };
 }
 
 /**
  * Joins a piece to one that has its position. A leaning piece bends out of
- * its seam, as a limb does when its end is sewn down.
+ * its seam, as a limb does when its end is sewn down. A panel folds along its
+ * seam.
  * @param {Ground} ground
  * @param {{ shape: Shape, spot: Spot }} added
  * @param {Pose[]} pose
+ * @param {{ toward: Vec3, stretch: number }} [lead] Where the piece points in
+ *   place of the leans, and how much longer it becomes.
  * @returns {Position}
  */
-function attach(ground, { shape, spot }, pose) {
-  const { long, third, origin, out, points, goalLong, goalThird, most, extent, drop, fade } = seat(ground, spot, pose);
+function attach(ground, { shape, spot }, pose, lead) {
+  const { long, third, origin, out, points, goalLong, goalThird, ease, most, extent, drop, fade } = seat(ground, spot, pose, false, lead?.toward);
   const inward = scale(spot.out, -1);
 
   // How far the piece reaches from its seam, and how flat it is.
   const reach = shape.sections.reduce((far, { y }) => Math.max(far, (y - spot.at[1]) * inward[1]), 0);
   // A folded ring rests on its lower side, because it has no edge to sew down.
-  const lift = spot.whole ? LIFT * (shape.torus ? 1 : 1 - smoothstep(0.1, 0.35, reach / (2 * most))) : 0;
+  const lift = spot.whole && spot.panel !== "edge" ? LIFT * (shape.torus ? 1 : 1 - smoothstep(0.1, 0.35, reach / (2 * most))) : 0;
 
   const { axis, angle } = turnBetween(out, points);
   const toward = cross(axis, out);
   // A bend that is tighter than the piece is thick folds its inner side. A
   // ring leans without a bend.
-  const bend = spot.whole && !shape.torus ? Math.min(1.2 * Math.max(extent(toward), 1) * angle, 0.6 * reach) : 0;
+  const bend = spot.whole && !spot.panel && !shape.torus ? Math.min(1.2 * Math.max(extent(toward), 1) * angle, 0.6 * reach) : 0;
 
   /** Splits a point into its distance from the seam and its offset
    *  across it.
-   *  @param {Vec3} point @returns {{ far: number, side: Vec3 }} */
+   *  @param {Vec3} point
+   *  @returns {{ far: number, side: Vec3, depth: number }} The depth is how far
+   *    the edge of a panel follows the surface under it. */
   const locate = (point) => {
     const from = subtract(point, spot.at);
-    const side = add(scale(goalLong, dot(from, long)), scale(goalThird, dot(from, third)));
-    const far = dot(from, inward);
+    const side = add(scale(goalLong, ease * dot(from, long)), scale(goalThird, dot(from, third)));
+    const far = dot(from, inward) * (lead?.stretch ?? 1);
     const left = Math.min(1, Math.max(0, 1 - far / fade));
-    return { far: far + lift - drop(side) * left * left, side };
+    const depth = drop(side) * left * left;
+    // A panel folds at its seam, so the fold must not turn the way in which its
+    // edge follows the surface. Another piece bends after its edge.
+    return spot.panel === "edge" ? { far: far + lift, side, depth } : { far: far + lift - depth, side, depth: 0 };
   };
   /** @param {number} far */
   const angleAt = (far) => bend > 0 ? angle * Math.min(1, Math.max(0, far / bend)) : angle;
   return {
     move(point) {
-      const { far, side } = locate(point);
-      if (bend <= 0) return add(origin, rotate(add(side, scale(out, far)), axis, angle));
+      const { far, side, depth } = locate(point);
+      if (bend <= 0) return add(origin, subtract(rotate(add(side, scale(out, far)), axis, angle), scale(out, depth)));
       const at = angleAt(far);
       const round = bend / angle;
       const straight = far - (at / angle) * bend;

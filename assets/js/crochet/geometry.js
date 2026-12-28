@@ -29,7 +29,7 @@ import { add, cross, scale, subtract, unit } from "./vector.js";
  *   that faces outward along z. An open piece adds the loops along its last
  *   edge, one for each stitch of the last round. A last round of one stitch
  *   does not add a loop, and a tube that closes into a ring does not have an
- *   edge.
+ *   edge. A panel has each stitch on both of its faces.
  * @property {string[]} colors The yarn of each matrix, as `#rrggbb`.
  * @property {Skin} skin The fabric behind the stitches, which closes the
  *   gaps between them.
@@ -42,6 +42,8 @@ import { add, cross, scale, subtract, unit } from "./vector.js";
  * @property {Ring[]} rings
  * @property {Section[]} sections The outline of each ring.
  * @property {number[]} offsets Where stitch 1 of each ring starts, in turns.
+ *   The ring of a panel runs along its right side, which faces away from z,
+ *   and then back along its wrong side.
  * @property {"folded" | "bent" | null} torus How a tube closes into a ring, or
  *   null for a piece with two ends. The last ring of a closed tube lies on
  *   ring 0. The rounds of a folded tube lie around the hole, and the ones of a
@@ -81,6 +83,8 @@ const DRAWN = 8;
 const DRAWN_RADIUS = 0.45;
 /** Half the thickness of an empty piece that lies flat. */
 const FLAT = 0.55;
+/** Half the thickness of a panel, without the yarn that stands out from it. */
+export const PANEL = 0.3;
 /** How far the skin lies behind the stitches. */
 const INSET = 0.1;
 /** The samples along the outline of a ring. */
@@ -100,13 +104,38 @@ const COS = Array.from({ length: SAMPLES + 1 }, (_, i) => Math.cos((TAU * i) / S
 const SIN = Array.from({ length: SAMPLES + 1 }, (_, i) => Math.sin((TAU * i) / SAMPLES));
 
 /**
- * @param {Piece} piece A piece with at least one round.
+ * Turns the rows of a panel into rings, so that a panel is a tube without a
+ * space inside. The hook works each row back over the row before it, so every
+ * second row runs the other way.
+ * @param {Piece} piece @returns {Piece} The same piece when it is not a panel.
+ */
+function bothFaces(piece) {
+  if (!piece.panel) return piece;
+  return {
+    ...piece,
+    rounds: piece.rounds.map((round) => {
+      const back = round.stitches.toReversed();
+      const stitches = isTurned(round.number) ? [...back, ...round.stitches] : [...round.stitches, ...back];
+      return { ...round, stitches, count: 2 * round.count };
+    }),
+  };
+}
+
+/** Whether a row of a panel runs against its row 1.
+ *  @param {number} number */
+export function isTurned(number) {
+  return number % 2 === 0;
+}
+
+/**
+ * @param {Piece} made A piece with at least one round.
  * @param {{ pieces: number, rounds: number }} [model] The size of the model
  *   that the piece belongs to. The pieces of a large model share the limits
  *   on the time and the memory that one model can take.
  * @returns {Shape}
  */
-export function shapePiece(piece, { pieces, rounds } = { pieces: 1, rounds: piece.rounds.length }) {
+export function shapePiece(made, { pieces, rounds } = { pieces: 1, rounds: made.rounds.length }) {
+  const piece = bothFaces(made);
   const { radii, sections, torus } = arrange(piece, pieces);
   const { stitches, offsets } = placeStitches(piece, sections, torus);
   return {
@@ -120,7 +149,7 @@ export function shapePiece(piece, { pieces, rounds } = { pieces: 1, rounds: piec
     offsets,
     torus,
     stitches,
-    colors: stitchColors(piece),
+    colors: stitchColors(made),
     skin: buildSkin(piece, sections, offsets, rounds > FINE_ROUNDS ? 12 : 48),
     ...bounds(sections),
   };
@@ -166,8 +195,8 @@ export function countSweeps(rounds, pieces) {
 
 /** Whether the yarn tail draws the last round closed.
  *  @param {Piece} piece */
-function drawnClosed({ rounds, torus }) {
-  if (torus) return false;
+function drawnClosed({ rounds, panel, torus }) {
+  if (panel || torus) return false;
   const last = rounds.at(-1)?.count ?? 0;
   return last <= DRAWN && last < (rounds.at(-2)?.count ?? 0);
 }
@@ -180,8 +209,9 @@ function edgeLoops(piece) {
 }
 
 /** The yarn of each matrix of a Shape, as `#rrggbb`.
- *  @param {Piece} piece @returns {string[]} */
-export function stitchColors(piece) {
+ *  @param {Piece} made @returns {string[]} */
+export function stitchColors(made) {
+  const piece = bothFaces(made);
   const colors = piece.rounds.flatMap(({ stitches }) =>
     stitches.flatMap(({ type, color }) => type === "inc" ? [color, color] : [color]));
   return colors.concat(colors.slice(colors.length - edgeLoops(piece)));
@@ -210,7 +240,8 @@ function measureRounds(rounds) {
  * Finds the radius of every ring and its distance below the top, from ring 0
  * on. The loop pulls each ring toward the length of its stitches and each
  * pair of neighbors toward the height of the stitches between them. The stuffing pushes the surface
- * outward, so the flat disc at the start of a ball turns into a dome.
+ * outward, so the flat disc at the start of a ball turns into a dome. The rows
+ * of a panel do not settle, because its fabric lies flat.
  * @param {Piece} piece @param {number} sweeps How often to update each ring.
  * @returns {{ radii: Float64Array, heights: Float64Array }}
  */
@@ -230,6 +261,10 @@ function settle(piece, sweeps) {
 
   const r = Float64Array.from(rest);
   const y = new Float64Array(n + 1);
+  if (piece.panel) {
+    for (let i = 1; i <= n; i++) y[i] = (y[i - 1] ?? 0) + (rise[i] ?? 0);
+    return { radii: r, heights: y };
+  }
   for (let i = 1; i <= n; i++) {
     const h = rise[i] ?? 0;
     const across = (r[i] ?? 0) - (r[i - 1] ?? 0);
@@ -287,7 +322,8 @@ function settle(piece, sweeps) {
  * @param {Piece} piece @param {Float64Array} radii @param {Float64Array} heights
  * @returns {Section[]}
  */
-function outlines({ rounds, stuffing, chain }, radii, heights) {
+function outlines({ rounds, stuffing, chain, panel }, radii, heights) {
+  if (panel) return Array.from(radii, (radius, i) => section(radius, Math.min(radius, PANEL), 0.15, -(heights[i] ?? 0)));
   const widest = radii.reduce((a, b) => Math.max(a, b), 0);
   const top = heights[0] ?? 0;
   const tall = smoothstep(0.3, 0.8, ((heights.at(-1) ?? 0) - top) / (2 * widest));
@@ -492,7 +528,7 @@ function buildSkin(piece, sections, offsets, columns) {
       indices.push(a, b, a + 1, a + 1, b, b + 1);
     }
     if (i === 0 && !piece.torus && (piece.chain || count <= 2 * DRAWN)) cap(start, 0, 1);
-    if (i === rounds.length - 1 && drawnClosed(piece)) cap(start + columns + 1, i + 1, -1);
+    if (i === rounds.length - 1 && (piece.panel || drawnClosed(piece))) cap(start + columns + 1, i + 1, -1);
     first += count;
   }
   return {

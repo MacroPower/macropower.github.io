@@ -35,10 +35,11 @@ Only the name of a piece is required. The options after it can stand in any orde
 - `@red` is the first yarn. `@#c8322b` works without a color line. With more colors, the copies take the colors in turn, as in `piece Spike x4 @red @blue`. A piece line must not name more colors than copies. Color changes inside the rounds do not count. Without a color, the piece is cream.
 - `stuff 40%` is how firmly the piece is stuffed, from 0% to 100%. Without it, the piece is stuffed firmly. Write about `stuff 70%` for medium stuffing, about `stuff 40%` for light stuffing, and `stuff 0%` for none.
 - `stuff 0%` draws a tube flat, in two layers. Use it for a part that lies flat, such as a wing, an ear, or a strap. Never use it for a hollow object that holds its form, such as a mug and its handle, a basket, a hat, or a plant pot. Leave the option out there, as in `piece Mug @red`, even when the written pattern says not to stuff the object. The page then draws it round, with an open end and without anything inside.
+- `panel` makes one flat layer that is worked in rows, as in `piece Wall x2 @red panel`. A panel cannot hold stuffing. The "Panels" section tells how to build a box.
 
 ## Rounds
 
-Each piece counts its rounds from 1 without a gap. The rounds form a spiral, so none of them has a join or a turn.
+Each piece counts its rounds from 1 without a gap. The rounds form a spiral, so none of them has a join or a turn. Only a panel has rows in place of rounds.
 
 | Write | Meaning | Uses | Makes |
 | --- | --- | --- | --- |
@@ -62,7 +63,82 @@ Each piece counts its rounds from 1 without a gap. The rounds form a spiral, so 
 Round 1 starts in one of two ways, and only round 1 has a start:
 
 - `1: 6 sc in mc` works into a magic circle.
-- `1: 26 sc in ch 12` works around both sides of a foundation chain. The number at the end counts only the chains that hold stitches, not the turning chain. The round needs at least twice that many stitches, and it cannot have a `dec`.
+- `1: 26 sc in ch 12` works around both sides of a foundation chain. The number at the end counts only the chains that hold stitches, not the turning chain. The round needs at least twice that many stitches, and it cannot have a `dec`. Row 1 of a panel works along only one side.
+
+## Panels
+
+A panel is a flat piece that is worked in rows, such as a scarf, a window, or one side of a box. Its rounds are its rows, and `Wall 5` means row 5 of a panel.
+
+- Row 1 works along one side of a chain and uses every chain that holds a stitch, as in `1: 12 sc in ch 12`. The number at the end does not count the turning chain.
+- `sc across` means the same as `sc around`. Each row works back over the row before it, so write the stitches of every row in the order of work.
+- A panel has two faces and four edges. In a wall with 8 rows that stands on its row 1, `Wall 1` is the lower edge and `Wall` is the upper edge. When that wall faces the front, `Wall 1-8:left` with all of its rows is the left edge, and `Wall 5:front` is on the outer face.
+- A panel that is the main piece and hangs or stands, such as a scarf, needs its last row as the top and a middle row as the front, as in `top Wall` and `front Wall 5`.
+
+### Box
+
+Build a box, a house, or a vehicle with flat sides from panels, also when the written pattern stuffs it. Never replace a box with one piece that is worked in rounds, because the page draws that piece round.
+
+1. The floor is the main piece. It lies with its row 1 at the front. Name a middle row as the top and row 1 as the front, as in `top Floor 5` and `front Floor 1`.
+2. Stand each wall on an edge of the floor. Name row 1 of the wall, and write the pose `up`. On a floor with 10 rows, `sew End 1 to Floor 1 up, 10 up` adds the front wall and the back wall, and `sew Side 1 to Floor 1-10:left up, 1-10:right up` adds the left wall and the right wall.
+3. Fold the lid from the upper edge of the front wall to the back, as in `sew Lid 1 to End.1 back`.
+
+- One seam holds each panel. Leave out the seams between two walls, because the page only needs to know where each panel stands.
+- The front wall and the back wall have as many stitches as the floor. In rows of `sc`, the left wall and the right wall have as many stitches as the floor has rows. Rows of `hdc` and `dc` are taller, so a side wall has about 1.4 stitches for each `hdc` row of the floor, or about 1.9 stitches for each `dc` row. All walls have the same number of rows, which is the height of the box. Keep the written counts when they are only a stitch or two off, because the page evens out such a difference when both edges have 8 stitches or more. When the written pattern works a wall sideways, swap its stitches and its rows.
+- When the box is open at the bottom, such as a cover for a tissue box, the top is the main piece. Write the pose `down` after each place, as in `sew End 1 to Top 1 down, 10 down`.
+- When the box has neither a floor nor a top, add a floor and mark it as a guess.
+- A sloping roof leans from the upper edge of a wall, as in `sew Roof 1 to Side.1 right 45, Side.2 left 45`.
+- To put a second box on the first one, lay its floor on the lid, as in `sew CabFloor to Lid 1-6:up`. Its row 1 is then at the front, too. Stand its own walls on that floor.
+
+### Flat parts
+
+A panel lies flat on another piece when its seam does not name a row, as in `sew Window to End.1 4-5:front`. Its row 1 is then at the bottom. On an upper side, its row 1 is at the front. `turn 90` after the place spins it.
+
+- Each wall has the side of the object that it faces. A window in the front wall needs `front`, and a window in the left wall needs `left`, as in `sew Window to Side.1 4-5:left`.
+- Wheels are circles in rounds, not panels. Sew them to the lower rows of the walls, as in `sew Wheel to Side.1 1:left 8 apart, Side.2 1:right 8 apart`.
+- To let a panel stand out from a surface, such as a fin, name the row that you sew, as in `sew Fin 1 to Body 5:back`.
+- A strap is a panel with two sewn ends. Write its two seams as for a handle.
+
+### Box example
+
+This truck is a closed box with a window and four wheels:
+
+```crochet
+color red #c8322b
+color glass #9fd3e6
+color black #222222
+
+piece Floor @red panel
+1: 10 sc in ch 10 (10)
+2-18: sc across (10)
+
+piece End x2 @red panel
+1: 10 sc in ch 10 (10)
+2-8: sc across (10)
+
+piece Side x2 @red panel
+1: 18 sc in ch 18 (18)
+2-8: sc across (18)
+
+piece Lid @red panel
+1: 10 sc in ch 10 (10)
+2-18: sc across (10)
+
+piece Window @glass panel
+1: 6 sc in ch 6 (6)
+2-3: sc across (6)
+
+piece Wheel x4 @black
+1: 6 sc in mc (6)
+2: inc x6 (12)
+
+top Floor 9
+front Floor 1
+sew End 1 to Floor 1 up, 18 up
+sew Side 1 to Floor 1-18:left up, 1-18:right up
+sew Lid 1 to End.1 back
+sew Window to End.1 5-6:front
+sew Wheel to Side.1 1:left 6 apart, Side.2 1:right 6 apart
+```
 
 ## Seams
 
@@ -86,7 +162,7 @@ A seam names the piece that you attach, and then one place for each copy of it. 
 - A place without a name is on the same piece and the same copy as the place before it, as in `sew Spike to Head 9-12:back, Body 3-6:back, 8-11:back`.
 - The number of places must match the number of copies. A place such as `Body 12:front 5 apart` counts as two, and the first copy takes the left one. To attach the copies on separate lines, name each one, as in `sew Arm.1 to Body 16:left`.
 - Attach the small piece to the large one. The page places each piece by its first seam, at the middle of the place. A second seam of the same piece counts only when it attaches the other end, as on a handle. The seam that closes a ring does not count as one of these seams.
-- Two kinds of pieces have a flat end with a long side: a tube with `stuff 0%`, and a piece with only a few rounds around a chain. The long side of the end follows the round when the place has at least as many stitches as rounds, such as `Body 10:left` or `Body 9-12:left 4 wide`. It crosses the rounds when the place has more rounds than stitches, such as `Body 9-12:left`.
+- Three kinds of pieces have a flat end with a long side: a panel, a tube with `stuff 0%`, and a piece with only a few rounds around a chain. The long side of the end follows the round when the place has at least as many stitches as rounds, such as `Body 10:left` or `Body 9-12:left 4 wide`. It crosses the rounds when the place has more rounds than stitches, such as `Body 9-12:left`.
 - Give every piece except the main one a seam. A piece without one lies beside the object.
 
 ### Top and front
@@ -107,6 +183,7 @@ Stitch 1 fits when every stitch of the round looks the same. These pieces need a
 - When a lying piece has a belly in another color, name the stitches on the opposite side of the round in the top line. The belly then faces down. Add half of the count of the round, rounded down, to the first and the last stitch of the belly. When a result is higher than the count, subtract the count from it. With the belly in stitches 9 to 14 of round 10, which has 24 stitches, write `top Body 10:21-2`.
 - When the piece starts from a chain, stitch 1 lies at one end of the chain. The middle of a long side is near stitch 1 + N / 4 of round 1, where N is the count of that round. With 36 stitches, write `front Body 1:10`.
 - When the piece is a ring, such as a donut or a wreath, take both lines from the "Ring" section.
+- When the piece is a panel, take both lines from the "Panels" section.
 
 ### Sides
 
@@ -236,6 +313,8 @@ This table uses US terms on its left side:
 | "[sc in next 2 sts, 2 sc in next st] 6 times", "*2 sc, inc* repeat around" | `(2 sc, inc) x6` |
 | "sc2tog", "sc dec", "invdec", "invisible decrease" | `dec` |
 | "work even for 5 rounds" after round 3 | `4-8: sc around` |
+| "Row 1: ch 13, sc in 2nd ch from hook and across (12)" | `1: 12 sc in ch 12` in a piece with `panel` |
+| "Rows 2-8: ch 1, turn, sc in each st across" | `2-8: sc across` in a piece with `panel` |
 | "in back loops only" | `BLO sc around` |
 | "make 2" | `piece Ear x2` |
 | "sew the last round to the first round", "sew both open edges together" around a hole | `sew Donut to Donut 1` |
@@ -259,14 +338,15 @@ The notation cannot express everything. Never invent a stitch, a word, or a symb
 | A bobble, a popcorn, a puff, a picot, or a post stitch | `sc` |
 | Slip stitches or chains on top of the surface | Leave them out |
 | A chain that is joined into a ring, with 12 stitches around it | `1: 12 sc in mc` |
-| A flat part, worked in rows of 10 stitches for 8 rows | `1: 20 sc in ch 10`, then `2-8: sc around`, in a piece with `stuff 0%`, which lies flat |
+| A band that is worked in rows of 8 stitches for 60 rows, with its two ends sewn together | `1: 60 sc in mc`, then `2-8: sc around` |
+| A flat square with corners that is worked in rounds from its center, with 12 stitches on each side | A panel with 12 stitches and 12 rows |
 | Two legs that are crocheted together into a body of 36 stitches | A separate body that starts with `1: 36 sc in ch 18`, and the legs sewn to the two ends of its round 1, as in `sew Leg to Body 1:left down, 1:right down` |
 | An open end that is pressed flat and closed with "sc through both layers" | Leave that round out, and sew the round before it, such as `sew Arm to Body 16:left, 16:right` |
 | Stitches that a round leaves unworked for later | Work the round over every stitch, and start the later part as its own piece |
 | Safety eyes and buttons | A small flat piece, such as `1: 4 sc in mc` with `stuff 0%` |
 | Embroidery, wire, hair, and glued parts | Leave them out, or make a small piece when the object looks wrong without them |
 
-When a part has no replacement, leave it out and say so in a comment. The page accepts at most 20,000 characters, 20,000 stitches, 1,000 stitches in one round, and 100 pieces. The totals of stitches and pieces count every copy.
+When a part has no replacement, leave it out and say so in a comment. The page accepts at most 20,000 characters, 20,000 stitches, 1,000 stitches in one round, and 100 pieces. The totals of stitches and pieces count every copy. Each stitch of a panel counts twice.
 
 ## Stitch check
 

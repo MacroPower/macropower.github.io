@@ -219,7 +219,7 @@ describe("pieces and colors", () => {
       "5: Stuffing runs from 0% to 100%.",
       "6: C has more colors than copies. Give each copy one color, and change the yarn inside a round.",
       '7: Name the piece with letters and digits, such as "piece Head".',
-      '8: "fluffy" is not a number of copies such as x2, a color such as @red, or stuffing such as "stuff 50%".',
+      '8: "fluffy" is not a number of copies such as x2, a color such as @red, stuffing such as "stuff 50%", or "panel".',
       "9: E has no rounds.",
     ]);
   });
@@ -433,7 +433,7 @@ describe("limits", () => {
   });
 
   it.each([
-    ["piece Arm x9999 fluffy", '"fluffy" is not a number of copies such as x2, a color such as @red, or stuffing such as "stuff 50%".'],
+    ["piece Arm x9999 fluffy", '"fluffy" is not a number of copies such as x2, a color such as @red, stuffing such as "stuff 50%", or "panel".'],
     ["piece body x9999", "The pattern already has a piece named body."],
   ])("does not count the copies of %s", (line, message) => {
     expect(problems(`piece Body\n1: 6 sc in mc\n${line}\n1: 6 sc in mc\n2: foo`)).toEqual([

@@ -18,10 +18,12 @@ const COLORS = "color red #f00\ncolor blue #00f\n";
 /** The pieces that the seams in the prompt name. */
 const PARTS = `${COLORS}${[
   ["Body", 36], ["Head", 36], ["Eye", 36], ["Pupil", 6], ["Arm x2", 12], ["Leg x2", 12], ["Spike x3", 6], ["Foot x4", 6],
-  ["Cup", 36], ["Basket", 36], ["Bag", 40], ["Handle x2", 6],
+  ["Cup", 36], ["Basket", 36], ["Bag", 40], ["Handle x2", 6], ["Wheel x4", 6],
   ["Hat", 36], ["Pumpkin", 36], ["Pot", 36], ["Cactus", 12], ["Coffee", 12],
   ["Donut", 36], ["Wreath", 12, 40], ["Ring", 6], ["Sprinkle x2", 4], ["Flower x2", 6], ["Plate", 36],
-].map(([name, count, rounds = 20]) => `piece ${name}\n1: ${count} sc in mc\n2-${rounds}: sc around`).join("\n")}\n`;
+].map(([name, count, rounds = 20]) => `piece ${name}\n1: ${count} sc in mc\n2-${rounds}: sc around`).join("\n")}\n${[
+  "Floor", "Top", "Wall", "End x2", "Side x2", "Lid", "CabFloor", "Roof x2", "Window", "Fin",
+].map((name) => `piece ${name} panel\n1: 12 sc in ch 12\n2-10: sc across`).join("\n")}\n`;
 /** The same pieces with the lines that make the sides of the toy known. */
 const TOY = `${PARTS}top Body 1\nfront Body 9:1\n`;
 
@@ -31,7 +33,7 @@ const parses = (pattern) => parsePattern(pattern).problems.length === 0;
 /** Whether a round parses after some count of stitches.
  *  @param {string} round @param {number} [number] */
 function fits(round, number = 2) {
-  if (number === 1) return parses(`${COLORS}piece A\n1: ${round}`);
+  if (number === 1) return ["", " panel"].some((option) => parses(`${COLORS}piece A${option}\n1: ${round}`));
   const even = number > 2 ? `2-${number - 1}: sc around\n` : "";
   return Array.from({ length: 60 }, (_, i) => i + 1)
     .some((count) => parses(`${COLORS}piece A\n1: ${count} sc in mc\n${even}${number}: ${round}`));
@@ -42,13 +44,13 @@ function fits(round, number = 2) {
 function isNotation(span) {
   const [, number, round = ""] = /^(?:Rnd )?(\d+)(?:-\d+)?: (.*)$/.exec(span) ?? [];
   if (number) return fits(round, Number(number));
-  if (span.startsWith("piece ")) return parses(`${COLORS}${span}\n1: 6 sc in mc`);
+  if (span.startsWith("piece ")) return ["mc", "ch 6"].some((start) => parses(`${COLORS}${span}\n1: 6 sc in ${start}`));
   return [
     () => parses(`${PARTS}${span}`),
     () => fits(span),
     () => fits(`${span} sc around`),
     () => fits(`sc ${span}`),
-    () => parses(`${COLORS}piece A ${span}\n1: 6 sc in mc`),
+    () => ["mc", "ch 6"].some((start) => parses(`${COLORS}piece A ${span}\n1: 6 sc in ${start}`)),
     () => parses(`${TOY}${span}`),
     () => parses(`${TOY}sew Head to Body ${span}`),
     () => parses(`${TOY.replace("Handle x2", "Handle")}${span}`),
@@ -295,6 +297,45 @@ describe("the prompt", () => {
     const [x = 0, y = 0] = offsetOf([...body.slice(0, -2), "top Body", front, "piece Leg x2 @#f00 @#00f", ...LIMB, legs], "#ff0000");
     expect(x).toBeLessThan(-5);
     expect(y).toBeLessThan(-3);
+  });
+
+  describe("on a box", () => {
+    const YARNS = ["#ff0000", "#0000ff"];
+    /** The panels that the steps name, on a floor with 10 rows. */
+    const box = ["piece Floor panel", "1: 12 sc in ch 12", "2-10: sc across"];
+    /** @param {string} name @param {number} stitches */
+    const pair = (name, stitches) =>
+      [`piece ${name} x2 ${YARNS.map((yarn) => `@${yarn}`).join(" ")} panel`, `1: ${stitches} sc in ch ${stitches}`, "2-8: sc across"];
+    const [, top = "", front = ""] = /Name a middle row as the top and row 1 as the front, as in `(top Floor \d+)` and `(front Floor 1)`\./.exec(prompt) ?? [];
+    const [, ends = "", sides = ""] =
+      /On a floor with 10 rows, `(sew End [^`]+)` adds the front wall and the back wall, and `(sew Side [^`]+)` adds the left wall and the right wall\./.exec(prompt) ?? [];
+
+    it("stands each wall on its edge", () => {
+      for (const [lines, axis, first] of /** @type {const} */ ([[[...pair("End", 12), ends], 2, 1], [[...pair("Side", 10), sides], 0, -1]])) {
+        for (const [yarn, sign] of /** @type {const} */ ([["#ff0000", first], ["#0000ff", -first]])) {
+          const offset = offsetOf([...box, top, front, ...lines], yarn);
+          expect((offset[axis] ?? 0) * sign).toBeGreaterThan(4);
+          expect(offset[1]).toBeGreaterThan(3);
+        }
+      }
+    });
+
+    it("folds the lid over the box", () => {
+      const [, lid = ""] = /Fold the lid from the upper edge of the front wall to the back, as in `(sew Lid [^`]+)`\./.exec(prompt) ?? [];
+      const lines = [...box, top, front, ...pair("End", 12).map((line) => line.replace(/ @#\w+/g, "")), ends];
+      const offset = offsetOf([...lines, "piece Lid @#0f0 panel", ...box.slice(1), lid], "#00ff00");
+      expect(offset[1]).toBeGreaterThan(3);
+      expect(Math.abs(offset[2] ?? NaN)).toBeLessThan(0.7);
+    });
+
+    it("leans the two halves of a roof against each other", () => {
+      const [, roof = ""] = /A sloping roof leans from the upper edge of a wall, as in `(sew Roof [^`]+)`\./.exec(prompt) ?? [];
+      const lines = [...box, top, front, ...pair("Side", 10).map((line) => line.replace(/ @#\w+/g, "")), sides, ...pair("Roof", 10), roof];
+      const [left, right] = YARNS.map((yarn) => offsetOf(lines, yarn));
+      expect(left?.[0]).toBeLessThan(-2);
+      expect(right?.[0]).toBeGreaterThan(2);
+      expect(left?.[1]).toBeCloseTo(right?.[1] ?? NaN, 1);
+    });
   });
 
   const GREEN = "#00ff00";
