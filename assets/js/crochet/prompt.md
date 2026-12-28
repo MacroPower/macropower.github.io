@@ -166,6 +166,12 @@ Attach a head that starts at the snout by one stitch, which becomes its lower si
 
 Take the stitch from the middle one of the widest rounds, which are the rounds with the highest count. When two rounds are in the middle, name both, as in `Head 8-9:1` for the widest rounds 7 to 10. A stitch of another round tilts the nose up or down.
 
+Stitch 1 fits when no side of the head has another color. When the chin, the throat, or the whole underside has another color, take the stitch of that round in the middle of the part. The part then faces down. When two stitches are in the middle, name both. With the underside in stitches 9 to 14 of round 10, write `sew Head 10:11-12 to Body turn Head 1 front`. Do not name every stitch of the part, because a wide place can sink the head into the body.
+
+When the part lies only in other rounds, still attach the head by the middle one of the widest rounds. The stitch numbers are the same when both rounds have the same count. Otherwise, take the number of the middle stitch of the part in one of its rounds. Multiply it by the count of the widest round, divide the result by the count of the round of the part, and round it to a whole number. For example, a chin lies in stitches 7 to 12 of round 4, which has 18 stitches. The widest rounds are rounds 6 to 14 with 30 stitches. The middle of the chin is 9.5, so write `sew Head 10:16 to Body turn Head 1 front`.
+
+When the part runs past the end of its round, add the count of that round to its last stitch before you take the middle. When a stitch number in the seam is higher than the count of the round that you sew, subtract that count from it. For a chin in stitches 16 to 3 of the same round 4, the middle is (16 + 21) / 2 = 18.5. The result is 31, so write `sew Head 10:1 to Body turn Head 1 front`.
+
 On a lying body, add `up` to keep the head level, as in `sew Head 10:1 to Body 4:up up turn Head 1 front`.
 
 ## Terms

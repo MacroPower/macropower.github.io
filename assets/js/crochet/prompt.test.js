@@ -417,6 +417,55 @@ describe("the prompt", () => {
         expect(offsetOf([...head, ...SPOT, "sew Spot to Head 8:up"], "#ff0000")[1]).toBeGreaterThan(8);
       }
     });
+
+    it("turns the colored underside of a snout head down", () => {
+      const [, first = "", last = "", round, seam = "", place = ""] =
+        /With the underside in stitches (\d+) to (\d+) of round (\d+), write `(sew (Head [^ `]+) to Body turn Head 1 front)`\./.exec(prompt) ?? [];
+      const middle = (Number(first) + Number(last)) / 2;
+      expect(place).toBe(`Head ${round}:${Math.floor(middle)}-${Math.ceil(middle)}`);
+      const [, lying = ""] = /On a lying body, add `up` to keep the head level, as in `(sew Head [^`]+)`/.exec(prompt) ?? [];
+      const part = `${Number(first) - 1} sc, @#f00 ${Number(last) - Number(first) + 1} sc, @#0f0 ${24 - Number(last)} sc`;
+      expect(prompt).toContain("The stitch numbers are the same when both rounds have the same count.");
+      // The red part is in all of the widest rounds, or only near the snout.
+      for (const rounds of [[`5-14: ${part}`], [`5-6: ${part}`, "7-14: sc around"]]) {
+        const head = ["piece Head @#0f0", ...BALL.flatMap((line) => line.startsWith("5-14") ? rounds : line), "17: dec x6"];
+        for (const [body, line] of /** @type {const} */ ([[UPRIGHT, seam], [LYING, lying.replace(/Head \S+/, place)]])) {
+          const [x = 0, y = 0] = offsetOf([...body, ...head, line], "#ff0000", GREEN);
+          expect(y, `${line} with ${rounds[0]}`).toBeLessThan(-3);
+          expect(Math.abs(x), `${line} with ${rounds[0]}`).toBeLessThan(0.5);
+        }
+      }
+    });
+
+    it("turns a chin outside the widest rounds of a snout head down", () => {
+      const [, first = "", last = "", round, count, low, high, widest, middle, seam = "", place = ""] =
+        /a chin lies in stitches (\d+) to (\d+) of round (\d+), which has (\d+) stitches\. The widest rounds are rounds (\d+) to (\d+) with (\d+) stitches\. The middle of the chin is ([\d.]+), so write `(sew (Head [^ `]+) to Body turn Head 1 front)`\./.exec(prompt) ?? [];
+      expect(Number(middle)).toBe((Number(first) + Number(last)) / 2);
+      expect(place).toBe(`Head ${(Number(low) + Number(high)) / 2}:${Math.round((Number(middle) * Number(widest)) / Number(count))}`);
+      // The second chin runs past the end of its round.
+      const [, start = "", end = "", sum, half, result, wrapped = "", stitch] =
+        /For a chin in stitches (\d+) to (\d+) of the same round \d+, the middle is \(\d+ \+ (\d+)\) \/ 2 = ([\d.]+)\. The result is (\d+), so write `(sew Head \d+:(\d+) to Body turn Head 1 front)`\./.exec(prompt) ?? [];
+      expect(Number(sum)).toBe(Number(end) + Number(count));
+      expect(Number(half)).toBe((Number(start) + Number(sum)) / 2);
+      expect(Number(result)).toBe(Math.round((Number(half) * Number(widest)) / Number(count)));
+      expect(Number(stitch)).toBe(Number(result) - Number(widest));
+      const chin = `${Number(first) - 1} sc, @#f00 ${Number(last) - Number(first) + 1} sc, @#0f0 ${Number(count) - Number(last)} sc`;
+      const wrappedChin = `@#f00 ${end} sc, @#0f0 ${Number(start) - Number(end) - 1} sc, @#f00 ${Number(count) - Number(start) + 1} sc`;
+      const headWith = (/** @type {string} */ part) => [
+        "piece Head @#0f0", ...BALL.slice(0, 3), `${round}: ${part}`, "5: @#0f0 (2 sc, inc) x6", `${low}: (3 sc, inc) x6`, `7-${high}: sc around`,
+        "15: (3 sc, dec) x6", "16: (2 sc, dec) x6", "17: (sc, dec) x6", "18: dec x6",
+      ];
+      expect(parsePattern(headWith(chin).join("\n")).pieces[0]?.rounds[Number(low) - 1]?.count).toBe(Number(widest));
+      const [, lying = ""] = /On a lying body, add `up` to keep the head level, as in `(sew Head [^`]+)`/.exec(prompt) ?? [];
+      for (const [part, upright] of /** @type {const} */ ([[chin, seam], [wrappedChin, wrapped]])) {
+        const [where = ""] = /Head \S+/.exec(upright) ?? [];
+        for (const [body, line] of /** @type {const} */ ([[UPRIGHT, upright], [LYING, lying.replace(/Head \S+/, where)]])) {
+          const [x = 0, y = 0] = offsetOf([...body, ...headWith(part), line], "#ff0000", GREEN);
+          expect(y, `${line} with ${part}`).toBeLessThan(-1.5);
+          expect(Math.abs(x), `${line} with ${part}`).toBeLessThan(1);
+        }
+      }
+    });
   });
 
   describe("on the long side of an end", () => {
