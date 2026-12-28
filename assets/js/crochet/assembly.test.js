@@ -264,7 +264,7 @@ describe("a sewn piece", () => {
     const first = "sew Limb to Head 8:29-30 down\n";
     const model = toy(`${text}${head}${first}`);
     expect(mean(feet(model, RED).slice(-9))[1]).toBeGreaterThan(Math.max(...feet(model, GRAY).map((p) => p[1])));
-    expect(toy(`${text}${head}${first}sew Limb to Ball 8:29-30 up`)).toEqual(model);
+    expect(toy(`${text}${head}${first}sew Limb to Ball 8:29-30 up`)).toEqual({ ...model, problems: [expect.objectContaining({ seam: 2 })] });
     // The head joins the toy after the line of the limb.
     expect(toy(`${text}${first}${head}`)).toEqual(model);
   });

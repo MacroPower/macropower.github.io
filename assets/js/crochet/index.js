@@ -4,10 +4,10 @@
 // HTML. The page writes that text only as text, as form values, and as the
 // label of the canvas. viewer.js draws the whole toy or one of its pieces.
 
-import { assemble, doublySewn } from "./assembly.js";
+import { assemble } from "./assembly.js";
 import { shapePiece } from "./geometry.js";
 import { hashToPattern, hashToYarn, LinkError, patternToHash } from "./link.js";
-import { parsePattern, sidesOf } from "./notation.js";
+import { parsePattern } from "./notation.js";
 import { installSplitter } from "./split.js";
 import { createViewer, ZOOM_STEP } from "./viewer.js";
 import { DEFAULT_YARN, isYarn, YARNS } from "./yarn.js";
@@ -224,13 +224,14 @@ function start(root) {
   /** Checks the pattern and shows the result. */
   function show() {
     pattern = parsePattern(text.value);
-    // Only the whole toy tells whether a stitch faces the side that a seam
-    // names, and whether a piece reaches both of its places.
-    const checked = doublySewn(pattern).size > 0 || pattern.seams.some((seam) => sidesOf(seam).length > 0);
-    const lost = checked ? wholeToy()?.problems ?? [] : [];
+    // Only the whole toy tells whether each seam finds its places and
+    // attaches a piece, and whether the top and the front line contradict each other.
+    const checked = pattern.seams.length > 0 || (pattern.top && pattern.front);
+    const first = pattern.pieces.find(({ rounds }) => rounds.length > 0);
+    const lost = checked ? assembled(first && isSingle() ? alone(first) : pattern)?.problems ?? [] : [];
     const found = [
       ...pattern.problems,
-      ...lost.map(({ seam, message }) => ({ line: pattern.seams[seam]?.line ?? 1, message })),
+      ...lost.map(({ seam, message }) => ({ line: (seam === null ? pattern.frontLine : pattern.seams[seam]?.line) ?? 1, message })),
     ].sort((a, b) => a.line - b.line);
     const count = found.length;
     summary.textContent = count > 0
@@ -306,15 +307,16 @@ function start(root) {
     showModel();
   }
 
-  /** Assembles the pattern, unless only its lines moved after the last time.
-   *  @returns {Toy | null} */
-  function wholeToy() {
-    const { pieces: all, seams, top, front, problems: unread } = pattern;
+  /** Assembles a pattern, unless only its lines moved after the last time. The
+   *  check and the drawing share the result.
+   *  @param {Pattern} whole @returns {Toy | null} */
+  function assembled(whole) {
+    const { pieces: all, seams, top, front, problems: unread } = whole;
     // The toy has at most one problem for each line, so the key tells which
     // seams share a line.
     const lines = seams.map(({ line }) => seams.findIndex((seam) => seam.line === line));
     const source = withoutLines([all, seams, lines, top, front, unread.length > 0]);
-    if (source !== built.source) built = { source, toy: assemble(pattern) };
+    if (source !== built.source) built = { source, toy: assemble(whole) };
     return built.toy;
   }
 
@@ -345,7 +347,7 @@ function start(root) {
         piece === null ? { all, seams, top, front } : single ? { piece, top: single.top, front: single.front } : piece,
       ]);
       if (next !== drawn) {
-        const model = piece === null ? wholeToy() : single ? assemble(single) : piece ? shapePiece(piece) : null;
+        const model = piece === null ? assembled(pattern) : single ? assembled(single) : piece ? shapePiece(piece) : null;
         viewer.show(model, yarn());
       }
       drawn = next;

@@ -108,6 +108,8 @@ export const DEFAULT_COLOR = "#e8dcc8";
  * @property {Place | null} top The place that faces up on the finished
  *   toy, or null when the pattern does not name one.
  * @property {Place | null} front The place that faces the front.
+ * @property {number | null} frontLine The line that names the front, or null
+ *   without one.
  * @property {number} stitches The stitches of every round of every piece.
  * @property {Problem[]} problems In the order of their lines. The pieces
  *   and the seams leave out what the parser cannot read.
@@ -197,7 +199,7 @@ class PatternError extends Error {}
 export function parsePattern(text) {
   if (text.length > MAX_TEXT) {
     const message = `The pattern is longer than ${MAX_TEXT} characters.`;
-    return { pieces: [], seams: [], top: null, front: null, stitches: 0, problems: [{ line: 1, message }] };
+    return { pieces: [], seams: [], top: null, front: null, frontLine: null, stitches: 0, problems: [{ line: 1, message }] };
   }
   /** @type {Problem[]} */
   const problems = [];
@@ -325,7 +327,8 @@ export function parsePattern(text) {
 
   const stitches = pieces.reduce((sum, p) => p.rounds.reduce((n, r) => n + r.count, sum), 0);
   problems.sort((a, b) => a.line - b.line);
-  return { pieces, seams, ...faces, stitches, problems };
+  const frontLine = facing.find(({ side }) => side === "front")?.line ?? null;
+  return { pieces, seams, ...faces, frontLine, stitches, problems };
 }
 
 /** The sides of the toy that a seam names in its places and its turn. The
@@ -718,6 +721,7 @@ function closeTorus(source, targets) {
   if (draft.last < MIN_TORUS) throw new PatternError(`${name} needs at least ${MIN_TORUS} rounds to close into a ring.`);
   if (draft.chain) throw new PatternError(`${name} starts around both sides of a chain, so that end is closed. Start a ring with an open round, such as "36 sc in mc".`);
   if (targets.some(({ pose, aim }) => pose.length > 0 || aim)) throw new PatternError("A seam that closes a ring does not take a pose.");
+  if (draft.torus) throw new PatternError(`Another seam already closes ${name} into a ring, so this seam has no effect. Remove one of the two seams.`);
   draft.torus = draft.rounds.length >= MIN_TORUS;
   return true;
 }

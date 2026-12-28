@@ -19,7 +19,7 @@ const problems = (...lines) => {
   const pattern = parsePattern(lines.join("\n"));
   return [
     ...pattern.problems.map(({ line, message }) => `${line}: ${message}`),
-    ...(assemble(pattern)?.problems ?? []).map(({ seam, message }) => `${pattern.seams[seam]?.line}: ${message}`),
+    ...(assemble(pattern)?.problems ?? []).map(({ seam, message }) => `${seam === null ? pattern.frontLine : pattern.seams[seam]?.line}: ${message}`),
   ];
 };
 
@@ -206,6 +206,44 @@ describe("a box of panels", () => {
     expect(Math.abs((lid[1]?.high ?? 0) - (box[1]?.high ?? 0))).toBeLessThan(0.7);
   });
 
+  it("reports a third seam of a lid, but not a wall or a lid that both of its edges attach", () => {
+    const edges = [...BOX, ...panel("Lid", 12, 10), "sew Lid 1 to End.1", "sew Lid to End.2"];
+    expect(problems(...edges, "sew Lid 1-10:1 to Side.1")).toEqual([
+      "19: Other seams already join Lid to Side.1, so this seam does not attach either of them. Remove the seam that you do not need.",
+    ]);
+    // The first wall carries the lid, which has no seam of its own.
+    const walls = [...FLOOR, ...panel("End x2", 12, 8), ...panel("Lid", 12, 10), "sew End 1 to Floor 1 up, 10 up", "sew End to Lid 1 back, 10"];
+    expect(problems(...walls)).toEqual([]);
+  });
+
+  it("does not report two places on an edge while the front line is wrong", () => {
+    const post = ["piece Post", "1: 6 sc in mc", "2: inc x6", "3-9: sc around", ...panel("Fin", 5, 5), "piece Dot x2", "1: 4 sc in mc", "top Post 5:1"];
+    const seams = ["sew Fin 1 to Post 5:1", "sew Dot to Fin 3:front 1 apart"];
+    expect(problems(...post, "front Post 5:1", ...seams)).toEqual([expect.stringMatching(/^11: The top line and the front line/)]);
+    expect(problems(...post, "front Post 1", ...seams)).toEqual([]);
+  });
+
+  it("does not report the turn of a flat panel on an edge while the front line is wrong", () => {
+    const post = ["piece Post", "1: 6 sc in mc", "2: inc x6", "3-9: sc around", ...panel("Fin", 5, 5), ...panel("Window", 4, 3), "top Post 5:1"];
+    const seams = ["sew Fin 1 to Post 5:1", "sew Window to Fin 3:left turn Window 2 up"];
+    expect(problems(...post, "front Post 5:1", ...seams)).toEqual([expect.stringMatching(/^12: The top line and the front line/)]);
+    expect(problems(...post, "front Post 1", ...seams)).toEqual([]);
+    // The place on Post is not a side, so no front line makes the turn right.
+    expect(problems(...post, "front Post 5:1", "sew Window to Post 1 turn Window 2 up")).toHaveLength(2);
+  });
+
+  it.each([
+    ["a middle row and a stitch of one face", ["top Floor 5", "front Floor 6:3"], false],
+    ["two edges", ["top Floor 10", "front Floor 1"], false],
+    ["a middle row and an edge", ["top Floor 5", "front Floor 1"], true],
+    ["an edge and a middle row", ["top Floor 10", "front Floor 5"], true],
+    ["an edge and a stitch", ["top Floor 1", "front Floor 1:3"], true],
+  ])("reads %s as the top and the front", (_, lines, fits) => {
+    expect(problems(...panel("Floor", 12, 10), ...lines)).toEqual(fits ? [] : [
+      "5: The top line and the front line name places that face the same way or opposite ways, so the page cannot tell the front. Name both on the main piece, a middle row or a stitch in one line and row 1 in the other line.",
+    ]);
+  });
+
   /** The box with a lid whose row 1 is red on its right half.
    *  @param {number} [rows] @param {string[]} seams */
   const lid = (rows = 10, ...seams) => [
@@ -239,8 +277,11 @@ describe("a box of panels", () => {
   });
 
   it("does not depend on a second seam between two walls", () => {
-    const [plain, sewn] = [[], ["sew Side.1 1-8:1 to End.1 1-8:left"]].map((seams) => toy(...BOX, ...seams));
-    expect(sewn?.stitches).toEqual(plain?.stitches);
+    const lines = [...BOX, "sew Side.1 1-8:1 to End.1 1-8:left"];
+    expect(problems(...lines)).toEqual([
+      "14: Other seams already join Side.1 to End.1, so this seam does not attach either of them. Remove the seam that you do not need.",
+    ]);
+    expect(assemble(parsePattern(lines.join("\n")))?.stitches).toEqual(toy(...BOX).stitches);
   });
 
   it("leans a roof by the angle of its pose", () => {

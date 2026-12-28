@@ -677,6 +677,33 @@ test("a handle that does not reach both of its places is a problem", async ({ pa
   await expect(page.locator("[data-crochet-summary]")).toContainText("Every round fits.");
 });
 
+test("a line without an effect is a problem, whatever the page draws", async ({ page }) => {
+  const lines = ["piece Cup", "1: 12 sc in mc", "2-9: sc around", "piece Ear", "1: 6 sc in mc", "2-4: sc around", "top Cup 1"];
+  await page.goto(address() + await patternToHash([...lines, "sew Ear to Cup 1", "sew Cup to Ear"].join("\n")));
+  const problems = page.locator("[data-crochet-problems] button");
+  await expect(problems).toHaveText([/^Line 9 Other seams already join Cup to Ear/]);
+  await expect(page.locator("[data-crochet-canvas]")).toBeVisible();
+  await page.getByLabel("Piece", { exact: true }).selectOption("Ear");
+  await page.getByLabel("Pattern").fill([...lines, "front Cup 1"].join("\n"));
+  await expect(problems).toHaveText([/^Line 8 The top line and the front line name places that face the same way/]);
+  // The line moves, but the toy is the same.
+  await typeAfter(page, "piece Cup", "\n");
+  await expect(problems).toHaveText([/^Line 9 The top line/]);
+  await page.getByLabel("Pattern").fill([...lines, "front Cup 5:1", "sew Ear to Cup 1"].join("\n"));
+  await expect(page.locator("[data-crochet-summary]")).toContainText("Every round fits.");
+});
+
+test("the top and the front of a single piece can name different copies", async ({ page }) => {
+  // The page draws one copy, and both lines turn it.
+  const lines = ["piece Ear x2", "1: 6 sc in mc", "2-4: sc around", "top Ear.1 1"];
+  await page.goto(address() + await patternToHash([...lines, "front Ear.2 1"].join("\n")));
+  const problems = page.locator("[data-crochet-problems] button");
+  await expect(problems).toHaveText([/^Line 5 The top line and the front line/]);
+  await page.getByLabel("Pattern").fill([...lines, "front Ear.2 3:1"].join("\n"));
+  await expect(page.locator("[data-crochet-summary]")).toContainText("Every round fits.");
+  await expect(problems).toHaveCount(0);
+});
+
 test("a damaged link and markup in a pattern do no harm", async ({ page }) => {
   await page.goto(`${address()}#p=AAAA`);
   await expect(page.getByText("This link is damaged")).toBeVisible();

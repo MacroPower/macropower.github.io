@@ -98,6 +98,12 @@ describe("the seam that closes a ring", () => {
     expect(closed).toEqual([]);
   });
 
+  it("reports another seam that closes the same piece", () => {
+    const again = (/** @type {number} */ line) => `${line}: Another seam already closes A into a ring, so this seam has no effect. Remove one of the two seams.`;
+    expect(read(`${tube}sew A to A 1\nsew A 1 to A`)).toEqual({ closed: ["A.1", "A.2"], seams: [], problems: [again(8)] });
+    expect(read(`${tube}sew A to A 1\nsew B to B 1`).problems).toEqual([]);
+  });
+
   it("still lets one copy attach to another", () => {
     const { closed, seams, problems } = read(`${tube}sew A.1 to A.2 1`);
     expect(problems).toEqual([]);
@@ -300,8 +306,21 @@ describe("a long tube", () => {
 
   it("does not hang between two seams as a handle does", () => {
     const cup = ["piece Cup @#0000ff", "1: 36 sc in mc", "2-20: sc around", "top Cup 20", "front Cup 9:1", `piece A @${RED}`, ...WREATH, CLOSE];
-    const [one, two] = [[], ["sew A to Cup 5:right"]].map((more) => toy(...cup, "sew A 1 to Cup 15:right", ...more).stitches);
-    expect(two).toEqual(one);
+    const first = "sew A 1 to Cup 15:right";
+    const both = assemble(parsePattern([...cup, first, "sew A to Cup 5:right"].join("\n")));
+    expect(both?.problems).toEqual([{
+      seam: 1, message: "Other seams already join A to Cup, so this seam does not attach either of them. Remove the seam that you do not need.",
+    }]);
+    expect(both?.stitches).toEqual(toy(...cup, first).stitches);
+  });
+
+  it.each([
+    ["1", "1:1", true], ["1:1", "1", true], ["1", "11", true], ["1", "21", false],
+    // Stitch 4 is on the outer side, 3 degrees off.
+    ["1", "21:4", false], ["21:4", "1", false],
+  ])("reads the top %s and the front %s", (top, front, fits) => {
+    const pattern = parsePattern(["piece A", ...WREATH, CLOSE, `top A ${top}`, `front A ${front}`].join("\n"));
+    expect(assemble(pattern)?.problems).toEqual(fits ? [] : [{ seam: null, message: expect.stringContaining("face the same way or opposite ways") }]);
   });
 });
 

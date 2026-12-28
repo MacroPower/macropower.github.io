@@ -161,7 +161,7 @@ A seam names the piece that you attach, and then one place for each copy of it. 
 - A flat circle attaches by its last round, too, so its round 1 faces out. To put a second circle on top of it, write `sew Pupil to Eye 1`.
 - A place without a name is on the same piece and the same copy as the place before it, as in `sew Spike to Head 9-12:back, Body 3-6:back, 8-11:back`.
 - The number of places must match the number of copies. A place such as `Body 12:front 5 apart` counts as two, and the first copy takes the left one. To attach the copies on separate lines, name each one, as in `sew Arm.1 to Body 16:left`.
-- Attach the small piece to the large one. The page places each piece by its first seam, at the middle of the place. A second seam of the same piece counts only when it attaches the other end, as on a handle. The seam that closes a ring does not count as one of these seams.
+- Attach the small piece to the large one. The page places each piece by its first seam, at the middle of the place. A second seam of the same piece counts only when it attaches the other end, as on a handle. The seam that closes a ring does not count as one of these seams. The page reports every other seam between pieces that are already joined. So write only one of `sew Head to Body` and `sew Body to Head`, never both.
 - Three kinds of pieces have a flat end with a long side: a panel, a tube with `stuff 0%`, and a piece with only a few rounds around a chain. The long side of the end follows the round when the place has at least as many stitches as rounds, such as `Body 10:left` or `Body 9-12:left 4 wide`. It crosses the rounds when the place has more rounds than stitches, such as `Body 9-12:left`.
 - Give every piece except the main one a seam. A piece without one lies beside the object.
 
@@ -173,6 +173,8 @@ Write one top line and one front line in every pattern, also in one without a se
 - A lying piece has round 1 or the last round at its front end. Examples are a head that starts at the snout and the body of an animal that stands on four legs. Name that round as the front, and a stitch of the middle one of the widest rounds as the top. With rounds 8 to 12 as the widest rounds, write `front Body 1` and `top Body 10:1`.
 
 The widest rounds are the rounds with the highest count. When two of them are in the middle, name both in the top line of a lying piece, as in `top Body 8-9:1` for the widest rounds 7 to 10. A stitch of another round in that line tilts the whole object.
+
+The top and the front must face different ways. So never name the same place in both lines, two whole rounds of one piece, or two stitches on the same side or on opposite sides of a piece. Only a panel takes two whole rows, a middle row in one line and row 1 or the last row in the other line. When the main piece is a flat circle, name round 1 as the top and a stitch as the front, never the other way around.
 
 When the main piece has copies, name the first one in both lines, as in `top Arm.1 12`.
 

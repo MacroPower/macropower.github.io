@@ -144,7 +144,8 @@ describe("a piece with two sewn ends", () => {
     const lines = [...CUP, ...handle(6, "Neck"), ...cup("Head", GREEN), "sew Neck to Cup", "sew Neck 1 to Head 1"];
     const scarf = ["piece Scarf @#0000ff", "1: 6 sc in mc", "sew Scarf to Head 10:right", "sew Scarf to Cup 18:right"];
     for (const more of [[], scarf]) {
-      const model = toy(...lines, ...more);
+      const model = draw(...lines, ...more);
+      expect(model.problems.map(({ seam }) => seam)).toEqual(more.length > 0 ? [3] : []);
       const points = spine(model);
       expect(distance(points[0], mean(feet(model, GREEN).slice(0, 6)))).toBeLessThan(1);
       const { 0: tip, 5: seam } = points;
@@ -226,6 +227,17 @@ describe("a piece with two sewn ends", () => {
         expect(z).toBeGreaterThan(0.9);
         expect(Math.abs(x)).toBeLessThan(0.2);
       }
+    });
+
+    it("takes only the turn of the first seam, and reports another one", () => {
+      const other = " turn Handle 7:3 back";
+      const model = draw(...striped, UPPER + at, LOWER + other);
+      expect(model.problems).toEqual([{
+        seam: 1, message: "Another seam already turns Handle to a side, so the turn to a side in this seam has no effect. Remove one of the two turns.",
+      }]);
+      expect(model.stitches).toEqual(toy(...striped, UPPER + at, LOWER).stitches);
+      // Both ends can take the same pose, so the same turn is right.
+      toy(...striped, UPPER + at, LOWER + at);
     });
 
     it("adds the degrees of its own seam", () => {

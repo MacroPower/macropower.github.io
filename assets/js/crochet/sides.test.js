@@ -30,7 +30,7 @@ const problems = (...lines) => {
   const pattern = parsePattern(lines.join("\n"));
   return [
     ...pattern.problems.map(({ line, message }) => `${line}: ${message}`),
-    ...(assemble(pattern)?.problems ?? []).map(({ seam, message }) => `${pattern.seams[seam]?.line}: ${message}`),
+    ...(assemble(pattern)?.problems ?? []).map(({ seam, message }) => `${seam === null ? pattern.frontLine : pattern.seams[seam]?.line}: ${message}`),
   ];
 };
 
@@ -401,8 +401,11 @@ describe("a side that the page cannot find", () => {
     expect(problems(...known, ...EYES, "sew Eye to Body 5:up, 5:down")).toHaveLength(1);
   });
 
-  it("is in a seam that does not move its piece, too", () => {
-    expect(problems(...known, "sew Spot to Body 5:left", "sew Spot to Body 5:up")).toHaveLength(1);
+  it("is in the second seam of a handle, too", () => {
+    const handle = ["piece Handle", "1: 6 sc in mc", "2-20: sc around", "sew Handle 1 to Body 5:left"];
+    expect(problems(...known, ...handle, "sew Handle to Body 5:down")).toEqual([
+      '16: Round 5 of Body faces sideways, so none of its stitches faces down. Name the end "Body 9" or another side, such as "Body 5:left".',
+    ]);
   });
 
   it.each([
@@ -414,12 +417,6 @@ describe("a side that the page cannot find", () => {
     [["front Body 5:1", "top Body 99"], "left", ["9: Body has no round 99."]],
   ])("has no line that makes it known with %j and %s", (faces, side, expected) => {
     expect(problems(...BODY, ...faces, ...SPOT, `sew Spot to Body 5:${side}`)).toEqual(expected);
-  });
-
-  it("does not have a front when both lines name ends of the body", () => {
-    expect(problems(...BODY, "top Body 1", "front Body 9", ...SPOT, "sew Spot to Body 5:left")).toEqual([
-      `${seam} The top line and the front line name places on one axis, so the page cannot tell the front. Name a stitch in one of them.`,
-    ]);
   });
 
   it("is on a piece that no seam joins to the toy", () => {

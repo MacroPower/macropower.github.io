@@ -367,7 +367,8 @@ describe("sides", () => {
 
   it("reads the places that face up and the front", () => {
     // A side can come before the piece that it names, as a seam can.
-    const { top, front, problems: found } = parsePattern(`front Arm.2 1:3\n${body}Top Body 3`);
+    const { top, front, frontLine, problems: found } = parsePattern(`// Arms\nfront Arm.2 1:3\n${body}Top Body 3`);
+    expect(frontLine).toBe(2);
     expect(found).toEqual([]);
     expect(top).toEqual({ piece: 0, rounds: [3, 3], stitches: null });
     expect(front).toEqual({ piece: 2, rounds: [1, 1], stitches: [3, 3] });
@@ -451,7 +452,7 @@ describe("limits", () => {
 });
 
 it("reads an empty pattern", () => {
-  expect(parsePattern("\r\n // nothing\r\n")).toEqual({ pieces: [], seams: [], top: null, front: null, stitches: 0, problems: [] });
+  expect(parsePattern("\r\n // nothing\r\n")).toEqual({ pieces: [], seams: [], top: null, front: null, frontLine: null, stitches: 0, problems: [] });
 });
 
 it("reads tabs and every kind of line end", () => {

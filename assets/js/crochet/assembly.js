@@ -76,12 +76,14 @@ import { add, cross, dot, rotate, scale, subtract, turnBetween, unit } from "./v
  *
  * @typedef {{ low: Vec3, high: Vec3 }} Box
  *
- * @typedef {object} SeamProblem A seam that names a side of the toy that the
- *   page cannot find, or a place that the end of its piece does not reach.
- * @property {number} seam The index into the seams of the pattern.
+ * @typedef {object} ToyProblem A line that the toy cannot follow, such as a
+ *   seam that does not attach a piece or that names a side that the page
+ *   cannot find. The front line is one when it contradicts the top line.
+ * @property {number | null} seam The index into the seams of the pattern, or
+ *   null for the front line.
  * @property {string} message
  *
- * @typedef {Model & { problems: SeamProblem[] }} Toy
+ * @typedef {Model & { problems: ToyProblem[] }} Toy
  */
 
 /** @type {Readonly<Record<Direction, Readonly<Vec3>>>} */
@@ -123,6 +125,10 @@ const GRAZE = 0.05;
 /** The greatest angle between a side and a stitch in the part of a round that
  *  faces it, in radians. It splits a round evenly between four sides. */
 const SPREAD = Math.PI / 4;
+/** The sine of the least angle between the top and the front, and between the
+ *  bottom and the front. The slope of the spiral turns the stitches of a
+ *  straight side by up to about 2 degrees. */
+const APART = Math.sin(5 * Math.PI / 180);
 /** How far a piece between two places stretches before it is too short for
  *  them. */
 const STRETCH = 1.25;
@@ -138,7 +144,7 @@ const INNER = 0.8;
  *   a place that the page picks. The toy lists no problems while the pattern
  *   has problems of its own.
  */
-export function assemble({ pieces, seams, top, front, problems: unread }) {
+export function assemble({ pieces, seams, top, front, frontLine, problems: unread }) {
   const drawn = [...pieces.keys()].filter((i) => pieces[i]?.rounds.length);
   if (drawn.length === 0) return null;
   // The copies of a piece differ only in their colors.
@@ -163,8 +169,17 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
   const upright = stand(up, ahead);
   /** The first problem of each line of the pattern. The seams of all copies
    *  can share one line.
-   *  @type {Map<number, SeamProblem>} */
+   *  @type {Map<number | null, ToyProblem>} */
   const problems = new Map();
+  if (up && ahead && (onOneAxis(up, ahead) || Math.hypot(...cross(up, ahead)) < leastApart())) {
+    // Every stitch in the middle of a panel faces the same way, so the advice
+    // for a round piece does not help there. Both lines belong on the main
+    // piece, so that every seam can name a side.
+    const advice = pieceAt(/** @type {number} */ (main[0])).panel
+      ? "Name both on the main piece, a middle row or a stitch in one line and row 1 in the other line."
+      : "Name another place in one of them, such as a stitch of a middle round. For a flat circle, name round 1 as the top and a stitch as the front, or leave out the top line when no seam names a side.";
+    report(null, `The top line and the front line name places that face the same way or opposite ways, so the page cannot tell the front. ${advice}`);
+  }
   checkSides();
   /** @type {{ stitches: Float32Array, colors: string[], skin: Model["skin"] }[]} */
   const parts = [];
@@ -219,6 +234,20 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
     return findSpot(pieceAt(place.piece), shapeOf(place.piece), place, sewn, position);
   }
 
+  /** The sine of the angle that the top and the front need between them. Two
+   *  lines that name a whole round and a stitch of one piece have a limit of
+   *  their own. On a flat circle, both places face almost the same way.
+   *  @returns {number} */
+  function leastApart() {
+    if (!top || !front || top.piece !== front.piece || !top.stitches === !front.stitches) return APART;
+    // The small slope of a stitch still tells its side of the circle, so the
+    // page can turn that side to the front. A stitch as the top instead turns
+    // the whole round away from the front.
+    if (!front.stitches) return ACROSS;
+    // A whole round of a bent tube faces away from the hole, as a stitch does.
+    return shapeOf(top.piece).torus === "bent" ? APART : 0;
+  }
+
   /** Finds the end of the piece that a seam names first. A whole panel lies
    *  flat on the other place, unless that is an edge of a panel.
    *  @param {Seam} seam @param {Spot} on The other place. @returns {Spot} */
@@ -226,14 +255,23 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
     return whole && on.panel !== "edge" ? wrongSide(shapeOf(from.piece)) : spotOf(from, true);
   }
 
-  /** @param {number} seam @param {string} message */
+  /** @param {number | null} seam Null for the front line.
+   *  @param {string} message */
   function report(seam, message) {
-    const { line } = /** @type {Seam} */ (seams[seam]);
+    const line = seam === null ? frontLine : /** @type {Seam} */ (seams[seam]).line;
     // The parser leaves out most lines that it reports, and it keeps a round
     // with a wrong count. The corrected line can change which way a round
     // faces, so a seam that looks wrong now can be right.
     if (unread.length > 0) return;
     if (!problems.has(line)) problems.set(line, { seam, message });
+  }
+
+  /** Reports a problem that depends on which way the toy stands. The page
+   *  picks a way when the front line contradicts the top line, and the
+   *  corrected line changes it. So a seam that looks wrong now can be right.
+   *  @param {number} seam @param {string} message */
+  function reportStanding(seam, message) {
+    if (!problems.has(frontLine)) report(seam, message);
   }
 
   /** Reports each seam that names a side that the top line and the front
@@ -257,10 +295,18 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
           report(i, `The ${side} line needs this seam to find its place, so the seam cannot name a side. Name a place on ${root} in the ${side} line.`);
         }
       }
-      if (needs.has("front") && up && ahead && Math.hypot(...cross(up, ahead)) <= 1e-3) {
-        report(i, "The top line and the front line name places on one axis, so the page cannot tell the front. Name a stitch in one of them.");
-      }
     }
+  }
+
+  /** Reports a seam that does not attach a piece.
+   *  @param {number} index */
+  function reportIdle(index) {
+    const { from, to } = /** @type {Seam} */ (seams[index]);
+    const [added, base] = [from, to].map(({ piece }) => {
+      const { name, copy, copies } = pieceAt(piece);
+      return copies > 1 ? `${name}.${copy}` : name;
+    });
+    report(index, `Other seams already join ${added} to ${base}, so this seam does not attach either of them. Remove the seam that you do not need.`);
   }
 
   /** Reports a place whose round does not face the side that it names.
@@ -276,7 +322,7 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
     const along = (side) => lookFrom(shapeOf(piece), middle, side, position)[1];
     if (Math.sqrt(1 - Math.min(1, along(toward) ** 2)) >= ACROSS) {
       if (panel && offset !== 0 && onEdge(panelSide(shapeOf(piece), middle, toward, position))) {
-        report(seam, `${name} has only an edge on that side, so two places do not fit beside each other there. Name other rounds for each place, such as "${name} 1:${toward}, ${rounds.length}:${toward}".`);
+        reportStanding(seam, `${name} has only an edge on that side, so two places do not fit beside each other there. Name other rounds for each place, such as "${name} 1:${toward}, ${rounds.length}:${toward}".`);
       }
       return;
     }
@@ -285,7 +331,7 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
       .reduce((best, side) => Math.abs(along(side)) < Math.abs(along(best)) - 0.01 ? side : best);
     // A ring does not have an end.
     const instead = shapeOf(piece).torus ? "Name" : `Name the end "${name} ${end}" or`;
-    report(seam, `Round ${first} of ${name} faces sideways, so none of its stitches faces ${towards(toward)}. ${instead} another side, such as "${name} ${first}:${other}".`);
+    reportStanding(seam, `Round ${first} of ${name} faces sideways, so none of its stitches faces ${towards(toward)}. ${instead} another side, such as "${name} ${first}:${other}".`);
   }
 
   /** Finds the turn that a seam adds so that a place on the new piece faces
@@ -296,7 +342,7 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
    *  @param {Spot} [end] The end of the piece that the seam attaches.
    *  @returns {number} In degrees, or 0 when no turn helps. */
   function aimed(index, attached, end = spotOf(/** @type {Seam} */ (seams[index]).from, true)) {
-    const { aim, from } = /** @type {Seam} */ (seams[index]);
+    const { aim, from, to, whole } = /** @type {Seam} */ (seams[index]);
     if (!aim) return 0;
     const shape = shapeOf(aim.place.piece);
     const spot = spotOf(aim.place, false);
@@ -320,11 +366,14 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
         const across = shape.torus === "bent" && Math.abs(out[2]) < 0.7;
         const stitch = across ? 1 : Math.ceil(rounds.length / 2);
         const other = across || spot.whole ? `${name} ${stitch}:1` : `${name} 1`;
-        report(index, `${name} turns around the place after "turn", so the place cannot face ${towards(aim.toward)}. Name another place, such as "${other}".`);
+        // A side of the toy tells whether a whole panel lies on a face of
+        // another panel or stands on its edge, and so which way it turns.
+        const sided = whole && pieceAt(to.piece).panel && to.stitches && !Array.isArray(to.stitches);
+        (sided ? reportStanding : report)(index, `${name} turns around the place after "turn", so the place cannot face ${towards(aim.toward)}. Name another place, such as "${other}".`);
         return 0;
       }
       if (Math.hypot(...then) < ACROSS) {
-        report(index, `${name} turns around an axis that points to that side or away from it, so no turn makes a place on it face ${towards(aim.toward)}. Name another side.`);
+        reportStanding(index, `${name} turns around an axis that points to that side or away from it, so no turn makes a place on it face ${towards(aim.toward)}. Name another side.`);
         return 0;
       }
       // A turn of a pose is clockwise.
@@ -398,8 +447,9 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
 
   /** Places the first piece of a group and then the others. Each step takes
    *  the first seam of the pattern that joins a new piece to the placed ones,
-   *  so later seams of that piece do not move it. A piece between two places
-   *  waits until both of them have their position.
+   *  so other seams of that piece do not move it. A piece between two places
+   *  waits until both of them have their position. The page reports each seam
+   *  that these steps do not take.
    *  @param {number[]} group @param {(v: Vec3) => Vec3} start
    *  @param {boolean} standing Whether the start gives the toy its sides.
    *    Before that, the pieces do not lean or curve, and a place that names
@@ -411,6 +461,10 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
     const places = new Map();
     /** @type {Map<number, { seam: number, under: number }>} */
     const via = new Map();
+    /** The seams that attach a piece. A seam that attaches one in another way
+     *  must be here, too, because the page reports every other seam.
+     *  @type {Set<number>} */
+    const used = new Set();
     for (const i of group.slice(0, 1)) places.set(i, { move: start, turn: (_, v) => start(v) });
     for (;;) {
       const joins = (/** @type {Seam} */ { from, to }) => places.has(from.piece) !== places.has(to.piece)
@@ -449,6 +503,7 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
       }
       via.set(there.piece, { seam: index, under: here.piece });
       const ends = standing ? spanned(index) : undefined;
+      for (const i of ends ?? [index]) used.add(i);
       const curve = ends && between(ends, places);
       if (curve) {
         places.set(there.piece, curve);
@@ -461,13 +516,13 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
         [...(standing ? pose : pose.filter(({ toward }) => toward === "turn")), { toward: "turn", degrees: turn }]));
     }
     if (standing) {
-      // A seam that does not place a piece can still name a wrong side.
-      const used = new Set([...via.values()].map(({ seam }) => seam));
+      const placing = new Set([...via.values()].map(({ seam }) => seam));
       for (const [i, seam] of seams.entries()) {
-        for (const place of used.has(i) ? [] : [seam.from, seam.to]) {
-          const at = places.get(place.piece);
-          if (at) checkFacing(i, place, at);
-        }
+        const at = places.get(seam.to.piece);
+        if (!at || placing.has(i)) continue;
+        // The second seam of a piece between two places can name a wrong side.
+        if (used.has(i)) checkFacing(i, seam.to, at);
+        else reportIdle(i);
       }
     }
     return { places, via };
@@ -517,8 +572,11 @@ export function assemble({ pieces, seams, top, front, problems: unread }) {
     const { stretch, spun } = bend();
     if (stretch > STRETCH) {
       const over = pieceAt(second.to.piece).name;
-      report(ends[1], `${name} is too short to reach from its first place to this place on ${over}. It has ${rounds.length} rounds and needs about ${Math.ceil(rounds.length * stretch)}.`);
+      reportStanding(ends[1], `${name} is too short to reach from its first place to this place on ${over}. It has ${rounds.length} rounds and needs about ${Math.ceil(rounds.length * stretch)}.`);
       return null;
+    }
+    if (first.aim && second.aim && JSON.stringify(first.aim) !== JSON.stringify(second.aim)) {
+      report(ends[1], `Another seam already turns ${name} to a side, so the turn to a side in this seam has no effect. Remove one of the two turns.`);
     }
     // Clockwise at one end is counterclockwise at the other one.
     const [index, sign] = first.aim || !second.aim ? [ends[0], 1] : [ends[1], -1];
@@ -565,27 +623,27 @@ export function doublySewn({ pieces, seams }) {
   }
 }
 
+/** Whether two unit vectors have the same direction or opposite ones.
+ *  @param {Vec3} a @param {Vec3} b */
+function onOneAxis(a, b) {
+  return Math.hypot(...cross(a, b)) <= 1e-3;
+}
+
 /** Turns the toy so that its top faces up and its front faces the front.
  *  When the two are not at right angles, the top wins. A front without a top
  *  keeps the y axis as high as it can.
  *  @param {Vec3 | null} top @param {Vec3 | null} front
  *  @returns {(v: Vec3) => Vec3} */
 function stand(top, front) {
-  if (top && front) {
-    const across = cross(top, front);
-    if (Math.hypot(...across) > 1e-3) {
-      const right = unit(across);
-      const ahead = cross(right, top);
-      return (v) => [dot(v, right), dot(v, top), dot(v, ahead)];
-    }
+  if (top && front && !onOneAxis(top, front)) {
+    const right = unit(cross(top, front));
+    const ahead = cross(right, top);
+    return (v) => [dot(v, right), dot(v, top), dot(v, ahead)];
   }
-  if (front && !top) {
-    const across = cross([0, 1, 0], front);
-    if (Math.hypot(...across) > 1e-3) {
-      const right = unit(across);
-      const up = cross(front, right);
-      return (v) => [dot(v, right), dot(v, up), dot(v, front)];
-    }
+  if (front && !top && !onOneAxis([0, 1, 0], front)) {
+    const right = unit(cross([0, 1, 0], front));
+    const up = cross(front, right);
+    return (v) => [dot(v, right), dot(v, up), dot(v, front)];
   }
   const { axis, angle } = top ? turnBetween(top, [0, 1, 0]) : turnBetween(front ?? [0, 0, 1], [0, 0, 1]);
   return (v) => rotate(v, axis, angle);
