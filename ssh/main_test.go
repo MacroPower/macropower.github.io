@@ -138,6 +138,10 @@ func TestRunErrors(t *testing.T) {
 		"key":             {args: []string{"-key", file}, err: "set -key"},
 		"key variable":    {args: []string{"-key-env", "TUI_TEST_UNSET"}, err: "TUI_TEST_UNSET is not set"},
 		"address":         {args: []string{"-key", filepath.Join(dir, "host"), "-addr", "nowhere"}, err: "set -addr"},
+		"state address": {
+			args: []string{"-key", filepath.Join(dir, "host"), "-addr", "127.0.0.1:0", "-state-addr", "nowhere"},
+			err:  "set -state-addr",
+		},
 	}
 	for name, tc := range tcs {
 		t.Run(name, func(t *testing.T) {

@@ -46,6 +46,10 @@ Visitors cannot change the site. `ctrl-k` and the commands `:delete`, `:edit`, a
 | `-session-timeout` | `4h`                | Time that ends a connection                                                               |
 | `-max-sessions`    | `100`               | Limit of open sessions                                                                    |
 | `-rate`            | `30`                | Limit of new sessions per minute from one address. `0` turns off every limit per address. |
+| `-state-addr`      | none                | Address that serves the state for `-state-env` over HTTP                                  |
+| `-state-env`       | none                | Environment variable that holds the state of the previous run                             |
+
+The state holds the use of the shared limits on traffic, so that a restart does not reset them. To keep it, read the state from `-state-addr` before you stop the server, and put it in the variable of `-state-env` for the next start. The server ignores a state that it cannot read. Let only trusted clients reach `-state-addr`, because it answers every request.
 
 The server also limits the open connections of one address. All IPv6 addresses with the same first 64 bits count as one address. Behind a proxy that hides the addresses of visitors, every visitor counts as one address, so set `-rate 0` there.
 

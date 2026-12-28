@@ -24,7 +24,10 @@ COPY data/ /site/data/
 COPY static/files/ColvinJacobCV.pdf /site/static/files/
 USER 65532:65532
 EXPOSE 2222
+# Only the Durable Object reaches this port. It stores the state before it stops
+# the container, and passes it to the next one.
+EXPOSE 8080
 # Every connection comes from the Durable Object, so the Worker limits the
 # connections of each address and -rate is 0.
-ENTRYPOINT ["/tui", "-addr", ":2222", "-site", "/site", "-key-env", "SSH_HOST_KEY", "-rate", "0"]
+ENTRYPOINT ["/tui", "-addr", ":2222", "-site", "/site", "-key-env", "SSH_HOST_KEY", "-rate", "0", "-state-addr", ":8080", "-state-env", "SSH_STATE"]
 CMD ["-max-sessions", "20"]

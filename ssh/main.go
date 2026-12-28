@@ -57,6 +57,8 @@ func run(ctx context.Context, args []string, w io.Writer) error {
 	idle := flags.Duration("idle-timeout", 30*time.Minute, "end a session after this long without input")
 	limit := flags.Duration("session-timeout", 4*time.Hour, "end a connection after this long")
 	sessions := flags.Int("max-sessions", 100, "how many sessions can be open at the same time")
+	stateAddr := flags.String("state-addr", "", "`address` that serves the state for -state-env over HTTP")
+	stateEnv := flags.String("state-env", "", "environment `variable` that holds the state of the previous run")
 	rate := flags.Int("rate", 30, "how many sessions one address can start in a minute, or 0 for no limits per address")
 
 	err := flags.Parse(args)
@@ -92,6 +94,25 @@ func run(ctx context.Context, args []string, w io.Writer) error {
 		return err
 	}
 
+	app := ui.New(pages)
+
+	if state := os.Getenv(*stateEnv); state != "" {
+		// Another program stored the state, so a bad one must not stop the site.
+		err := app.Restore(state)
+		if err != nil {
+			log.WarnContext(ctx, "state ignored", slog.Any("error", err))
+		}
+	}
+
+	if *stateAddr != "" {
+		stop, err := serveState(ctx, *stateAddr, app.State)
+		if err != nil {
+			return err
+		}
+
+		defer stop()
+	}
+
 	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", *addr)
 	if err != nil {
 		return fmt.Errorf("%w: set -addr to a free address, such as 127.0.0.1:2223", err)
@@ -102,8 +123,6 @@ func run(ctx context.Context, args []string, w io.Writer) error {
 		slog.Int("posts", len(pages.Posts)),
 		slog.Int("projects", len(pages.Projects)),
 	)
-
-	app := ui.New(pages)
 
 	return server.New(signer, app.Model,
 		server.WithCommands(app.Run),

@@ -18,7 +18,7 @@ go run ./scripts/clip -start 43.64s -length 17s video.mp4 > /tmp/encore.bin && m
 
 The login name `rick` plays the same clip and then ends the session. `ui/cameo.go` handles that session, which never shows the app. When the clip cannot play, the visitor reads the reason that `:rr` gives, after the session ends. Keep the name out of `README.md` and the help, as `:rr` is.
 
-One play sends several megabytes, and Cloudflare Spectrum bills for traffic, so all visitors together share the limit in `newEncores`. The plays of `rick` count toward it.
+One play sends several megabytes, and Cloudflare Spectrum bills for traffic, so all visitors together share the limit in `newEncores`. The plays of `rick` count toward it. The container restarts after each short pause without visitors, so `App.State` and `App.Restore` in `ui/state.go` carry the limit to the next process.
 
 ## Pictures
 
@@ -39,7 +39,7 @@ Only the terminals in `sharpTerminals` get pictures through `View.Images`. For e
 - Without the variable `TMUX`, which SSH clients do not send, Bubble Tea sends Sixel to a tmux that supports it. When the terminal around tmux does not support Sixel, tmux prints a placeholder text.
 - With Sixel and the iTerm2 protocol, Bubble Tea sends the whole picture again after each scrolled line. With the Kitty protocol, it sends the picture one time.
 
-A picture costs 30 to 142 KB of traffic and up to 1.6 MB of memory in the session that shows it. `gallery` limits both for all visitors together. With `task load-ssh`, the peak memory was 217 to 227 MiB with 6 full pictures, 221 to 245 MiB with 12, and 212 to 216 MiB without pictures (`-terminal xterm`). Without pictures, it reached 232 MiB in a run when other programs used the CPU. So measure the peak before you raise `mostSharp`. `server/session.go` drops the reports of the size of a cell, because Bubble Tea allocates a picture for the size that the client claims.
+A picture costs 30 to 142 KB of traffic and up to 1.6 MB of memory in the session that shows it. `gallery` limits both for all visitors together, and `App.State` carries its limit on the traffic to the next process. With `task load-ssh`, the peak memory was 217 to 227 MiB with 6 full pictures, 221 to 245 MiB with 12, and 212 to 216 MiB without pictures (`-terminal xterm`). Without pictures, it reached 232 MiB in a run when other programs used the CPU. So measure the peak before you raise `mostSharp`. `server/session.go` drops the reports of the size of a cell, because Bubble Tea allocates a picture for the size that the client claims.
 
 ## Refused changes
 

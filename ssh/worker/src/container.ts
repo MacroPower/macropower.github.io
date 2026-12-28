@@ -2,10 +2,11 @@ import { DurableObject } from "cloudflare:workers";
 import { relay, SOCKET_OPTIONS } from "./socket";
 
 const PORT = 2222;
+const STATE_PORT = 8080;
 const SIGTERM = 15;
 
 /** How long the container runs after the last connection closes. */
-const IDLE_MS = 10 * 60_000;
+const IDLE_MS = 30_000;
 
 /** How long a visitor waits for the container to start. */
 const START_MS = 60_000;
@@ -15,8 +16,19 @@ const GREETING_MS = 5_000;
 /** How long to wait for the app to stop, which takes it up to 6 seconds. */
 const STOP_MS = 10_000;
 
+/** How long to wait for the state of the app before a stop. */
+const STATE_MS = 2_000;
+
 /** How often to wake the Durable Object while connections are open. */
 const KEEP_ALIVE_MS = 60_000;
+
+/**
+ * How long the runtime keeps the container of an inactive object. The alarm
+ * stops an idle container, so this applies only when the alarm fails. It is
+ * longer than the time between two alarms, because the runtime must not stop a
+ * container with open connections.
+ */
+const INACTIVE_MS = 2 * KEEP_ALIVE_MS;
 
 // The app allows 20 sessions and tells the next visitors that it is full. These
 // limits leave room for that message.
@@ -39,7 +51,7 @@ export class TuiContainer extends DurableObject<Env> {
     // The runtime stops the container of an inactive object early without this
     // timeout, which does not survive a restart of the object.
     if (this.#container.running) {
-      void ctx.blockConcurrencyWhile(() => this.#container.setInactivityTimeout(IDLE_MS));
+      void ctx.blockConcurrencyWhile(() => this.#container.setInactivityTimeout(INACTIVE_MS));
     }
   }
 
@@ -139,17 +151,38 @@ export class TuiContainer extends DurableObject<Env> {
       enableInternet: false,
       env: {
         SSH_HOST_KEY: this.env.SSH_HOST_KEY,
+        SSH_STATE: this.ctx.storage.kv.get<string>("state") ?? "",
         GOMEMLIMIT: "180MiB", // the instance has 256 MiB
       },
     });
     console.log({ event: "container started", image });
-    await container.setInactivityTimeout(IDLE_MS);
+    await container.setInactivityTimeout(INACTIVE_MS);
   }
 
   async #stop(): Promise<void> {
+    await this.#saveState();
+    // The container can end while the object reads the state, and signal() then
+    // throws.
+    if (!this.#container.running) return;
     this.#container.signal(SIGTERM);
     await Promise.race([this.#container.monitor().catch(() => {}), scheduler.wait(STOP_MS)]);
     if (this.#container.running) await this.#container.destroy();
+  }
+
+  /**
+   * Stores the state of the app for the next container, because some limits of
+   * the app must survive a restart.
+   */
+  async #saveState(): Promise<void> {
+    try {
+      const response = await this.#container
+        .getTcpPort(STATE_PORT)
+        .fetch("http://container/", { signal: AbortSignal.timeout(STATE_MS) });
+      if (!response.ok) throw new Error(`status ${response.status}`);
+      this.ctx.storage.kv.put("state", await response.text());
+    } catch (error) {
+      console.error({ event: "state not saved", error: String(error) });
+    }
   }
 
   /**
