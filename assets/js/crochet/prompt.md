@@ -131,7 +131,9 @@ A sewn piece points straight away from the surface under it. Steps after a place
 
 ### Sewn head
 
-An upright head does not need a turn when it starts with a magic circle, ends at the neck, and does not have a face in another color. Write `sew Head to Body`, or `sew Head to Body 4:up` on a lying body, and name the sides of the head for its eyes and ears. Three kinds of heads need a turn, so that the right part faces the front:
+An upright head does not need a turn when it starts with a magic circle, ends at the neck, and does not have a face in another color. Write `sew Head to Body`, or `sew Head to Body 4:up up` on a lying body, and name the sides of the head for its eyes and ears. The surface of a lying body slopes near its front end, and the second `up` keeps the head upright there.
+
+Three kinds of heads need a turn, so that the right part faces the front:
 
 | Head | Seam |
 | --- | --- |

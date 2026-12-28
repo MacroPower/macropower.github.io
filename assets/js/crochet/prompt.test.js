@@ -215,9 +215,25 @@ describe("the prompt", () => {
      *  @param {string} row */
     const seamOf = (row) => new RegExp(`^\\| ${row}[^|]* \\| \`(sew Head [^\`]+)\` \\|$`, "m").exec(prompt)?.[1] ?? "";
 
+    /** The seams of a head that does not need a turn, each with its body. */
+    const plain = () => {
+      const [, seam = "", lying = ""] = /Write `(sew Head to Body)`, or `(sew Head to Body [^`]+)` on a lying body/.exec(prompt) ?? [];
+      expect(lying).not.toBe("");
+      return /** @type {const} */ ([[UPRIGHT, seam], [LYING, lying]]);
+    };
+
+    it("stands upright", () => {
+      // The start of the head is its crown, and its last round is the neck.
+      const head = ["piece Head", "1: @#00f 6 sc in mc", "2: @#0f0 inc x6", ...BALL.slice(2, -1), "16: @#f00 (sc, dec) x6"];
+      for (const [body, line] of plain()) {
+        const [x = 0, y = 0, z = 0] = offsetOf([...body, ...head, line], "#0000ff", "#ff0000");
+        const lean = (Math.atan2(Math.hypot(x, z), y) * 180) / Math.PI;
+        expect(lean, `${line} leans the head by ${lean} degrees`).toBeLessThan(10);
+      }
+    });
+
     it("does not need a turn for the sides", () => {
-      const [, seam = "", lying = ""] = /Write `(sew Head to Body)`, or `(sew Head to Body \d+:up)` on a lying body/.exec(prompt) ?? [];
-      for (const [body, line] of /** @type {const} */ ([[UPRIGHT, seam], [LYING, lying]])) {
+      for (const [body, line] of plain()) {
         for (const [side, axis, sign] of /** @type {const} */ ([["front", 2, 1], ["left", 0, -1], ["right", 0, 1]])) {
           const offset = offsetOf([...body, "piece Head @#0f0", ...BALL, line, ...SPOT, `sew Spot to Head 9:${side}`], "#ff0000", GREEN);
           expect((offset[axis] ?? 0) * sign).toBeGreaterThan(3);
