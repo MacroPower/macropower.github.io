@@ -135,6 +135,9 @@ const FACING = `(${NAME})(?: (\\d{1,5}) wide)?(?: (\\d{1,5}) apart)?`;
 const PLACE = new RegExp(`^(?:(${NAME})(?:\\.(\\d{1,5}))?)?(?:(?:^| )${RANGE}(?: ?: ?(?:${RANGE}|${FACING}))?)?$`, "i");
 /** The end of a pose that turns a place to a side, without the side. */
 const AIM = new RegExp(`^(.+) turn (${NAME}(?:\\.\\d{1,5})?(?: ${RANGE}(?: ?: ?(?:${RANGE}|${NAME}))?)?)$`, "i");
+/** The opening or the closing line of a Markdown code block. A person who
+ *  copies the raw answer of a language model pastes these lines, too. */
+const FENCE_LINE = /^(?:`{3,}|~{3,}) ?[\w+.-]*$/;
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
 /** A problem in the pattern that ends the reading of its line. */
@@ -215,7 +218,7 @@ export function parsePattern(text) {
     // The parser already reported that the pattern is too long.
     if (budget.stitches < 0) break;
     const source = raw.replace(/\s+/g, " ").replace(/\/\/.*$/, "").trim();
-    if (!source) continue;
+    if (!source || FENCE_LINE.test(source)) continue;
     const keyword = /^[a-z]+(?= |$)/i.exec(source)?.[0].toLowerCase();
     const round = ROUND_LINE.exec(source);
     attempt(line, () => {

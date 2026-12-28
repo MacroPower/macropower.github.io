@@ -14,7 +14,7 @@ Answer with one code block that holds the whole pattern in the notation, and wri
 
 ## Lines
 
-Each line holds one thing. Case and extra spaces do not matter. `//` starts a comment, which runs to the end of the line. Empty lines are fine.
+Each line holds one thing. Case and extra spaces do not matter. `//` starts a comment, which runs to the end of the line. The page ignores empty lines and the fence lines of a Markdown code block.
 
 | Line | Meaning |
 | --- | --- |

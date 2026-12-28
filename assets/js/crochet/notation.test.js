@@ -158,6 +158,32 @@ describe("round problems", () => {
   });
 });
 
+describe("code fences", () => {
+  it.each([
+    ["```crochet", "```"],
+    ["```", "```"],
+    ["  ``` crochet ", "  ```\t"],
+    ["````text", "````"],
+    ["~~~crochet", "~~~"],
+  ])("ignores the lines %j and %j", (open, close) => {
+    const { pieces, problems: found } = parsePattern(`${open}\npiece A\n1: 6 sc in mc\n${close}`);
+    expect(found).toEqual([]);
+    expect(pieces.map((p) => [p.name, p.line, p.rounds.map((r) => r.line)])).toEqual([["A", 2, [3]]]);
+  });
+
+  it("counts the fences in the line numbers of the problems", () => {
+    expect(problems("```crochet\npiece A\n1: 6 sc in mc\n2: 7 sc\n```")).toEqual([
+      "4: Round 2 works into 7 stitches, but round 1 has 6.",
+    ]);
+  });
+
+  it.each(["``", "```piece A", "``` 1: 6 sc in mc", "```crochet```", "text ```"])("reports the line %j", (line) => {
+    expect(problems(line)).toEqual([
+      '1: This line is not a color, a piece, a round such as "2: inc x6", a seam, a top, or a front.',
+    ]);
+  });
+});
+
 describe("pieces and colors", () => {
   it("reads the options of a piece", () => {
     const { pieces, problems: found } = parsePattern(
