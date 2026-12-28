@@ -110,7 +110,7 @@ func (s *Server) handle(sess ssh.Session) {
 
 	facts := factsOf(sess, pty.Term)
 	start := time.Now()
-	posts, err := s.run(sess, facts, resize)
+	app, err := s.run(sess, facts, resize)
 	took := time.Since(start)
 	log = log.With(slog.Duration("duration", took.Round(time.Millisecond)))
 
@@ -118,7 +118,12 @@ func (s *Server) handle(sess ssh.Session) {
 	switch {
 	case err == nil:
 		log.Info("session ended", slog.String("reason", "quit"))
-		tell(sess, farewell(facts.User, took, posts))
+
+		if msg := refusal(app); msg != "" {
+			refuse(sess, msg)
+		} else {
+			tell(sess, farewell(facts.User, took, postsRead(app)))
+		}
 
 	case errors.Is(err, errStopped):
 		log.Info("session ended", slog.Any("reason", err))
@@ -166,9 +171,8 @@ func (s *Server) admit(sess ssh.Session) (int, bool) {
 }
 
 // run runs the app until the visitor quits, or until something else ends the
-// session, which returns an error. It returns how many posts a visitor who quit
-// read.
-func (s *Server) run(sess ssh.Session, facts visitor.Facts, resize chan<- *tea.Program) (int, error) {
+// session, which returns an error. It returns the app that the visitor quit.
+func (s *Server) run(sess ssh.Session, facts visitor.Facts, resize chan<- *tea.Program) (tea.Model, error) {
 	ctx, end := context.WithCancelCause(sess.Context())
 	defer end(nil)
 	defer context.AfterFunc(s.stopping, func() { end(errStopped) })()
@@ -250,19 +254,19 @@ func (s *Server) run(sess ssh.Session, facts visitor.Facts, resize chan<- *tea.P
 	}
 
 	if err == nil || errors.Is(err, tea.ErrInterrupted) {
-		return postsRead(model.app), nil
+		return model.app, nil
 	}
 
 	if errors.Is(err, tea.ErrProgramPanic) {
-		return 0, fmt.Errorf("run app: %w", err)
+		return nil, fmt.Errorf("run app: %w", err)
 	}
 
 	cause := context.Cause(ctx)
 	if cause != nil {
-		return 0, cause //nolint:wrapcheck // The log shows the cause as the reason.
+		return nil, cause //nolint:wrapcheck // The log shows the cause as the reason.
 	}
 
-	return 0, fmt.Errorf("run app: %w", err)
+	return nil, fmt.Errorf("run app: %w", err)
 }
 
 // closeApp closes an app that implements [io.Closer].

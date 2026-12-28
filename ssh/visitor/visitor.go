@@ -20,14 +20,18 @@ type Facts struct {
 	Client      string // the SSH client, such as OpenSSH_10.6
 	Terminal    string // the TERM variable, such as xterm-256color
 	KeyExchange string // the algorithm, such as mlkem768x25519-sha256
+	UserChanged bool   // whether User differs from the name that the client sent
 }
 
 // New creates new [Facts] that are safe to print. The version is the whole line
 // that the client identifies itself with, such as "SSH-2.0-OpenSSH_10.6". New
 // cuts long values.
 func New(user, version, term, keyExchange string) Facts {
+	name := clean(user)
+
 	return Facts{
-		User:        clean(user),
+		User:        name,
+		UserChanged: name != user,
 		Client:      clean(software(version)),
 		Terminal:    clean(term),
 		KeyExchange: clean(keyExchange),

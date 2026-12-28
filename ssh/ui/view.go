@@ -80,26 +80,28 @@ func best(hs []hint, keep func(hint) bool) []hint {
 	return slices.DeleteFunc(slices.Clone(hs), func(h hint) bool { return !kept[h.show] })
 }
 
-// View implements [tea.Model].
-func (m *model) View() tea.View {
-	v := tea.NewView("")
+// blank returns a screen without content.
+func (m *model) blank() tea.View {
+	v := tea.NewView(" ")
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
 	v.ReportFocus = true // for the notice that the server sends before the idle timeout
 	v.BackgroundColor = lipgloss.Color(ground)
 	v.ForegroundColor = lipgloss.Color(text)
 	v.WindowTitle = m.host() + " " + m.top().crumb()
+
+	return v
+}
+
+// View implements [tea.Model].
+func (m *model) View() tea.View {
+	v := m.blank()
 	v.ProgressBar = m.progressBar()
 	v.Images = m.images()
 	m.areas = m.areas[:0]
 
-	if m.w <= 0 || m.h <= 0 {
-		return v
-	}
-
-	if m.encore != nil {
-		v.Content = " " // a blank screen, which the clip draws on
-
+	// The clip draws on the blank screen.
+	if m.w <= 0 || m.h <= 0 || m.encore != nil {
 		return v
 	}
 

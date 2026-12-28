@@ -34,14 +34,19 @@ func TestNew(t *testing.T) {
 			user:    "\x1b]0;title\a\x1b[31mjacob\x1b[2J\r\n",
 			version: "SSH-2.0-\x1b[2Jclient",
 			term:    "\x1b[Hxterm",
-			want:    visitor.Facts{User: "]0;title[31mjacob[2J", Client: "[2Jclient", Terminal: "[Hxterm"},
+			want: visitor.Facts{
+				User: "]0;title[31mjacob[2J", Client: "[2Jclient", Terminal: "[Hxterm", UserChanged: true,
+			},
 		},
-		"8-bit escape code":  {user: "a\x9b2Jb\u009b2Jc", want: visitor.Facts{User: "a\ufffd2Jb2Jc"}},
-		"right-to-left":      {user: "a\u202eb", want: visitor.Facts{User: "ab"}},
-		"only control codes": {user: "\x1b\x00 \t"},
+		"8-bit escape code": {
+			user: "a\x9b2Jb\u009b2Jc",
+			want: visitor.Facts{User: "a\ufffd2Jb2Jc", UserChanged: true},
+		},
+		"right-to-left":      {user: "a\u202eb", want: visitor.Facts{User: "ab", UserChanged: true}},
+		"only control codes": {user: "\x1b\x00 \t", want: visitor.Facts{UserChanged: true}},
 		"long values": {
 			user: long, version: "SSH-2.0-" + long, term: long,
-			want: visitor.Facts{User: long[:64], Client: long[:64], Terminal: long[:64]},
+			want: visitor.Facts{User: long[:64], Client: long[:64], Terminal: long[:64], UserChanged: true},
 		},
 	}
 

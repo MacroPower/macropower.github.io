@@ -114,9 +114,9 @@ func WithLogger(l *slog.Logger) Option { return func(s *Server) { s.log = l } }
 // New creates a new [Server] that identifies itself with key and calls
 // newModel to create the app of each session. The app gets a
 // [visitor.RoundTrip] when the client answers the server. It can implement
-// [PostCounter], and [io.Closer] to learn that the session ended. The app must
-// set ReportFocus in its [tea.View], because without it the notice of the idle
-// timeout also shows to a visitor who looks at the app.
+// [PostCounter], [Refuser], and [io.Closer] to learn that the session ended.
+// The app must set ReportFocus in its [tea.View], because without it the notice
+// of the idle timeout also shows to a visitor who looks at the app.
 func New(key gossh.Signer, newModel func(visitor.Facts) tea.Model, opts ...Option) *Server {
 	s := &Server{
 		newModel:       newModel,

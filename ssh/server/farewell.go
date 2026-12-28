@@ -28,6 +28,23 @@ func postsRead(app tea.Model) int {
 	return 0
 }
 
+// Refuser is an optional interface of the app of a session. The server calls
+// Refusal after the app ends.
+type Refuser interface {
+	// Refusal returns one line that says why the app did not serve the
+	// visitor, or "" when it did. The line replaces the farewell, and the
+	// session ends with a nonzero exit status.
+	Refusal() string
+}
+
+func refusal(app tea.Model) string {
+	if r, ok := app.(Refuser); ok {
+		return r.Refusal()
+	}
+
+	return ""
+}
+
 // farewell is what a visitor reads after a visit that took d. The user must be
 // safe to print, as in [visitor.Facts].
 func farewell(user string, d time.Duration, posts int) string {

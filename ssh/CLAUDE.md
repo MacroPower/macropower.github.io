@@ -16,7 +16,9 @@ Terminal version of the site, built with Bubble Tea and Wish. `README.md` covers
 go run ./scripts/clip -start 43.64s -length 17s video.mp4 > /tmp/encore.bin && mv /tmp/encore.bin ui/encore.bin
 ```
 
-One play sends several megabytes, and Cloudflare Spectrum bills for traffic, so all visitors together share the limit in `newEncores`.
+The login name `rick` plays the same clip and then ends the session. `ui/cameo.go` handles that session, which never shows the app. When the clip cannot play, the visitor reads the reason that `:rr` gives, after the session ends. Keep the name out of `README.md` and the help, as `:rr` is.
+
+One play sends several megabytes, and Cloudflare Spectrum bills for traffic, so all visitors together share the limit in `newEncores`. The plays of `rick` count toward it.
 
 ## Pictures
 

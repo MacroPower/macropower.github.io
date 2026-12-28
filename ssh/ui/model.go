@@ -109,11 +109,16 @@ func New(site *content.Site) *App {
 // Model returns the [tea.Model] of a new session of the visitor that v
 // describes. The model shows a [visitor.RoundTrip] when it gets one. Its
 // PostsRead method returns how many posts the visitor read. Call its Close
-// method when the session ends.
+// method when the session ends. For one hidden login name, the model plays only
+// the clip and then quits. Its Refusal method returns why the clip did not play.
 func (a *App) Model(v visitor.Facts) tea.Model {
 	m := newModel(a.site, a.books, time.Now())
 	m.encores, m.gallery = a.encores, a.gallery
 	m.meet(v)
+
+	if wantsCameo(v) {
+		return newCameo(m)
+	}
 
 	return m
 }

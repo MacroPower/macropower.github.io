@@ -12,7 +12,8 @@
 // the server refuses gets one line that says why and a nonzero exit status.
 //
 // A visitor who quits gets one line in the normal screen, with the length of
-// the visit and the number of posts from a [PostCounter].
+// the visit and the number of posts from a [PostCounter]. When the app is a
+// [Refuser] that gives a reason, the line holds that reason instead.
 //
 // Each app gets the [visitor.Facts] of its own session. Logs hold neither the
 // addresses nor the user names of visitors, nor what they read.
