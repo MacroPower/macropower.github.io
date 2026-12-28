@@ -140,6 +140,16 @@ describe("the prompt", () => {
     return [first, ...rest.map((place) => `${first.split(" ")[0]} ${place}`)];
   };
 
+  it("asks for a top line and a front line in every pattern", () => {
+    expect(prompt).toContain("Write one top line and one front line in every pattern, also in one without a seam.");
+    expect(prompt).toContain("The pattern must have a top line and a front line.");
+    for (const pattern of patterns) {
+      const { top, front } = parsePattern(pattern);
+      expect(top).not.toBeNull();
+      expect(front).not.toBeNull();
+    }
+  });
+
   it("names every side", () => {
     const [, list = ""] = /^The sides are (.+?)\. They are the sides of the finished toy as the viewer sees it/m.exec(prompt) ?? [];
     expect([...list.matchAll(/`(\w+)`/g)].map(([, side]) => side)).toEqual(Object.keys(NEEDS));

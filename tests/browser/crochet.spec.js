@@ -633,7 +633,7 @@ async function modelPixels(page) {
     const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
     context.drawImage(image, 0, 0);
     const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-    const found = { red: 0, blue: 0, left: 0, right: 0, edge: 0, turns: 0 };
+    const found = { red: 0, blue: 0, left: 0, right: 0, high: 0, low: 0, edge: 0, turns: 0 };
     /** @type {number[]} */
     const outline = [];
     for (let i = 0; i < data.length; i += 4) {
@@ -649,6 +649,8 @@ async function modelPixels(page) {
       else found.blue++;
       if (x < canvas.width / 2) found.left++;
       else found.right++;
+      if (y < canvas.height / 2) found.high++;
+      else found.low++;
       outline[y] ??= x;
     }
     const edge = outline.filter((x) => x !== undefined);
@@ -852,6 +854,74 @@ async function redSide(page) {
   const { left, right } = await modelPixels(page);
   return (right - left) / (left + right);
 }
+
+// Rounds 1 to 6 have the color of the piece, and round 1 is up without a top
+// line.
+const TWO_HALVES = "1: 6 sc in mc\n2: inc x6\n3: (sc, inc) x6\n4-6: sc around\n7-12: @#eeeeee sc around";
+
+/** The color of the first rounds of TWO_HALVES, and the half of the canvas
+ *  that they are in.
+ *  @param {import("@playwright/test").Page} page */
+async function startOf(page) {
+  const { red, blue, high, low } = await modelPixels(page);
+  if (high + low < 1000) return "no color";
+  return `${red > blue ? "red" : "blue"} ${high > low ? "up" : "down"}`;
+}
+
+test("the top line turns a pattern without a seam", async ({ page }) => {
+  await page.goto(address());
+  const pattern = page.getByLabel("Pattern");
+  const ball = `piece Ball @#e01010\n${TWO_HALVES}`;
+  await pattern.fill(`${ball}\ntop Ball 12`);
+  await expect.poll(() => startOf(page)).toBe("red down");
+  await pattern.fill(`${ball}\ntop Ball 1`);
+  await expect.poll(() => startOf(page)).toBe("red up");
+});
+
+test("the top line turns every copy of a single piece", async ({ page }) => {
+  await page.goto(address());
+  const pattern = page.getByLabel("Pattern");
+  const piece = page.getByLabel("Piece", { exact: true });
+  const model = (/** @type {string} */ name) => page.getByRole("application", { name: `3D model of ${name},` });
+  await pattern.fill(`piece Ball x2 @#e01010\n${TWO_HALVES}\ntop Ball.1 12`);
+  await expect(piece.locator("option")).toHaveText(["Ball"]);
+  await expect(model("Ball")).toBeVisible();
+  await expect.poll(() => startOf(page)).toBe("red down");
+  await pattern.fill(`piece Ball x2 @#e01010 @#1010e0\n${TWO_HALVES}\ntop Ball.2 12`);
+  await expect(piece.locator("option")).toHaveText(["Ball.1", "Ball.2"]);
+  await expect(model("Ball.1")).toBeVisible();
+  await expect.poll(() => startOf(page)).toBe("red down");
+  await piece.selectOption("Ball.2");
+  await expect(model("Ball.2")).toBeVisible();
+  await expect.poll(() => startOf(page)).toBe("blue down");
+});
+
+test("the front line turns a pattern without a seam", async ({ page }) => {
+  await page.goto(address());
+  const pattern = page.getByLabel("Pattern");
+  const red = async () => (await modelPixels(page)).red;
+  // Stitches 1 to 9 are red.
+  await pattern.fill(`${HALF_RED}\nfront Ball 4:14`);
+  await expect(page.getByRole("application", { name: "3D model of Ball" })).toBeVisible();
+  const behind = await red();
+  // The line of one copy turns the copy that the page draws.
+  await pattern.fill(`${HALF_RED.replace("Ball", "Ball x2")}\nfront Ball.2 4:5`);
+  await expect.poll(red).toBeGreaterThan(2 * behind + 1000);
+});
+
+test("the menu offers the whole toy when a top or a front line turns several pieces", async ({ page }) => {
+  await page.goto(address());
+  const pattern = page.getByLabel("Pattern");
+  const options = page.getByLabel("Piece", { exact: true }).locator("option");
+  await pattern.fill(`${TWO_COLORS}top Ball 3`);
+  await expect(options).toHaveText(["Whole toy", "Ball", "Cone"]);
+  await expect(page.getByRole("application", { name: "3D model of the whole toy, 2 pieces" })).toBeVisible();
+  // A single piece is the whole toy, so the menu does not list it twice.
+  await pattern.fill(`${HALF_RED}\ntop Ball 6\npiece Empty`);
+  await expect(options).toHaveText(["Ball"]);
+  await pattern.fill(`${TWO_COLORS}front Ball 3`);
+  await expect(options).toHaveText(["Whole toy", "Ball", "Cone"]);
+});
 
 /** @param {import("@playwright/test").Page} page */
 const scrollTop = (page) => page.evaluate(() => document.querySelector(".cro-scroll")?.scrollTop ?? 0);

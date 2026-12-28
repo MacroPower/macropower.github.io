@@ -257,10 +257,11 @@ function start(root) {
     listModels();
   }
 
-  /** Offers the whole toy, when a seam joins its pieces, and then each
-   *  piece. Copies in the same yarn share one entry. */
+  /** Offers the whole toy and then each piece. The toy has an entry when the
+   *  pattern has a seam, or when a top or a front line turns pieces with
+   *  different names. Copies in the same yarn share one entry. */
   function listModels() {
-    const { pieces: all, seams } = pattern;
+    const { pieces: all, seams, top, front } = pattern;
     /** @type {Map<string, Piece>} */
     const models = new Map();
     for (const piece of all) {
@@ -270,7 +271,7 @@ function start(root) {
       else if (piece.copy === 1) models.set(piece.name, piece);
     }
     // A piece cannot have the empty name of the whole toy.
-    const toy = seams.length > 0;
+    const toy = seams.length > 0 || ((top ?? front) !== null && !isSingle());
     shown = [...(toy ? [null] : []), ...models.values()];
     const names = [...(toy ? [""] : []), ...models.keys()];
     choice.replaceChildren(...names.map((name) => new Option(name || "Whole toy", name)));
@@ -301,13 +302,36 @@ function start(root) {
     return built.toy;
   }
 
-  /** Draws the whole toy or the chosen piece. */
+  /** Whether the pattern has no seam and only one piece with a round, which
+   *  can have copies. Each copy is then a finished toy. */
+  function isSingle() {
+    const { pieces: all, seams } = pattern;
+    return seams.length === 0 && new Set(all.filter(({ rounds }) => rounds.length > 0).map(({ name }) => name)).size === 1;
+  }
+
+  /** The pattern of one copy of a single piece. The top and the front line
+   *  name one copy, and they turn every copy.
+   *  @param {Piece} piece @returns {Pattern} */
+  function alone(piece) {
+    const { top, front } = pattern;
+    return { ...pattern, pieces: [piece], top: top && { ...top, piece: 0 }, front: front && { ...front, piece: 0 } };
+  }
+
+  /** Draws the whole toy or the chosen piece. The view of a piece follows the
+   *  top and the front line only when the pattern has no other piece. */
   function showModel() {
     const piece = shown[choice.selectedIndex];
     const { pieces: all, seams, top, front } = pattern;
     if (viewer) {
-      const next = withoutLines([yarn(), piece === null ? { all, seams, top, front } : piece]);
-      if (next !== drawn) viewer.show(piece === null ? wholeToy() : piece ? shapePiece(piece) : null, yarn());
+      const single = piece && isSingle() ? alone(piece) : null;
+      const next = withoutLines([
+        yarn(),
+        piece === null ? { all, seams, top, front } : single ? { piece, top: single.top, front: single.front } : piece,
+      ]);
+      if (next !== drawn) {
+        const model = piece === null ? wholeToy() : single ? assemble(single) : piece ? shapePiece(piece) : null;
+        viewer.show(model, yarn());
+      }
       drawn = next;
     }
     const visible = viewer !== null && piece !== undefined;
