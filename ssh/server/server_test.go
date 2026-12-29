@@ -728,6 +728,59 @@ func TestTimeouts(t *testing.T) {
 	}
 }
 
+// painter is an [app] that sends text around the renderer all the time, so the
+// program always holds some of it.
+type painter struct{ app }
+
+const painted = "raw picture"
+
+func (p painter) Init() tea.Cmd { return tea.Raw(painted) }
+
+func (p painter) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if _, ok := msg.(tea.RawMsg); ok {
+		return p, tea.Raw(painted)
+	}
+
+	return p, nil
+}
+
+// When the server ends a session, the text that the program still holds must not
+// follow the alternate screen.
+func TestEndKeepsTheNormalScreenClean(t *testing.T) {
+	t.Parallel()
+
+	tcs := map[string]struct {
+		opts []server.Option
+		stop bool // whether to stop the server
+		want string
+	}{
+		"stop":    {stop: true, want: "The server is restarting"},
+		"idle":    {opts: []server.Option{server.WithIdleTimeout(time.Second)}, want: "because it was idle"},
+		"session": {opts: []server.Option{server.WithSessionTimeout(time.Second)}, want: "reached its time limit"},
+	}
+	for name, tc := range tcs {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			srv := start(t, func(visitor.Facts) tea.Model { return painter{} }, tc.opts...)
+			s := open(t, dial(t, srv.addr))
+			s.shows(t, "key=.")
+			s.shows(t, painted)
+
+			if tc.stop {
+				srv.stop()
+			}
+
+			assert.Equal(t, 0, s.exit(t))
+
+			_, after, ok := strings.Cut(s.out.String(), leaveAltScreen)
+			require.True(t, ok, "the terminal is not restored")
+			assert.NotContains(t, after, painted)
+			assert.Contains(t, after, tc.want)
+		})
+	}
+}
+
 func TestIdleTimeoutResets(t *testing.T) {
 	t.Parallel()
 

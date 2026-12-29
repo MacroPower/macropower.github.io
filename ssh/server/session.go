@@ -195,6 +195,8 @@ func (s *Server) run(sess ssh.Session, facts visitor.Facts, resize chan<- *tea.P
 	model := newPacedModel(s.newModel(facts))
 	defer closeApp(model)
 
+	out := &output{ctx: ctx, w: sess}
+
 	var p *tea.Program
 
 	p = tea.NewProgram(model, append(bm.MakeOptions(sess),
@@ -202,6 +204,7 @@ func (s *Server) run(sess ssh.Session, facts visitor.Facts, resize chan<- *tea.P
 		tea.WithoutSignalHandler(),
 		tea.WithWindowSize(size.Width, size.Height),
 		tea.WithInput(blockingReader{ctx}),
+		tea.WithOutput(out),
 		tea.WithFilter(func(_ tea.Model, msg tea.Msg) tea.Msg {
 			switch msg := msg.(type) {
 			case tea.SuspendMsg:
@@ -249,6 +252,9 @@ func (s *Server) run(sess ssh.Session, facts visitor.Facts, resize chan<- *tea.P
 	}()
 
 	_, err := p.Run()
+
+	out.release()
+
 	if ctx.Err() == nil && time.Since(time.Unix(0, asked.Load())) < replyWindow {
 		discardReplies(ctx, sess, answered)
 	}
