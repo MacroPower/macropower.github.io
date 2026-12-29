@@ -689,6 +689,8 @@ test("a line without an effect is a problem, whatever the page draws", async ({ 
   // The line moves, but the toy is the same.
   await typeAfter(page, "piece Cup", "\n");
   await expect(problems).toHaveText([/^Line 9 The top line/]);
+  await page.getByLabel("Pattern").fill([...lines, "front Ear 3:1"].join("\n"));
+  await expect(problems).toHaveText([/^Line 8 The front line has no effect, because no seam joins Ear to Cup\./]);
   await page.getByLabel("Pattern").fill([...lines, "front Cup 5:1", "sew Ear to Cup 1"].join("\n"));
   await expect(page.locator("[data-crochet-summary]")).toContainText("Every round fits.");
 });

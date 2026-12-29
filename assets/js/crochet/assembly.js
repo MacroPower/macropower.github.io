@@ -78,7 +78,8 @@ import { add, cross, dot, rotate, scale, subtract, turnBetween, unit } from "./v
  *
  * @typedef {object} ToyProblem A line that the toy cannot follow, such as a
  *   seam that does not attach a piece or that names a side that the page
- *   cannot find. The front line is one when it contradicts the top line.
+ *   cannot find. The front line is one when it contradicts the top line, or
+ *   when it names a piece that no seam joins to the toy.
  * @property {number | null} seam The index into the seams of the pattern, or
  *   null for the front line.
  * @property {string} message
@@ -180,6 +181,12 @@ export function assemble({ pieces, seams, top, front, frontLine, problems: unrea
       : "Name another place in one of them, such as a stitch of a middle round. For a flat circle, name round 1 as the top and a stitch as the front, or leave out the top line when no seam names a side.";
     report(null, `The top line and the front line name places that face the same way or opposite ways, so the page cannot tell the front. ${advice}`);
   }
+  // The top line decides which pieces are the toy, so only the front line can
+  // name a piece beside it.
+  if (front && !main.includes(front.piece)) {
+    const [loose, root] = [front.piece, /** @type {number} */ (main[0])].map(labelOf);
+    report(null, `The front line has no effect, because no seam joins ${loose} to ${root}. Add that seam, or name a place on ${root}.`);
+  }
   checkSides();
   /** @type {{ stitches: Float32Array, colors: string[], skin: Model["skin"] }[]} */
   const parts = [];
@@ -219,6 +226,13 @@ export function assemble({ pieces, seams, top, front, frontLine, problems: unrea
   /** @param {number} i @returns {Piece} */
   function pieceAt(i) {
     return /** @type {Piece} */ (pieces[i]);
+  }
+
+  /** The name of a piece in a problem that is about one copy.
+   *  @param {number} i @returns {string} */
+  function labelOf(i) {
+    const { name, copy, copies } = pieceAt(i);
+    return copies > 1 ? `${name}.${copy}` : name;
   }
 
   /** @param {number} i @returns {Shape} */
@@ -267,25 +281,61 @@ export function assemble({ pieces, seams, top, front, frontLine, problems: unrea
   }
 
   /** Reports a problem that depends on which way the toy stands. The page
-   *  picks a way when the front line contradicts the top line, and the
-   *  corrected line changes it. So a seam that looks wrong now can be right.
-   *  @param {number} seam @param {string} message */
-  function reportStanding(seam, message) {
-    if (!problems.has(frontLine)) report(seam, message);
+   *  picks a way when the front line has a problem, and the corrected line
+   *  changes it. So a seam that looks wrong now can be right. When the front
+   *  line names a piece beside the toy, the toy still stands on the top line.
+   *  A problem then remains unless it is about a side that needs the front, or
+   *  followsFront() finds that the front can change it.
+   *  @param {number} seam @param {string} message
+   *  @param {number} piece The piece whose position leads to the problem.
+   *  @param {Direction} [toward] The side of that piece that the problem is
+   *    about. */
+  function reportStanding(seam, message, piece, toward) {
+    const known = !ahead && !(toward && needsFront(toward)) && !followsFront(piece);
+    if (known || !problems.has(frontLine)) report(seam, message);
+  }
+
+  /** Whether the front line can change what is up or down on a piece, or how
+   *  far apart its two places are. It can when a seam between the piece and
+   *  the main piece names a side that needs the front, or leans a piece that
+   *  way. A whole panel on a level surface also turns its row 1 to the front.
+   *  That turn keeps up and down as they are for all that the panel carries.
+   *  So it counts only when a piece between two places is on the panel,
+   *  because the turn can move one of the places away from the other. A panel
+   *  that is itself between two places follows its curve and does not turn
+   *  that way, so its own seams do not count. They do not count either when
+   *  the panel is too short and hangs by one end. The front can turn it then,
+   *  but it has a problem of its own. A panel on a wall does not turn that
+   *  way, but it counts here.
+   *  @param {number} piece @returns {boolean} */
+  function followsFront(piece) {
+    const chain = new Set([piece]);
+    let spans = false;
+    // The loop also visits the pieces that it adds. It visits a piece between
+    // two places before the pieces that hold it.
+    for (const i of chain) {
+      spans ||= curved.has(i);
+      const step = via.get(i);
+      for (const index of step ? curved.get(i) ?? [step.seam] : []) {
+        const seam = /** @type {Seam} */ (seams[index]);
+        if ((spans && seam.whole && !curved.has(i)) || sidesOf(seam).some(needsFront) || seam.pose.some(({ toward }) => toward !== "turn" && needsFront(toward))) return true;
+        chain.add(seam.from.piece).add(seam.to.piece);
+      }
+    }
+    return false;
   }
 
   /** Reports each seam that names a side that the top line and the front
-   *  line do not tell. */
+   *  line do not tell. A front line on a piece beside the toy has a problem
+   *  of its own, so it does not count here. */
   function checkSides() {
     const lines = { top, front };
     const root = pieceAt(/** @type {number} */ (main[0])).name;
     for (const [i, seam] of seams.entries()) {
-      const needs = new Set(sidesOf(seam).flatMap((side) => NEEDS[side]));
-      if (needs.size === 0) continue;
-      const loose = [seam.to.piece, ...[...needs].map((side) => lines[side]?.piece ?? -1)]
-        .find((piece) => pieces[piece]?.rounds.length && !main.includes(piece));
-      if (loose !== undefined) {
-        report(i, `The page cannot tell the sides of ${pieceAt(loose).name}, because no seam joins it to ${root}.`);
+      if (sidesOf(seam).length === 0) continue;
+      const base = pieceAt(seam.to.piece);
+      if (base.rounds.length > 0 && !main.includes(seam.to.piece)) {
+        report(i, `The page cannot tell the sides of ${base.name}, because no seam joins it to ${root}.`);
       }
       // The toy must stand before the page knows its sides, so the seams that
       // lead to the top and the front cannot name one.
@@ -302,10 +352,7 @@ export function assemble({ pieces, seams, top, front, frontLine, problems: unrea
    *  @param {number} index */
   function reportIdle(index) {
     const { from, to } = /** @type {Seam} */ (seams[index]);
-    const [added, base] = [from, to].map(({ piece }) => {
-      const { name, copy, copies } = pieceAt(piece);
-      return copies > 1 ? `${name}.${copy}` : name;
-    });
+    const [added, base] = [from, to].map(({ piece }) => labelOf(piece));
     report(index, `Other seams already join ${added} to ${base}, so this seam does not attach either of them. Remove the seam that you do not need.`);
   }
 
@@ -322,7 +369,7 @@ export function assemble({ pieces, seams, top, front, frontLine, problems: unrea
     const along = (side) => lookFrom(shapeOf(piece), middle, side, position)[1];
     if (Math.sqrt(1 - Math.min(1, along(toward) ** 2)) >= ACROSS) {
       if (panel && offset !== 0 && onEdge(panelSide(shapeOf(piece), middle, toward, position))) {
-        reportStanding(seam, `${name} has only an edge on that side, so two places do not fit beside each other there. Name other rounds for each place, such as "${name} 1:${toward}, ${rounds.length}:${toward}".`);
+        reportStanding(seam, `${name} has only an edge on that side, so two places do not fit beside each other there. Name other rounds for each place, such as "${name} 1:${toward}, ${rounds.length}:${toward}".`, piece, toward);
       }
       return;
     }
@@ -331,7 +378,7 @@ export function assemble({ pieces, seams, top, front, frontLine, problems: unrea
       .reduce((best, side) => Math.abs(along(side)) < Math.abs(along(best)) - 0.01 ? side : best);
     // A ring does not have an end.
     const instead = shapeOf(piece).torus ? "Name" : `Name the end "${name} ${end}" or`;
-    reportStanding(seam, `Round ${first} of ${name} faces sideways, so none of its stitches faces ${towards(toward)}. ${instead} another side, such as "${name} ${first}:${other}".`);
+    reportStanding(seam, `Round ${first} of ${name} faces sideways, so none of its stitches faces ${towards(toward)}. ${instead} another side, such as "${name} ${first}:${other}".`, piece, toward);
   }
 
   /** Finds the turn that a seam adds so that a place on the new piece faces
@@ -369,11 +416,13 @@ export function assemble({ pieces, seams, top, front, frontLine, problems: unrea
         // A side of the toy tells whether a whole panel lies on a face of
         // another panel or stands on its edge, and so which way it turns.
         const sided = whole && pieceAt(to.piece).panel && to.stitches && !Array.isArray(to.stitches);
-        (sided ? reportStanding : report)(index, `${name} turns around the place after "turn", so the place cannot face ${towards(aim.toward)}. Name another place, such as "${other}".`);
+        const message = `${name} turns around the place after "turn", so the place cannot face ${towards(aim.toward)}. Name another place, such as "${other}".`;
+        if (sided) reportStanding(index, message, from.piece);
+        else report(index, message);
         return 0;
       }
       if (Math.hypot(...then) < ACROSS) {
-        reportStanding(index, `${name} turns around an axis that points to that side or away from it, so no turn makes a place on it face ${towards(aim.toward)}. Name another side.`);
+        reportStanding(index, `${name} turns around an axis that points to that side or away from it, so no turn makes a place on it face ${towards(aim.toward)}. Name another side.`, from.piece);
         return 0;
       }
       // A turn of a pose is clockwise.
@@ -572,7 +621,7 @@ export function assemble({ pieces, seams, top, front, frontLine, problems: unrea
     const { stretch, spun } = bend();
     if (stretch > STRETCH) {
       const over = pieceAt(second.to.piece).name;
-      reportStanding(ends[1], `${name} is too short to reach from its first place to this place on ${over}. It has ${rounds.length} rounds and needs about ${Math.ceil(rounds.length * stretch)}.`);
+      reportStanding(ends[1], `${name} is too short to reach from its first place to this place on ${over}. It has ${rounds.length} rounds and needs about ${Math.ceil(rounds.length * stretch)}.`, first.from.piece);
       return null;
     }
     if (first.aim && second.aim && JSON.stringify(first.aim) !== JSON.stringify(second.aim)) {
@@ -621,6 +670,12 @@ export function doublySewn({ pieces, seams }) {
     if (stitches || count < 2 || pieces[piece]?.torus) return 0;
     return last === count ? -1 : Number(last === 1 && first === 1);
   }
+}
+
+/** Whether the page needs the front line to find a side of the toy.
+ *  @param {Direction} side */
+function needsFront(side) {
+  return NEEDS[side].includes("front");
 }
 
 /** Whether two unit vectors have the same direction or opposite ones.

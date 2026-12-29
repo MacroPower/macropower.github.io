@@ -1,5 +1,5 @@
-// Checks the problems of lines that contradict each other and of seams that do
-// not attach a piece.
+// Checks the problems of lines that contradict each other or have no effect,
+// such as seams that do not attach a piece.
 import { describe, expect, it } from "vitest";
 import { assemble } from "./assembly.js";
 import { parsePattern } from "./notation.js";
@@ -122,6 +122,7 @@ describe("a front line that contradicts the top line", () => {
     ["a turn to a side", ["top Cup 1", "front Cup 1"], "front Cup 5:1", ["sew Handle to Cup 5:1 turn Handle 4:1 left"]],
     ["a place that a short piece can reach", ["top Cup 1", "front Cup 1"], "front Cup 5:1", ["sew Ear.1 1 to Cup 7:1", "sew Ear.1 to Cup 5:left"]],
     ["both ends of a handle", ["top Cup 5:1", "front Cup 5:1"], "front Cup 1", ["sew Handle 1 to Cup 8:left", "sew Handle to Cup 5:left"]],
+    ["the top", ["top Cup 1", "front Cup 1"], "top Cup 5:1", ["sew Handle to Cup 5:up"]],
   ])("does not blame a seam that names %s", (_, lines, corrected, seams) => {
     expect(problems(...lines, ...seams)).toEqual([`2: ${message}`]);
     const kept = lines.filter((line) => !line.startsWith(corrected.split(" ")[0] ?? ""));
@@ -152,5 +153,87 @@ describe("a front line that contradicts the top line", () => {
     expect(problems("front Cup 1", "top Cup 5:1")).toEqual([]);
     expect(problems("top Cup 1")).toEqual([]);
     expect(problems("front Cup 1")).toEqual([]);
+  });
+});
+
+describe("a front line on a piece beside the toy", () => {
+  const BESIDE = "front Handle 5:1";
+  const LID = ["piece Lid panel", "1: 8 sc in ch 8", "2-8: sc across"];
+  const STRAP = ["piece Strap panel", "1: 3 sc in ch 3", "2-4: sc across"];
+  /** @param {string} loose @param {string} base */
+  const message = (loose, base) =>
+    `2: The front line has no effect, because no seam joins ${loose} to ${base}. Add that seam, or name a place on ${base}.`;
+
+  it.each([
+    ["in a pattern without a seam", [TOP, BESIDE], message("Handle", "Cup")],
+    ["also when other pieces have a seam", [TOP, BESIDE, "sew Ear to Cup 7:4, 7:10"], message("Handle", "Cup")],
+    ["also when it is sewn to another loose piece", [TOP, BESIDE, "sew Handle to Ear.1"], message("Handle", "Cup")],
+    ["also when it faces the same way as the top", [TOP, "front Handle"], message("Handle", "Cup")],
+    ["with the number of each copy", ["top Ear.1 1", "front Ear.2 3:1"], message("Ear.2", "Ear.1")],
+    ["with the piece that carries the one of the top line", ["top Ear.1 1", BESIDE, "sew Ear.1 to Cup"], message("Handle", "Cup")],
+  ])("has a problem %s", (_, lines, expected) => {
+    expect(problems(...lines)).toEqual([expected]);
+    const without = lines.filter((line) => !line.startsWith("front"));
+    expect(draw(...lines).toy.stitches).toEqual(draw(...without).toy.stitches);
+  });
+
+  it.each([
+    ["a seam joins the piece", [TOP, BESIDE, "sew Handle to Cup 7:4"]],
+    ["another piece joins it", [TOP, BESIDE, "sew Handle to Ear.1", "sew Ear.1 to Cup 7:4"]],
+    ["the pattern does not have a top line", [BESIDE]],
+  ])("is right when %s", (_, lines) => {
+    expect(problems(...lines)).toEqual([]);
+  });
+
+  it.each([
+    ["a side", "sew Ear.1 to Cup 5:left"],
+    ["a side that the page looks for in the wrong direction", "sew Ear.1 to Cup 5:1 turn Ear.1 3:1 left"],
+    ["a side of a piece that another seam carries", "sew Ear.1 to Cup 5:1", "sew Ear.2 to Ear.1 2:right"],
+    ["two places on an edge of a panel", ...LID, "sew Lid 1 to Cup 5:1 up", "sew Ear to Lid 5:front 3 apart"],
+    ["a side at the second place of a piece", "sew Ear.1 1 to Cup 3:2", "sew Ear.1 to Cup 3:right"],
+  ])("does not blame a seam that names %s", (_, ...seams) => {
+    expect(problems(TOP, BESIDE, ...seams)).toEqual([message("Handle", "Cup")]);
+    expect(problems(TOP, FRONT, ...seams)).toEqual([]);
+  });
+
+  it.each([
+    ["names the wrong end", ["sew Ear.1 to Cup 5:up"], 3, /^Round 5 of Cup faces sideways/],
+    ["names it with a lean to a side", ["sew Ear.1 to Cup 5:up left"], 3, /^Round 5 of Cup faces sideways/],
+    ["cannot turn a place up", ["sew Ear.1 to Cup 9 turn Ear.1 3:1 up"], 3, /^Ear turns around an axis/],
+    ["is on a piece that other seams carry", ["sew Ear.1 to Cup 9", "sew Ear.2 to Ear.1 3:up"], 4, /^Round 3 of Ear faces sideways/],
+    ["turns a whole panel up", [...LID, "sew Lid to Cup 9 turn Lid 1 up"], 6, /^Lid turns around an axis/],
+    ["is on a piece that a whole panel carries", [...LID, "sew Lid to Cup 9", "sew Ear.1 to Lid 4:4", "sew Ear.2 to Ear.1 3:up"], 8, /^Round 3 of Ear faces sideways/],
+    ["turns a whole panel on a handle up", [...LID, "sew Ear.1 1 to Cup 5:1", "sew Ear.1 to Cup 6:1", "sew Lid to Ear.1 2:up turn Lid 1 up"], 8, /^Lid turns around an axis/],
+    ["cannot reach its second place", ["sew Ear.1 1 to Cup 9", "sew Ear.1 to Cup 1"], 4, /^Ear is too short/],
+    ["cannot reach the second place of a strap", [...STRAP, "sew Strap 1 to Cup 8:1", "sew Strap to Cup 2:1"], 7, /^Strap is too short/],
+    ["cannot reach from a strap to its second place", [...STRAP, "sew Strap 1 to Cup 8:1", "sew Strap to Cup 4:1", "sew Ear.1 1 to Strap 2:2", "sew Ear.1 to Cup 1"], 9, /^Ear is too short/],
+  ])("does not hide a seam that %s without the front", (_, seams, line, expected) => {
+    const found = problems(TOP, BESIDE, ...seams);
+    expect(found).toEqual([message("Handle", "Cup"), expect.stringMatching(new RegExp(`^${line}: ${expected.source.slice(1)}`))]);
+    // The corrected front line does not change the problem.
+    expect(problems(TOP, FRONT, ...seams)).toEqual(found.slice(1));
+  });
+
+  // The corrected front line moves a piece, and the seam is then right.
+  it.each([
+    ["the front decides the place of the piece", [TOP], FRONT, ["sew Ear.1 1 to Cup 3:right", "sew Ear.1 to Cup 3:2"]],
+    ["a whole panel lies on top of the toy", [TOP], FRONT, [...LID, "sew Lid to Cup 9", "sew Ear.1 1 to Lid 1:4", "sew Ear.1 to Cup 8:1"]],
+    ["the piece leans to a side", ["top Cup 5:1"], "front Cup 5:4", ["sew Ear.1 to Cup 3:2 right", "sew Ear.2 to Ear.1 4:down"]],
+  ])("does not blame a seam without a side when %s", (_, top, front, seams) => {
+    expect(problems(...top, BESIDE, ...seams)).toEqual([message("Handle", "Cup")]);
+    expect(problems(...top, front, ...seams)).toEqual([]);
+  });
+
+  it("does not hide a seam that names a side of a loose piece", () => {
+    expect(problems(TOP, BESIDE, "sew Ear.1 to Handle 5:left")).toEqual([
+      message("Handle", "Cup"),
+      "3: The page cannot tell the sides of Handle, because no seam joins it to Cup.",
+    ]);
+  });
+
+  it("waits until the page can read every line", () => {
+    const pattern = parsePattern([...PIECES, TOP, BESIDE, "sew Handle to Cup 99"].join("\n"));
+    expect(pattern.problems).toHaveLength(1);
+    expect(assemble(pattern)?.problems).toEqual([]);
   });
 });

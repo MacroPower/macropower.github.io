@@ -225,7 +225,7 @@ function start(root) {
   function show() {
     pattern = parsePattern(text.value);
     // Only the whole toy tells whether each seam finds its places and
-    // attaches a piece, and whether the top and the front line contradict each other.
+    // attaches a piece, and whether the top and the front line fit together.
     const checked = pattern.seams.length > 0 || (pattern.top && pattern.front);
     const first = pattern.pieces.find(({ rounds }) => rounds.length > 0);
     const lost = checked ? assembled(first && isSingle() ? alone(first) : pattern)?.problems ?? [] : [];
