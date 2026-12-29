@@ -103,10 +103,42 @@ func TestEncoreEnds(t *testing.T) {
 			assert.False(t, name == "key" && quits(cmd), "q ends only the clip")
 		})
 	}
+}
 
-	m := start(t, 120, 36)
-	press(m, ":", "rr", "enter")
-	assert.True(t, quits(press(m, "ctrl+c")))
+func TestEncoreQuits(t *testing.T) {
+	t.Parallel()
+
+	preload(t)
+	synctest.Test(t, func(t *testing.T) {
+		m := start(t, 120, 36)
+		tick := press(m, ":", "rr", "enter")()
+		_, cmd := m.Update(tick)
+		frame := cmd()
+		require.IsType(t, tea.RawMsg{}, frame)
+
+		quit := press(m, "ctrl+c")
+
+		// Events can arrive before Bubble Tea quits.
+		for _, msg := range []tea.Msg{
+			tick,
+			frame,
+			tea.WindowSizeMsg{Width: 140, Height: 40},
+			tea.WindowSizeMsg{Width: 80, Height: 24},
+			tea.ColorProfileMsg{Profile: colorprofile.ANSI256},
+			tea.KeyPressMsg{Code: 'x', Text: "x"},
+			tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl},
+			tea.MouseClickMsg{Button: tea.MouseLeft},
+		} {
+			_, cmd := m.Update(msg)
+			assert.Nil(t, cmd, "%T starts nothing", msg)
+			assert.Equal(t, " ", m.View().Content, "%T does not show the app", msg)
+		}
+
+		began := time.Now()
+
+		assert.True(t, quits(quit))
+		assert.Equal(t, encoreDelay, time.Since(began), "Bubble Tea gets time to write the last frame")
+	})
 }
 
 // Bubble Tea clears the screen after a new size, so the next frame is whole and

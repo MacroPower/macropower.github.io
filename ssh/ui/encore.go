@@ -27,7 +27,8 @@ const (
 	encoreBurst = 5
 
 	// EncoreDelay is the time that Bubble Tea gets to clear the screen before
-	// the clip draws on it.
+	// the clip draws on it, and to write the last frame before the session
+	// ends.
 	encoreDelay = 100 * time.Millisecond
 )
 
@@ -49,6 +50,7 @@ type encore struct {
 	player *clip.Player
 	began  time.Time // when the first frame showed
 	run    int       // changes when the clip has to draw the whole screen again
+	over   bool      // whether the session is about to end
 }
 
 // encoreTick arrives when the next frame is due.
@@ -118,16 +120,30 @@ func (m *model) stopEncore() tea.Cmd {
 	return tea.ClearScreen
 }
 
+// quitEncore quits after encoreDelay. At a quit, Bubble Tea leaves the alternate
+// screen before it writes the output that it still holds. Without the delay, the
+// last frame of the clip can therefore land on the normal screen of the visitor.
+// The caller must not draw another frame.
+func quitEncore() tea.Cmd {
+	return tea.Tick(encoreDelay, func(time.Time) tea.Msg { return tea.Quit() })
+}
+
 // handleEncore handles every event while the clip plays. Any key or click ends
-// it.
+// it, and Ctrl+C also ends the session.
 func (m *model) handleEncore(msg tea.Msg) tea.Cmd {
 	e := m.encore
 	c := e.player.Clip()
 
+	if e.over {
+		return nil
+	}
+
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
 		if keyName(msg) == "ctrl+c" {
-			return tea.Quit
+			e.over = true
+
+			return quitEncore()
 		}
 
 		return m.stopEncore()

@@ -69,8 +69,8 @@ func (c *cameo) handle(msg tea.Msg) tea.Cmd {
 		return nil
 	}
 
-	// The model must not get these events, because it answers Ctrl+C during the
-	// clip with a quit that does not wait as [cameo.end] does.
+	// The model must not get these events, because its keys and clicks act on
+	// the app, which this session never shows.
 	switch msg.(type) {
 	case tea.KeyPressMsg, tea.MouseClickMsg:
 		return c.end()
@@ -114,11 +114,9 @@ func (c *cameo) play() tea.Cmd {
 	return cmd
 }
 
-// end quits after encoreDelay. At a quit, Bubble Tea leaves the alternate screen
-// before it writes the output that it still holds. Without the delay, the last
-// frame of the clip can therefore land on the normal screen of the visitor.
+// end ends the session. No event starts the clip again after it.
 func (c *cameo) end() tea.Cmd {
 	c.over = true
 
-	return tea.Tick(encoreDelay, func(time.Time) tea.Msg { return tea.Quit() })
+	return quitEncore()
 }
