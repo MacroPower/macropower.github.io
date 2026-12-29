@@ -16,6 +16,8 @@ Terminal version of the site, built with Bubble Tea and Wish. `README.md` covers
 go run ./scripts/clip -start 43.64s -length 17s video.mp4 > /tmp/encore.bin && mv /tmp/encore.bin ui/encore.bin
 ```
 
+The terminal bell rings on the notes of "give you up, never gonna let you down". `encoreNotes` in `ui/encore.go` holds their times, which count from the start of the clip. When you change `-start`, change the times too. Keep the bell out of `README.md` and the help.
+
 The login name `rick` plays the same clip and then ends the session. `ui/cameo.go` handles that session, which never shows the app. When the clip cannot play, the visitor reads the reason that `:rr` gives, after the session ends. Keep the name out of `README.md` and the help, as `:rr` is.
 
 One play sends several megabytes, and Cloudflare Spectrum bills for traffic, so all visitors together share the limit in `newEncores`. The plays of `rick` count toward it. The container restarts after each short pause without visitors, so `App.State` and `App.Restore` in `ui/state.go` carry the limit to the next process.

@@ -39,6 +39,27 @@ var (
 	// EncoreClips are the sizes of the clip, from the largest. Sessions share
 	// them.
 	encoreClips = sync.OnceValues(func() ([]*clip.Clip, error) { return clip.Read(bytes.NewReader(encoreFile)) })
+
+	// EncoreNotes are the times in the clip when the terminal bell rings, in
+	// order. The clip starts on "give", so the "never gonna" before it has no
+	// bells.
+	//
+	// The times are an estimate and not a measurement of the sound. They put
+	// "give" at the start and count sixteenth notes of 132.7 ms, which is 113
+	// beats per minute. The mouth in the frames of the clip agrees with them to
+	// about one frame. Change them by ear.
+	encoreNotes = []time.Duration{
+		0 * time.Millisecond,    // give
+		398 * time.Millisecond,  // you
+		796 * time.Millisecond,  // up
+		1593 * time.Millisecond, // ne-
+		1726 * time.Millisecond, // -ver
+		1858 * time.Millisecond, // gon-
+		1991 * time.Millisecond, // -na
+		2124 * time.Millisecond, // let
+		2522 * time.Millisecond, // you
+		2920 * time.Millisecond, // down
+	}
 )
 
 func newEncores() *rate.Limiter { return rate.NewLimiter(rate.Every(encoreEvery), encoreBurst) }
@@ -50,18 +71,19 @@ type encore struct {
 	player *clip.Player
 	began  time.Time // when the first frame showed
 	run    int       // changes when the clip has to draw the whole screen again
+	rung   int       // how many of the encoreNotes are in the past
 	over   bool      // whether the session is about to end
 }
 
-// encoreTick arrives when the next frame is due.
+// encoreTick arrives when the next frame or the next note is due.
 type encoreTick struct {
 	at  time.Time
 	run int
 }
 
-// encoreFrame is a drawn frame. It returns to the app after Bubble Tea takes
-// it, and only then does the app plan the next one. So a slow connection skips
-// frames instead of collecting them.
+// encoreFrame is a drawn frame, a bell, or both. It returns to the app after
+// Bubble Tea takes it, and only then does the app plan the next one. So a slow
+// connection skips frames instead of collecting them.
 type encoreFrame struct {
 	codes string
 	run   int
@@ -112,6 +134,35 @@ func (e *encore) wait(d time.Duration) tea.Cmd {
 	run := e.run
 
 	return tea.Tick(d, func(at time.Time) tea.Msg { return encoreTick{at: at, run: run} })
+}
+
+// ring returns the code of one bell when a note became due after the last call,
+// and "" otherwise. A slow connection can skip several notes, and they get one
+// bell together.
+func (e *encore) ring(played time.Duration) string {
+	before := e.rung
+	for e.rung < len(encoreNotes) && encoreNotes[e.rung] <= played {
+		e.rung++
+	}
+
+	if e.rung == before {
+		return ""
+	}
+
+	return "\a"
+}
+
+// next returns when the frame or the note after played is due. A note does not
+// wait for a frame, because a delay of up to one frame changes the rhythm.
+func (e *encore) next(played time.Duration) time.Duration {
+	c := e.player.Clip()
+	due := c.Start(c.FrameAt(played) + 1)
+
+	if e.rung < len(encoreNotes) {
+		due = min(due, encoreNotes[e.rung])
+	}
+
+	return due
 }
 
 func (m *model) stopEncore() tea.Cmd {
@@ -185,13 +236,11 @@ func (m *model) handleEncore(msg tea.Msg) tea.Cmd {
 		few := m.profile < colorprofile.TrueColor && !m.tmux
 		codes := e.player.Paint((m.w-c.Cols)/2, (m.h-c.Rows)/2, few)
 
-		return tea.Raw(encoreFrame{codes: codes, run: e.run})
+		return tea.Raw(encoreFrame{codes: e.ring(played) + codes, run: e.run})
 
 	case tea.RawMsg:
 		if f, ok := msg.Msg.(encoreFrame); ok && f.run == e.run {
-			next := c.FrameAt(time.Since(e.began)) + 1
-
-			return e.wait(time.Until(e.began.Add(c.Start(next))))
+			return e.wait(time.Until(e.began.Add(e.next(time.Since(e.began)))))
 		}
 	}
 

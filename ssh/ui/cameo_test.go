@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -79,14 +80,15 @@ func TestCameo(t *testing.T) {
 
 		began := time.Now()
 		cmd := greet(c, 120, 36, colorprofile.ANSI256)
-		frames := 0
+		frames, bells := 0, 0
 
 		for !c.over {
 			require.NotNil(t, cmd)
 
 			msg := cmd()
-			if _, ok := msg.(tea.RawMsg); ok {
+			if raw, ok := msg.(tea.RawMsg); ok {
 				frames++
+				bells += strings.Count(fmt.Sprint(raw.Msg), "\a")
 			}
 
 			assert.Equal(t, " ", c.View().Content)
@@ -96,7 +98,8 @@ func TestCameo(t *testing.T) {
 
 		assert.True(t, quits(cmd))
 		assert.InDelta(t, 17, time.Since(began).Seconds(), 0.5, "it plays one time")
-		assert.InDelta(t, 17*12, frames, 2)
+		assert.InDelta(t, 17*12+len(encoreNotes), frames, 3)
+		assert.Len(t, encoreNotes, bells)
 		assert.Equal(t, " ", c.View().Content, "the app does not show at the end")
 		assert.Empty(t, c.Refusal())
 
